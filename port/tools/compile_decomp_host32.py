@@ -589,6 +589,10 @@ def normalize_turning_collider_matrix_abi(text, label):
             "BuildAxisAngleMatrix(&g_unitZVector, (Mat02*)((u8*)self + 0x660), self->heading);" in text):
         return text
     if (re.search(r'(?m)^#include\s+"functions/matrix\.h"', text) and
+            "BuildAxisAngleMatrix(&g_unitZVector, self->heading, &self->headingMatrix);" in text and
+            "BuildAxisAngleMatrix(&g_unitZVector, angle, (Mat3*)matrix);" in text):
+        return text
+    if (re.search(r'(?m)^#include\s+"functions/matrix\.h"', text) and
             "BuildAxisAngleMatrix(&g_unitZVector, &self->headingMatrix, self->heading);" in text and
             re.search(r"BuildAxisAngleMatrix\(&g_unitZVector, \((?:Mat02|Mat3)\*\)matrix, angle\);", text)):
         return text
@@ -624,6 +628,12 @@ def normalize_agent_axis_angle_matrix_abi(text, label):
     """Match Agent's local axis-angle prototype to the compiled host definition."""
     if label != "main/agent.cpp":
         return text
+    # Current decomp snapshots already use the shared host-compatible
+    # declaration and call order; retain the legacy rewrite for older snapshots.
+    if (re.search(r'(?m)^#include\s+"functions/matrix\.h"', text) and
+            "BuildAxisAngleMatrix((const Vec4*)&g_unitZVector, x, &self->headingMatrix);" in text and
+            "BuildAxisAngleMatrix((const Vec4*)&g_unitZVector, self->heading, &spin);" in text):
+        return text
     old_decl = "void BuildAxisAngleMatrix(const Vec4* v, f32 angle, Mat3* out);"
     new_decl = "void BuildAxisAngleMatrix(const Vec4* v, Mat3* out, f32 angle);"
     retail_call = (
@@ -655,6 +665,10 @@ def normalize_agent_axis_angle_matrix_abi(text, label):
 def normalize_link_constraint_axis_angle_matrix_abi(text, label):
     """Match link constraints' local axis-angle prototype to the host definition."""
     if label != "main/link_constraint.cpp":
+        return text
+    if (re.search(r'(?m)^#include\s+"functions/matrix\.h"', text) and
+            "BuildAxisAngleMatrix(&axis, turn, &bend);" in text and
+            "BuildAxisAngleMatrix(&dir, self->linkRecord->angle, &twist);" in text):
         return text
     old_decl = "void BuildAxisAngleMatrix(f32 angle, const Vec4* v, Mat3* out);"
     new_decl = "void BuildAxisAngleMatrix(const Vec4* v, Mat3* out, f32 angle);"
@@ -751,6 +765,23 @@ def normalize_colored_sprite_packet_abi(text, label):
         "s32 r, s32 g, s32 b, s32 a, PacketWriter* p);"
     )
     if label not in ("main/warp_menu.cpp", "main/pause_menu.cpp"):
+        return text
+    current_declaration = (
+        "void WriteColoredSpritePacket(s32 r, s32 g, s32 b, s32 a, "
+        "f32 x0, f32 y0, f32 x1, f32 y1, PacketWriter* p);"
+    )
+    has_shared_decl = re.search(
+        r'(?m)^#include\s+"functions/group_marker\.h"', text)
+    if has_shared_decl and label == "main/warp_menu.cpp" and (
+            "WriteColoredSpritePacket(0, 0, 0, (s32)v, 0.0f, 0.0f, 640.0f, 492.80002f, &g_gsPacketWriter);" in text):
+        return text
+    if has_shared_decl and label == "main/pause_menu.cpp" and all(call in text for call in (
+            "WriteColoredSpritePacket(r, g, b, 255, 10.0f, y, z, TruncateFloat(412.909088f) * 1.1f + 6.6000004f, &buf.f);",
+            "WriteColoredSpritePacket(r, g, b, 255, x, y, z, TruncateFloat(412.909088f) * 1.1f + 6.6000004f, &buf.f);")):
+        return text
+    if label == "main/pause_menu.cpp" and current_declaration in text and all(call in text for call in (
+            "WriteColoredSpritePacket(r, g, b, 255, 10.0f, y, z, TruncateFloat(412.909088f) * 1.1f + 6.6000004f, &buf.f);",
+            "WriteColoredSpritePacket(r, g, b, 255, x, y, z, TruncateFloat(412.909088f) * 1.1f + 6.6000004f, &buf.f);")):
         return text
     current_calls = {
         "main/warp_menu.cpp": (
@@ -1532,6 +1563,17 @@ def normalize_player_probe_call_abi(text, label):
     if all(text.count(old) == 1 for old, _ in modern_calls):
         for old, new in modern_calls:
             text = text.replace(old, new, 1)
+        return text
+    # Newer decomp files call this helper directly using the signature from
+    # turning_collider.h; those calls already use the native C argument order.
+    upstream_calls = (
+        "BuildPartProbeTowardLink(self, (PlacedObject*)a1, a1, "
+        "(PlacedObject*)self->f620, k, (FollowProbe*)((u8*)&self->footProbeA));",
+        "BuildPartProbeTowardLink(self, (PlacedObject*)self->linkPartB, "
+        "self->linkPartB, (PlacedObject*)self->f624, k, "
+        "(FollowProbe*)((u8*)&self->footProbeB));",
+    )
+    if all(text.count(call) == 1 for call in upstream_calls):
         return text
     current_decl = (
         "void BuildPartProbeTowardLink(void* unused0, PlacedObject* self, "
@@ -5868,10 +5910,18 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
                 "void CreateAnimationPlayerWithoutPresetTargets(Animation* self, "
                 "BaseObject* alt, s32 flags, AnimationPlayer** out, f32 fa, f32 fb)"
             )
+            current_wrapper = (
+                "void CreateAnimationPlayerWithoutPresetTargets(Animation* self, "
+                "BaseObject* alt, f32 fa, f32 fb, s32 flags, AnimationPlayer** out)"
+            )
+            wrapper_call = "CreateAnimationPlayer(self, alt, 0, 0, flags, out, fa, fb);"
             if adapted.count(needle) == 1:
                 adapted = adapted.replace(needle, replacement, 1)
+            elif current_wrapper in adapted and adapted.count(wrapper_call) == 1:
+                # Current decomp uses a type-correct signature and direct call.
+                pass
             elif (adapted.count(latest_wrapper) < 1 or
-                  adapted.count("CreateAnimationPlayer(self, alt, 0, 0, flags, out, fa, fb);") != 1):
+                  adapted.count(wrapper_call) != 1):
                 raise RuntimeError("expected host32 animation-player wrapper fallthrough")
         # The latest decomp consolidated the former Vec02/Mat02 aliases into
         # Vec4/Mat3. A few retained declarations still use the retired names;
