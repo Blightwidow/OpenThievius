@@ -6,6 +6,41 @@
 > Dated entries below preserve investigation history and may contain
 > superseded conclusions. Use the current checkpoint at the top for status.
 
+**Fresh native launch audit (2026-11-28):** rebuilt
+`port_native_sdl_host32` from this checkout with native OpenGL ON and VU NDC
+OFF. Using the US ELF and ISO at `/home/reaper/Documents/PS2Games/Sly1/`, a
+no-input headless run reaches the expected no-card save-file prompt; the
+first eight boot presents are black, so those early frames alone do not
+indicate a black-screen hang. With the approved process-local Cross press at
+native frame 300, the run reaches Paris and saves after-world frames. The
+scene has a blue sky, but the buildings are largely gray, the foreground roof
+is badly stretched, and Sly is in a rigid pose. This reproduces the current
+native renderer failures rather than a startup failure. The bounded runs
+ended at their planned timeouts and left no launcher process. Captures and
+logs are under `/home/reaper/sly/native-as-is-20261128/`.
+
+The output fits the known native input gaps: `NativeWorldMesh` retains normals
+but the OpenGL shader does not use them, and the native submission does not
+provide validated `LitParams`; skinning remains opt-in because the current
+bone-palette mapping has not produced a valid pose. The same run logs a VU1
+instruction-budget stop, but that is on the separate diagnostic path and has
+not been shown to cause these native OpenGL artifacts. Keep the next work on
+the missing native lighting and pose inputs; do not switch gameplay rendering
+to VU1/GS as a shortcut.
+
+**Sly1-NX renderer compatibility probe (2026-11-28):** rebuilt the native
+host32 client and ran it headlessly for 25 seconds with process-local Cross at
+frame 300. It produced eight after-world captures and reached the Paris draw
+path. An opt-in trace sampled 24 player mesh records: the native model packet
+provided PRIM/TEX0/TEX1/CLAMP/ALPHA/TEST, while FRAME/ZBUF/SCISSOR/TEXA/FOGCOL
+were absent from those records. This is not enough input to call Sly1-NX's
+`gs::Backend` contract directly; it expects post-transform GS vertices and
+complete draw state. The probe made no pixel changes, and its temporary code
+was removed. Do not add guessed GS defaults or route gameplay through VU1 to
+make the adapter appear complete. Keep using Sly1-NX's validated algorithms
+when native game structures provide their required inputs. Trace and captures:
+`/home/reaper/sly/native-nx-state-capture-20261128/`.
+
 **Current native VU progress (2026-11-29):** A trace of VU1 entry `0x110`
 matched the US retail microcode upload hash `1AE4A8D6` and Sly1-NX's `Particles`
 entry. The interpreter stopped first at `0x157` (`ESIN P, vf21w`), then at
