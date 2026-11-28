@@ -1,16 +1,118 @@
 # The native port
 
-Not started. The port will run the decompiled game natively on Windows, macOS
-and Linux, with the game's data read from your own disc.
+The port will run the decompiled game natively on Windows, macOS and Linux,
+with the game's data read from your own disc. The current architecture and
+staged plan are in [docs/port/DESIGN.md](../docs/port/DESIGN.md) and
+[docs/port/ROADMAP.md](../docs/port/ROADMAP.md).
+The [OpenRAC reuse plan](../docs/port/OPENRAC_REUSE.md) explains the native
+port pattern and marks the current hardware-model launcher as experimental,
+not the target gameplay architecture.
 
-What it will need, in order ([docs/ROADMAP.md](../docs/ROADMAP.md)):
+The raw-disc tools recover standalone VAG audio samples and extract the
+NTSC-U executable's 46 catalogued resource ranges. The catalog tool can also
+decode all ranges with the retail LZ routine. The native launcher serves exact
+catalog sector ranges from the extracted files on later runs and reads other
+ranges from the ISO. Usage and limits are in
+[docs/port/ASSETS.md](../docs/port/ASSETS.md).
 
-1. A design note (`docs/port/`): how decompiled PS2 code is hosted on PC, what
-   replaces the EE, VU, GS, IOP and SPU2, and how the port stays in step with
-   sly1-decomp as functions are matched. OpenRAC's `port/` is the model, and
-   its code may be used, credited ([SOURCING.md](../docs/policy/SOURCING.md#openrac));
-   nothing comes from other ports.
-2. An extractor for the disc's data.
-3. The runtime, the renderer, audio, input and saves.
+The first port tool inspects the decompilation's committed sources and reports
+matching coverage:
+
+```sh
+python3 port/tools/sly1.py status --source /path/to/sly1-decomp
+python3 port/tools/sly1.py status --version eu --json
+```
+
+It is a planning/status tool, not a host build. The host build and its current
+limits are described in [the port roadmap](../docs/port/ROADMAP.md).
+
+Host generation can be run with `python3 port/tools/sly1.py hostgen`; it
+defaults to `--asm off`. The CMake `port_hostgen` target now explicitly keeps
+assembly translation off. Use `--asm on` only for a separate research output;
+do not make that output a dependency of the playable port. Generated sources
+stay in the ignored build tree, separate from matched decomp source and
+port-only backfills.
+
+The `port_native` launcher still links generated code to the experimental
+guest-memory and PS2-device runtime. Its visible memory-card prompt is not a
+native service implementation or a playable milestone. The target gameplay
+architecture is compiled Sly C/C++ with native host services and renderers;
+see the [architecture correction](../docs/port/OPENRAC_REUSE.md).
+
+Older forced-level and VIF/GS findings describe the experimental guest-runtime
+path only; see the dated history in the [roadmap](../docs/port/ROADMAP.md).
+Port-only C backfills stay under `game/sly1-us/hand/native_c/` or
+`game/sly1-us/native/`, outside `sly1-decomp`.
+
+## Current native status (2026-11-28)
+
+The sibling `sly1-decomp` checkout is current with upstream `91de6fc6`
+(2026-11-26):
+4,807/4,807 US functions and 100% of code matched; 99.97% of data matched.
+That coverage is not native-host readiness. The match includes 311 original
+assembly functions, and the host build needs port-only replacements and native
+services.
+
+The latest decomp update removed incompatible callback casts and reordered
+float parameters to match their callers across 15 shared functions. This is
+valuable source cleanup, but it also invalidated several host-generation
+rewrites that expected the old cast signatures. The adapter is being refreshed
+to leave the new, type-correct calls intact; keep these compatibility edits in
+`port/tools/compile_decomp_host32.py`, never in the matched sibling source.
+
+With process-local menu input, the host32 build reaches Paris gameplay state
+and advances game frames. Native OpenGL receives level meshes and textures
+and displays sky, water, buildings and roofs. A fresh post-draw capture also
+shows a small, fragmented Sly silhouette near the edge of the frame. The scene
+is badly distorted and incomplete, and Sly is not confirmed controllable; this
+is not playable. The graphics blocker is scene composition: some native draws
+extend outside clip space and visible gaps remain unattributed. Existing
+captures do not justify a default projection or culling change. Keep graphics
+work on native OpenGL, not the PlayStation VU renderer. Keep host-only function
+replacements separate from matched decompilation and retire them when
+equivalent functions are decompiled.
+
+The direct host32 build enables the native OpenGL world renderer by default;
+the VU NDC diagnostic renderer remains disabled. This makes the intended
+renderer the normal host32 configuration instead of requiring a special CMake
+toggle.
+
+Current evidence and next steps are in the [playable TODO](../docs/port/PLAYABLE_TODO.md),
+[graphics handoff](../docs/port/SLY_GRAPHICS_HANDOFF.md), and
+[port roadmap](../docs/port/ROADMAP.md). Older dated findings in those files
+are investigation history; use their latest checkpoint sections for status.
+
+Keep functional behavior replacements in `game/sly1-us/native/` or
+`game/sly1-us/hand/native_c/`, separate from matching decompilation. Retire
+each replacement when equivalent hostable decomp C is available. The older
+guest-memory/device-model launcher remains research scaffolding and is not
+the target gameplay architecture.
+
+To translate the selected assembly functions into the native build output
+directly, hostgen also supports:
+
+```sh
+python3 port/tools/sly1.py hostgen --asm on --native-asm   --source /path/to/sly1-decomp   --asm-source /path/to/sly1-decomp-with-asm
+```
+
+Without `--native-asm`, `--asm on` writes a separate research output. In
+either mode the configured `asm.only` list limits translation to the selected
+functions listed in `hostgen.json`.
+
+Port-side replacements are listed in `game/sly1-us/libraries.tsv`, with their
+native implementations in the runtime. The `extra_entries` list in
+`game/sly1-us/hostgen.json` identifies additional retail assembly entry points
+needed by the port. A matching entry supplied by the decompilation takes
+precedence over that list. Some launcher paths still contain guest-addressed
+EE/DMA/VIF/VU/GS compatibility services from the earlier startup experiment;
+they are diagnostic scaffolding, not the target gameplay architecture.
+
+Remaining playable milestones include coherent native scene rendering,
+visible and responsive Sly, collision/gameplay, title flow, audio and saves.
+See the [roadmap](../docs/port/ROADMAP.md) for the release gates.
+
+OpenRAC's port design and its own authored code may be used with the credit
+required by [the sourcing policy](../docs/policy/SOURCING.md#openrac). Sly's
+code and behavior are researched independently from retail.
 
 Everything here is AGPL-3.0-or-later ([LICENSE.md](../LICENSE.md)).

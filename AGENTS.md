@@ -31,16 +31,20 @@ own AGENTS.md.
   symbol maps, splits, names or notes from other decompilations, ports or research on the Sly
   games, and no third-party code. Never Sony SDK source, samples or headers, never leaked or NDA
   material.
-- **OpenRAC is the exception.** Its own work may be used, openly credited: name it in the commit
-  body and list it in THIRD_PARTY_NOTICES.md (docs/policy/SOURCING.md, "OpenRAC"). Not what
-  OpenRAC took from others, and no Ratchet & Clank game code.
+- **Approved project reuse.** OpenRAC's own work and the maintainer-approved `SlyC00per/sly1-nx`
+  work may be used within their stated licenses, openly credited in `THIRD_PARTY_NOTICES.md`.
+  The sly1-nx scope, revision and port-specific fit are recorded in
+  `docs/port/SLY1_NX_REFERENCE.md`. Do not include game data or proprietary material.
 - **Nothing from the prototype**: no code, data, names, signatures, types or file lists, and no
   tool that extracts them. What you write after looking at it must be entirely your own.
 - **No proprietary material ever touches the repository**: disc images, executables, extracted
   data, build output, dumps, compilers or links to them, SDK headers. `tools/proprietary.py`
   (run by `tests/check_repository.py` and CI) checks this; never weaken it to get a file in.
-- **Licence.** Everything is AGPL-3.0-or-later. New source files start with
-  `SPDX-License-Identifier: AGPL-3.0-or-later`.
+- **Licence.** OpenThievius-authored work is AGPL-3.0-or-later. New source
+  files start with `SPDX-License-Identifier: AGPL-3.0-or-later`. Credited
+  OpenRAC files retain their upstream license; currently imported hostgen,
+  common and runtime files are GPL-3.0-or-later (LICENSE.md,
+  THIRD_PARTY_NOTICES.md).
 - **Generated tables** are regenerated with `tools/openthievius.py tables`, never edited by hand.
 - **Shared files** (`shared/files.json`) change in every copy at once.
 - **English** everywhere. **Never delete what you did not create.**

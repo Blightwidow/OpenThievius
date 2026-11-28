@@ -36,7 +36,7 @@
         "sha256": "b7d46b478efd1455f2142c00a0c81c3cf900bf46a72d0808e6d8bc477d25f49a"
       },
       "baserom": "baserom/us/SCUS_971.98",
-      "decompiles": "The boot executable SCUS_971.98, function by function: complete, every function matched."
+      "decompiles": "The boot executable SCUS_971.98; all 4,807 functions matched (4,498 exact C, 311 original assembly), 100.00% of code and 99.97% of data at sly1-decomp 91de6fc6 (2026-11-25)."
     },
     "eu": {
       "label": "PAL v1.00 (Sly Raccoon)",
@@ -61,7 +61,7 @@
         "sha256": "4b9d9298ad61f374c09a01328b581c43152f2a880c0273c7a696c0230238a2f9"
       },
       "baserom": "baserom/eu/SCES_509.17",
-      "decompiles": "The boot executable SCES_509.17: every function matched; part of its data is still built from disassembly."
+      "decompiles": "The boot executable SCES_509.17; all 4,831 functions matched (4,520 exact C, 311 original assembly), 100.00% of code; PAL data is partly still built from disassembly at sly1-decomp 91de6fc6 (2026-11-25)."
     },
     "may19": {
       "label": "E3 build 5-19D, 2002-05-19 (prototype)",

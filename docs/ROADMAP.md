@@ -5,19 +5,17 @@
 - [x] The organisation's two repositories, on `master`, under the AGPL-3.0-or-later.
 - [x] `games/sly1/game.json`: the NTSC-U, PAL and prototype discs, with every checksum.
 - [x] `tools/openthievius.py`: recognises your discs, sets up sly1-decomp, generates the README tables and checks the two repositories agree.
-- [x] sly1-decomp set up: disc extraction, a first splat split, the compiler identified and running ([its roadmap](https://github.com/OpenThievius/sly1-decomp/blob/master/docs/ROADMAP.md)).
-- [x] sly1-decomp builds `SCUS_971.98` and `SCES_509.17` byte for byte.
-- [x] **Matching** (2026-11-13): every function of both versions, from exact C or, for the hand-written and leftover functions, their original assembly; US data 99.97% C, PAL's data partly still from disassembly.
-- [x] **Asset research** ([sly1-decomp's DISC.md](https://github.com/OpenThievius/sly1-decomp/blob/master/docs/DISC.md)): how the game finds its data on the disc, and a level's textures, objects, geometry, collision, animations and events, PAL's language copies, and the sound banks, each format from retail's own code or, for the sound banks the IOP's driver reads, from the disc's bytes.
+- [x] Both retail executables split by splat and rebuilt byte for byte.
+- [x] **Matching:** every function of both versions, from exact C or original assembly: US 4,807/4,807; PAL 4,831/4,831. US data is 99.97% C; PAL data is partly still built from disassembly. See [sly1-decomp's roadmap](https://github.com/OpenThievius/sly1-decomp/blob/master/docs/ROADMAP.md).
+- [x] **Asset research** ([sly1-decomp's DISC.md](https://github.com/OpenThievius/sly1-decomp/blob/master/docs/DISC.md)): disc layout and loading, level textures, objects, geometry, collision, animations and events, PAL language copies, and sound bank formats.
+- [x] **Native port foundation:** CMake host build, SDL window and OpenGL renderer, decomp host generation, disc loading, input and save-card prompts. See [port status](port/README.md).
+
+## In progress
+
+- **Native port:** the host32 build reaches Paris gameplay with process-local menu input and renders sky, buildings, roofs and a small fragmented Sly silhouette. The image is badly distorted and incomplete; control and playability are unverified. Current blockers and evidence are in the [port roadmap](docs/port/ROADMAP.md) and [playable TODO](docs/port/PLAYABLE_TODO.md).
 
 ## Next
 
-1. **The extractor**, written from sly1-decomp's DISC.md; and what the event kinds and object classes are in the game.
-2. **The port.** Its design: how decompiled PS2 code is hosted on PC, the renderer, audio, input, saves. A design note in `docs/port/` comes before code. OpenRAC's `port/` is the model, and its code may be used, credited.
-3. **A launcher**, once something runs.
-
-## Open decisions
-
-- How the port hosts the game code: built from sly1-decomp's sources directly, or through a host-generation step as OpenRAC does.
-- The port's language and build system (OpenRAC: C++ with CMake).
-- Whether a website and a community channel are wanted, and where.
+1. Correct native geometry, transforms, animation and material handling until the Paris scene matches the reference and Sly is legible.
+2. Verify player control and a complete playable loop, then address audio and packaging.
+3. Continue data matching and improve PAL data coverage alongside the port.
