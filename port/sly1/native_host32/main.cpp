@@ -398,9 +398,11 @@ static bool native_build_range_record_matrix(u32 range_address, float* out) {
         static u32 range_math_traces = 0;
         if (range_math_traces++ < 2u) {
             std::fprintf(stderr, "[native sly range basis] rows=");
-            for (u32 i = 0; i < 12u; ++i)
-                std::fprintf(stderr, "%s%g", i == 0u ? "" : ",",
-                             basis.rows[0].v[i]);
+            for (u32 row = 0; row < 3u; ++row)
+                for (u32 column = 0; column < 4u; ++column)
+                    std::fprintf(stderr, "%s%g",
+                                 row == 0u && column == 0u ? "" : ",",
+                                 basis.rows[row].v[column]);
             std::fprintf(stderr, " projection=");
             for (u32 i = 0; i < 16u; ++i)
                 std::fprintf(stderr, "%s%g", i == 0u ? "" : ",", projection.v[i]);

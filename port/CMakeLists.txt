@@ -213,6 +213,9 @@ add_custom_command(
 if(OPENRAC_NATIVE_VU_NDC_RENDERER)
     target_compile_definitions(sly1_port_runtime PRIVATE OPENRAC_VU_NDC_BY_DEFAULT)
 endif()
+if(OPENRAC_NATIVE_SLY_WORLD_RENDERER)
+    target_compile_definitions(sly1_port_runtime PRIVATE OPENRAC_NATIVE_SLY_WORLD_RENDERER)
+endif()
 target_include_directories(sly1_port_runtime PUBLIC . runtime/include ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(sly1_port_runtime PUBLIC Threads::Threads SDL3::SDL3 ${CMAKE_DL_LIBS})
 

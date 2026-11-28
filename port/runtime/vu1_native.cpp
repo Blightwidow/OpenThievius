@@ -2540,17 +2540,21 @@ extern "C" int openrac_guest_vu1_execute(uint32_t entry, uint32_t* unsupported_w
                 branch_delay ? 1u : 0u, end_delay ? 1u : 0u);
         }
         if (loop_trace_enabled && entry == 0x26Du &&
-            current_pc == 0x2A9u && !trace_world_iteration &&
+            current_pc == 0x286u && !trace_world_iteration &&
             world_iteration_notice.fetch_add(1, std::memory_order_relaxed) < 4u)
             trace_world_iteration = true;
-        if (trace_world_iteration) {
+        static std::atomic<uint32_t> world_iteration_trace_count{0};
+        if (trace_world_iteration &&
+            world_iteration_trace_count.fetch_add(1, std::memory_order_relaxed) < 512u) {
             openrac::log::info(
-                "native VU1 world loop entry={:#x} cycle={} pc={:#x} lower={:#010x} upper={:#010x} next={:#x} VI1={} VI2={} VI5={} VI6={} VI8={} VI9={} VI13={} VI14={} VI15={} branch_delay={}",
-                entry, cycle, current_pc, lower, upper, pc, vi_read(g_state, 1u),
-                vi_read(g_state, 2u), vi_read(g_state, 5u), vi_read(g_state, 6u),
-                vi_read(g_state, 8u), vi_read(g_state, 9u), vi_read(g_state, 13u),
+                "native VU1 world loop entry={:#x} cycle={} pc={:#x} next={:#x} VI1={} VI2={} VI3={} VI4={} VI5={} VI6={} VI7={} VI8={} VI9={} VI10={} VI11={} VI12={} VI13={} VI14={} VI15={} branch_delay={}",
+                entry, cycle, current_pc, pc, vi_read(g_state, 1u),
+                vi_read(g_state, 2u), vi_read(g_state, 3u), vi_read(g_state, 4u),
+                vi_read(g_state, 5u), vi_read(g_state, 6u), vi_read(g_state, 7u),
+                vi_read(g_state, 8u), vi_read(g_state, 9u), vi_read(g_state, 10u),
+                vi_read(g_state, 11u), vi_read(g_state, 12u), vi_read(g_state, 13u),
                 vi_read(g_state, 14u), vi_read(g_state, 15u), branch_delay ? 1u : 0u);
-            if (current_pc == 0x2D7u) trace_world_iteration = false;
+            if (current_pc == 0x295u) trace_world_iteration = false;
         }
         if (loop_trace_enabled && entry == 0x318u &&
             current_pc == 0x237u && !trace_stream_iteration &&

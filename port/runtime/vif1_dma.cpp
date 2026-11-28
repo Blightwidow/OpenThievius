@@ -829,6 +829,29 @@ bool execute_vif_stream(const std::vector<uint8_t>& stream, size_t* direct_bytes
             ++trace->mscal_total;
             if (trace->mscal_count < trace->mscal.size())
                 trace->mscal[trace->mscal_count++] = {command, immediate & 0xFFFFu};
+#if defined(OPENRAC_NATIVE_SLY_WORLD_RENDERER)
+            {
+            // These VU1 programs emit PS2-only particle and outline packets.
+            // The native OpenGL path draws Sly meshes directly, so skip those
+            // render-only passes and continue consuming the VIF stream.
+            const uint32_t native_render_only_index =
+                (immediate & 0xFFFFu) == 0x26Du ? 0u :
+                (immediate & 0xFFFFu) == 0x110u ? 1u : 2u;
+            if (command != 0x17u && native_render_only_index < 2u) {
+                static std::array<std::atomic<uint32_t>, 2> native_render_bypass_notice{};
+                if (native_render_bypass_notice[native_render_only_index].fetch_add(
+                        1, std::memory_order_relaxed) < 16u) {
+                    openrac::log::info(
+                        "native VIF1 bypassed VU1 {} pass submission={} offset={} entry={:#x}",
+                        native_render_only_index == 0u ? "outline" : "particle",
+                        trace->submission_id, cursor - sizeof(uint32_t),
+                        immediate & 0xFFFFu);
+                }
+                openrac_guest_vu1_set_trace_context(0xFFFFFFFFu, 0xFFFFFFFFu);
+                break;
+            }
+            }
+#endif
             if (command != 0x17u) trace_vu1_program(immediate, trace);
             {
                 uint32_t vu_unsupported = 0;
