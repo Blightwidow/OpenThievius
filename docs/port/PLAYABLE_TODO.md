@@ -1406,7 +1406,7 @@ separately. Do not present this as playable or relax GIF validation. Next
 correlate one mesh's ordered `VertexRefs`, selected `FrameSource` and matrix
 with the VU scratch qwords and final GIF packet, using the now-confirmed entry
 filter; keep any corrective code in port backfills. Trace details are in the
-[graphics handoff](SLY_GRAPHICS_HANDOFF.md#finish-helper-vu-trace-2026-11-21).
+[graphics handoff](SLY_GRAPHICS_HANDOFF_HISTORY.md#finish-helper-vu-trace-2026-11-21).
 Evidence: `/tmp/sly-vu-entry2-helper-filter-20261121.log`,
 `/tmp/sly-vu-finish-helper-state-20261121.log`,
 `/tmp/sly-world-points-solid-overlay-20261121.log`, and
@@ -2145,7 +2145,7 @@ no evidence yet that it is the scene blocker. Keep validation unchanged.
 GIF packet and establish why the inspected finish kick carries state rather
 than triangle data. Do not change the renderer based on the two state-only
 kicks. See the
-[17:50 strip-packet handoff](SLY_GRAPHICS_HANDOFF.md#matched-strip-packet-boundary-2026-11-20-1750-cet).
+[17:50 strip-packet handoff](SLY_GRAPHICS_HANDOFF_HISTORY.md#matched-strip-packet-boundary-2026-11-20-1750-cet).
 
 ### Matched strip-packet boundary (2026-11-20, 17:50 CET)
 
@@ -2163,7 +2163,7 @@ and its finish program. A port-only probe of the separate
 builder serves another batch route and is not the next target. The existing
 VU trace already shows entry `0x34a` writing transformed position data. Next,
 map those writes and the finish kick to the packet the renderer receives.
-See the detailed [17:50 handoff](SLY_GRAPHICS_HANDOFF.md#matched-strip-packet-boundary-2026-11-20-1750-cet).
+See the detailed [17:50 handoff](SLY_GRAPHICS_HANDOFF_HISTORY.md#matched-strip-packet-boundary-2026-11-20-1750-cet).
 
 ### Player first-mesh VU trace (2026-11-20, 17:32 CET)
 
@@ -2175,7 +2175,7 @@ current player mesh submit identified packet `0x01878a90` (source
 maps it to DMA segment 4, QWC 326, stream window `[368,6336)`.
 
 The VU trace follows 90 position qwords through entry `0x401` and then entry
-`0x34a`; see the [focused trace](SLY_GRAPHICS_HANDOFF.md#current-player-packet-vu-trace-2026-11-20-1732-cet).
+`0x34a`; see the [focused trace](SLY_GRAPHICS_HANDOFF_HISTORY.md#current-player-packet-vu-trace-2026-11-20-1732-cet).
 Those are intermediate values, not proof of a final GS vertex. Entry `0x5f`
 still attempts the known qword-469 payload kick, then accepts a packet from
 qword 35. Its decoded GS register summary is recorded in the 17:40 section
@@ -2198,7 +2198,7 @@ loss is still unknown among VU vertex RGBA, alpha/blend state, and texture
 function interpretation. Next, compare one target triangle's final VU/GIF
 color and alpha against its source tint, UV and palette sample. Keep this
 investigation port-only and leave matched source untouched. See the
-[17:18 CET handoff section](SLY_GRAPHICS_HANDOFF.md#material-color-check-2026-11-20-1718-cet)
+[17:18 CET handoff section](SLY_GRAPHICS_HANDOFF_HISTORY.md#material-color-check-2026-11-20-1718-cet)
 for evidence and capture limits.
 
 An entry-specific 65,536-instruction allowance gets the sampled level stream
