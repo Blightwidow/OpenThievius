@@ -8,16 +8,22 @@
 
 **Fresh native launch audit (2026-11-28):** rebuilt
 `port_native_sdl_host32` from this checkout with native OpenGL ON and VU NDC
-OFF. Using the US ELF and ISO at `/home/reaper/Documents/PS2Games/Sly1/`, a
-no-input headless run reaches the expected no-card save-file prompt; the
-first eight boot presents are black, so those early frames alone do not
-indicate a black-screen hang. With the approved process-local Cross press at
-native frame 300, the run reaches Paris and saves after-world frames. The
+OFF. A no-input headless run using the local decomp build ELF reaches the
+expected no-card save-file prompt; the first eight boot presents are black,
+so those early frames alone do not indicate a black-screen hang. I then
+repeated the Cross test with the checksum-verified extracted retail ELF
+(`/home/reaper/Code/sly1-decomp/baserom/us/SCUS_971.98`, SHA-256
+`d4ba3ce30047ffb2a825ef13d37a48c4df63aa57977157a194f66bd0b859796c`) and
+the ISO at `/home/reaper/Documents/PS2Games/Sly1/`. That run reaches Paris
+and saves after-world frames. The
 scene has a blue sky, but the buildings are largely gray, the foreground roof
 is badly stretched, and Sly is in a rigid pose. This reproduces the current
 native renderer failures rather than a startup failure. The bounded runs
 ended at their planned timeouts and left no launcher process. Captures and
-logs are under `/home/reaper/sly/native-as-is-20261128/`.
+logs are under `/home/reaper/sly/native-as-is-20261128/` and
+`/home/reaper/sly/native-retail-elf-20261128/`. Repeating the Cross run with
+the original retail ELF confirms the same malformed Paris output; using the
+decomp checkout's `build/us` ELF was not the cause.
 
 The output fits the known native input gaps: `NativeWorldMesh` retains normals
 but the OpenGL shader does not use them, and the native submission does not
