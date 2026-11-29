@@ -101,6 +101,14 @@ class LayoutCauseTest(unittest.TestCase):
             self.assertEqual(width_debt.layout_checks(mirror),
                              [("include/thing.h", [("Thing", 0x20), ("Ns::Other", 12)])])
 
+    def test_size_checks_in_the_parenthesised_form_with_struct_types(self):
+        with tempfile.TemporaryDirectory() as mirror:
+            header = Path(mirror) / "include" / "act.h"
+            header.parent.mkdir()
+            header.write_text("typedef char check_ACT_size[(sizeof(struct ACT) == 0x1C) ? 1 : -1];\n"
+                              "typedef char check_ACT2_x[((unsigned int)&((struct ACT2 *)0)->x == 0x70) ? 1 : -1];\n")
+            self.assertEqual(width_debt.layout_checks(mirror), [("include/act.h", [("struct ACT", 0x1C)])])
+
     def test_probe_results_are_read_from_clang_errors(self):
         stderr = ("p.cpp:3:1: error: implicit instantiation of undefined template 'Size<72>'\n"
                   "p.cpp:4:1: error: implicit instantiation of undefined template 'Poly<false>'\n"
@@ -109,6 +117,34 @@ class LayoutCauseTest(unittest.TestCase):
         found = [(m.group("probe"), (int(m.group("line")) - width_debt.PROBE_FIRST_LINE) // 2, m.group("value"))
                  for m in width_debt.PROBE_RESULT.finditer(stderr)]
         self.assertEqual(found, [("Size", 0, "72"), ("Poly", 0, "false"), ("Size", 1, "8"), ("Poly", 1, "true")])
+
+
+class Sly2ProfileTest(unittest.TestCase):
+    def make_checkout(self, directory):
+        root = Path(directory)
+        (root / "include").mkdir()
+        (root / "include" / "types.h").write_text("typedef s32 sptr;\ntypedef u32 uptr;\n")
+        for name in ("src/lo/a.c", "src/lo/b.cpp", "src/lo/c.s", "src/sdk/d.c"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text("")
+        return root
+
+    def test_a_sly2_checkout_is_recognised_and_its_units_are_the_c_and_cpp_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            profile = width_debt.load_project(self.make_checkout(directory))
+            self.assertEqual(profile.units(), ["src/lo/a.c", "src/lo/b.cpp", "src/sdk/d.c"])
+            self.assertEqual(profile.address_header, "include/types.h")
+
+    def test_the_mirror_copies_include_and_src(self):
+        with tempfile.TemporaryDirectory() as directory, tempfile.TemporaryDirectory() as mirror:
+            width_debt.load_project(self.make_checkout(directory)).mirror(mirror)
+            self.assertTrue((Path(mirror) / "include" / "types.h").is_file())
+            self.assertTrue((Path(mirror) / "src" / "lo" / "a.c").is_file())
+
+    def test_a_directory_that_is_no_decompilation_is_refused(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(SystemExit):
+                width_debt.load_project(Path(directory))
 
 
 class WidenTest(unittest.TestCase):
@@ -130,6 +166,14 @@ class WidenTest(unittest.TestCase):
 
     def test_widens_the_typedefs_that_choose_by_pointer_size(self):
         self.assertEqual(self.widen(self.CHOOSING), "a\ntypedef long sptr;\ntypedef unsigned long uptr;\nb\n")
+
+    def test_widens_the_header_it_is_told_to(self):
+        with tempfile.TemporaryDirectory() as mirror:
+            path = Path(mirror) / "include" / "types.h"
+            path.parent.mkdir()
+            path.write_text(self.NARROW)
+            width_debt.widen_address_integers(mirror, "include/types.h")
+            self.assertEqual(path.read_text(), "typedef long sptr;\ntypedef unsigned long uptr;\n")
 
     def test_refuses_a_header_it_does_not_know(self):
         with self.assertRaises(SystemExit):

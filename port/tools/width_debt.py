@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Measure how far the Sly 1 decompilation is from compiling for 64-bit pointers.
 
-    python3 port/tools/width_debt.py [--source DIR] [--json] [--top N]
+    python3 port/tools/width_debt.py [--game sly1|sly2] [--source DIR] [--json] [--top N]
 
-The matching build targets 32-bit MIPS, so nothing in sly1-decomp flags code that
+The matching build targets 32-bit MIPS, so nothing in a decompilation flags code that
 only works while pointers are 4 bytes. This tool compiles every unit of the
 decompilation's src/ with Clang, syntax only, once for i386 (the control) and once
 for x86-64, with the pointer-width warnings on. What appears only on x86-64 is the
@@ -37,8 +37,10 @@ Not measured: 128-bit values passed by value, callers that pass fewer arguments 
 callee declares, fields that hold a pointer in an `int` with no cast, and what the 311
 assembly functions and the VU0 helpers need.
 
-It needs Clang (or $CLANG) and the checkout's tools/modern_check.py, whose copy of the
-tree rewrites what a current compiler rejects so the rest of each file is still checked.
+It needs Clang (or $CLANG). For Sly 1 it uses the checkout's tools/modern_check.py, whose copy
+of the tree rewrites what a current compiler rejects so the rest of each file is still checked;
+sly2-decomp has no such tool, so a plain copy of include/ and src/ is compiled (and
+include/types.h holds its sptr and uptr).
 """
 
 import argparse
@@ -51,10 +53,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_SOURCE = ROOT.parent / "sly1-decomp"
+GAMES = {
+    "sly1": {"directory": "sly1-decomp", "environment": "OPENTHIEVIUS_SOURCE_SLY1"},
+    "sly2": {"directory": "sly2-decomp", "environment": "OPENTHIEVIUS_SOURCE_SLY2"},
+}
 
 CONTROL_TARGET = "i386-linux-gnu"
 HOST_TARGET = "x86_64-linux-gnu"
@@ -87,7 +93,7 @@ UNCACHED_ALIAS = re.compile(r"\b0x(?:2|3|7)0000000\b", re.IGNORECASE)
 INLINE_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\s*(?:volatile\s*)?\(")
 GCC_OPERATOR = re.compile(r"[<>]\?=?")
 LAYOUT_CHECK = re.compile(
-    r"typedef char check_\w+\[sizeof\((?P<type>[^)]+)\)\s*==\s*(?P<expected>0x[0-9A-Fa-f]+|\d+)\s*\?\s*1\s*:\s*-1\];"
+    r"typedef char check_\w+\[\(?sizeof\((?P<type>[^)]+)\)\s*==\s*(?P<expected>0x[0-9A-Fa-f]+|\d+)\)?\s*\?\s*1\s*:\s*-1\];"
 )
 PROBE_RESULT = re.compile(
     r"^[^:\n]+:(?P<line>\d+):\d+: error: implicit instantiation of undefined template "
@@ -151,15 +157,45 @@ def clang_executable():
     return clang
 
 
-def load_modern_check(source):
-    """The checkout's tools/modern_check.py, which knows its units and how to mirror them."""
-    tools = source / "tools"
-    if not (tools / "modern_check.py").is_file():
-        raise SystemExit("error: %s has no tools/modern_check.py (is it a sly1-decomp checkout?)" % source)
-    sys.path.insert(0, str(tools))
-    import modern_check  # noqa: E402
+def sly2_profile(source):
+    """What tools/modern_check.py gives for Sly 1, for a sly2-decomp checkout (which has no such tool):
+    its units, the Clang flags that read them, and a copy of the tree."""
+    def units():
+        return sorted(str(path.relative_to(source)) for path in (source / "src").rglob("*")
+                      if path.suffix in (".c", ".cpp"))
 
-    return modern_check
+    def mirror(directory):
+        for name in ("include", "src"):
+            shutil.copytree(source / name, Path(directory) / name)
+        return []
+
+    return types.SimpleNamespace(
+        units=units,
+        mirror=mirror,
+        standard_returns=lambda text: (text, []),
+        FLAGS=["-fsyntax-only", "-ferror-limit=0", "-fno-color-diagnostics", "-fno-spell-checking",
+               "-Wno-everything", "-Iinclude", "-Isrc", "-D__GNUC__=2", "-D__GNUC_MINOR__=95",
+               "-D__mips__", "-D__R5900__"],
+        # The shared inline-assembly helpers a port replaces (include/ps2inline.h, include/vu0inline.h).
+        HELPERS={"include/ps2inline.h", "include/vu0inline.h"},
+        PS2=re.compile(r"in asm$|unknown register name|impossible constraint|invalid output constraint"),
+        TOOLCHAIN=re.compile(r"'__builtin_(?:next_arg|args_info|saveregs)'"),
+        address_header="include/types.h",
+    )
+
+
+def load_project(source):
+    """How to read a checkout: Sly 1's own tools/modern_check.py, or the profile for Sly 2."""
+    modern_check = source / "tools" / "modern_check.py"
+    if modern_check.is_file():
+        sys.path.insert(0, str(source / "tools"))
+        import modern_check as module  # noqa: E402
+
+        module.address_header = "include/common.h"
+        return module
+    if (source / "include" / "types.h").is_file() and (source / "src").is_dir():
+        return sly2_profile(source)
+    raise SystemExit("error: %s is neither a sly1-decomp nor a sly2-decomp checkout" % source)
 
 
 def compile_unit(modern_check, clang, mirror, unit, target):
@@ -332,24 +368,24 @@ def staged_width_debt(staged_root, source, port):
     return sorted(site for site in host if site not in control), len(units)
 
 
-def widen_address_integers(mirror):
+def widen_address_integers(mirror, address_header="include/common.h"):
     """Make sptr and uptr as wide as a pointer in the mirrored copy, whatever the header says."""
-    header = Path(mirror) / "include" / "common.h"
+    header = Path(mirror) / address_header
     widened, count = ADDRESS_INTEGERS.subn("typedef long sptr;\ntypedef unsigned long uptr;\n", header.read_text())
     if count != 1:
-        raise SystemExit("error: include/common.h does not define sptr and uptr in a form this tool knows")
+        raise SystemExit("error: %s does not define sptr and uptr in a form this tool knows" % address_header)
     header.write_text(widened)
 
 
 def width_debt(source):
     """Measure the checkout: the sites of each configuration, the unit count and why layouts fail."""
-    modern_check = load_modern_check(source)
+    modern_check = load_project(source)
     clang = clang_executable()
-    with tempfile.TemporaryDirectory(prefix="sly1-width-") as mirror:
+    with tempfile.TemporaryDirectory(prefix="width-debt-") as mirror:
         modern_check.mirror(mirror)
         control = compile_all(modern_check, clang, mirror, CONTROL_TARGET)
         as_is = compile_all(modern_check, clang, mirror, HOST_TARGET)
-        widen_address_integers(mirror)
+        widen_address_integers(mirror, modern_check.address_header)
         pointer_wide = compile_all(modern_check, clang, mirror, HOST_TARGET)
         causes = layout_causes(modern_check, clang, mirror)
     return {
@@ -457,14 +493,18 @@ def print_staged_report(sites, unit_count, top):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--source", help="sly1-decomp checkout (or OPENTHIEVIUS_SOURCE_SLY1)")
+    parser.add_argument("--game", choices=sorted(GAMES), default="sly1",
+                        help="which decompilation (default sly1; the default checkout is beside this one)")
+    parser.add_argument("--source", help="the checkout (or OPENTHIEVIUS_SOURCE_SLY1 / OPENTHIEVIUS_SOURCE_SLY2)")
     parser.add_argument("--staged", type=Path, metavar="DIR",
                         help="measure the staged sources instead (the <out>/staged directory that "
                              "compile_decomp_host32.py --stage-only wrote)")
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
     parser.add_argument("--top", type=int, default=15, help="files to list (default 15)")
     args = parser.parse_args(argv)
-    source = Path(args.source or os.environ.get("OPENTHIEVIUS_SOURCE_SLY1") or DEFAULT_SOURCE).expanduser().resolve()
+    game = GAMES[args.game]
+    source = Path(args.source or os.environ.get(game["environment"]) or ROOT.parent / game["directory"])
+    source = source.expanduser().resolve()
     if not source.is_dir():
         raise SystemExit("error: %s is not a directory" % source)
     if args.staged:
@@ -475,7 +515,7 @@ def main(argv=None):
             print_staged_report(sites, unit_count, args.top)
         return 0
     measurement = width_debt(source)
-    text_totals, text_files = text_survey(source, load_modern_check(source))
+    text_totals, text_files = text_survey(source, load_project(source))
     report = summarise(measurement, text_totals, text_files)
     if args.json:
         print(json.dumps(report, indent=2))
