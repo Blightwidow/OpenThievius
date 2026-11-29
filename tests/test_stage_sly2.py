@@ -146,7 +146,7 @@ class VariableArgumentsTest(unittest.TestCase):
 class TypedUnitTest(unittest.TestCase):
     def test_each_typed_unit_names_a_file_and_replaces_it_with_something_different(self):
         for file, (original, replacement) in stage_sly2.TYPED_UNITS.items():
-            self.assertTrue(file.startswith("memcard/"), file)
+            self.assertTrue(file.startswith(("memcard/", "sdk/")), file)
             self.assertNotEqual(original, replacement, file)
             self.assertIn("Host: typed", replacement, file)
 

@@ -31,10 +31,14 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    function and counted in the report: GCC's `a <? b` and `a >? b` become conditionals, a call of
                    fabsf or strcpy with no declaration gets one, `operator new(unsigned int, ...)` takes a size_t, and the
                    game's own `main` is renamed sly2_game_main so it cannot clash with the port's
-    typed units    three memory card functions the decompilation declares with ints for pointers (McRead, McWrite,
-                   FindMemcardFile: the buffer, the result and the path pass through s32, which truncates a 64-bit
-                   pointer; McWrite is `void` and relies on the EE leaving McSync's result in $v0) are replaced by typed
-                   versions of the same few lines, only when the file is exactly the text this knows
+    sound library  989snd's client (the transport that batches commands to the IOP and reads their results, and the data it keeps
+                   them in) is left out: port/sly2/host/sound_services.cpp answers the commands, and the game's own
+                   wrappers that only pack a command (snd_PlaySoundVolPanPMPB, snd_SetMasterVolume, ...) stay
+    typed units    five functions the decompilation declares with ints for pointers are replaced by typed versions of the
+                   same few lines, only when the file is exactly the text this knows: three of the memory card (McRead,
+                   McWrite, FindMemcardFile: the buffer, the result and the path pass through s32, which truncates a 64-bit
+                   pointer; McWrite is `void` and relies on the EE leaving McSync's result in $v0) and two sound wrappers
+                   (snd_SoundIsStillPlaying_CB and snd_SendIOPCommand21, whose callback and its argument were ints)
     varargs        a variadic function's `__builtin_next_arg(last) - N` (a char * to the first 8-byte slot of the EE's register
                    save area, which the printf core, the save path builder and the splice list read) becomes the slots built
                    from the host's own va_list (port/sly2/host/varargs.cpp): by parsing the format string where a format
@@ -94,6 +98,15 @@ LOCAL_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\b")
 
 REASON_NOT_STAGEABLE = "holds a function that is also a blocker"
 REASON_LOCAL_ASSEMBLY = "carries inline assembly of its own"
+REASON_HOST_SOUND = "the sound library's transport, replaced by the host (port/sly2/host/sound_services.cpp)"
+# 989snd's client sends its commands in batches over a SIF RPC and reads the results from buffers the IOP writes; its data is
+# typed as 32-bit words (callback tables, buffer pointers). The host answers the commands itself, so the transport and its data
+# are left out and the game's own wrappers (snd_PlaySoundVolPanPMPB, snd_SetMasterVolume, ...) call the host's.
+HOST_SOUND_UNITS = (
+    "sdk/snd_StartSoundSystem.cpp", "sdk/snd_FlushSoundCommands.cpp", "sdk/snd_GotReturns__Fv.cpp",
+    "sdk/snd_PostMessage__Fv.cpp", "sdk/snd_BankLoadByLoc.cpp", "sdk/snd_StreamSafeCdSync.cpp",
+    "sdk/snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl.cpp", "sdk/fun_002325e0.cpp", "sdk/fun_00231f38.cpp", "data/sdk.cpp",
+)
 
 
 def select_files(classified, read_source):
@@ -137,6 +150,31 @@ TYPED_UNITS = {
         'int McSync(void *card, int start, int command, int *result);\n\n'
         'int McWrite(void *save, int fd, const void *buffer, int size, int *result) {\n'
         '    return McSync(save, sceMcWrite(fd, buffer, size), 6, result);\n}\n\n}\n'),
+    "sdk/snd_SoundIsStillPlaying_CB.cpp": (
+        'extern "C" {\nint snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, int, int);\n'
+        'void snd_SoundIsStillPlaying_CB(int arg0, int arg1, int arg2) {\n    int buf[4];\n    buf[0] = arg0;\n'
+        '    snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(0x19, 4, (char *)buf, arg1, arg2);\n}\n}\n',
+        '/* Host: typed. Retail passes the callback and its argument as ints (its callers hand over a function and an object, which\n'
+        '   a 64-bit pointer does not survive). */\n'
+        '#include <stdint.h>\n'
+        'extern "C" {\n'
+        'int snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, void (*)(int, uint64_t), uint64_t);\n'
+        'void snd_SoundIsStillPlaying_CB(int arg0, void (*callback)(int, uint64_t), uint64_t argument) {\n'
+        '    int buf[4];\n    buf[0] = arg0;\n'
+        '    snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(0x19, 4, (char *)buf, callback, argument);\n}\n}\n'),
+    "sdk/fun_00232520.cpp": (
+        'extern "C" {\nint snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, int, int);\n'
+        'void snd_SendIOPCommand21(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7) {\n    int buf[6];\n'
+        '    buf[0] = a0;\n    buf[1] = a1;\n    buf[2] = a2;\n    buf[3] = a3;\n    buf[4] = a4;\n    buf[5] = a5;\n'
+        '    snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(0x21, 0x18, (char *)buf, a6, a7);\n}\n}\n',
+        '/* Host: typed, as snd_SoundIsStillPlaying_CB: the callback and its argument were ints. Its one caller passes none. */\n'
+        '#include <stdint.h>\n'
+        'extern "C" {\n'
+        'int snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, void (*)(int, uint64_t), uint64_t);\n'
+        'void snd_SendIOPCommand21(int a0, int a1, int a2, int a3, int a4, int a5, void (*callback)(int, uint64_t), uint64_t argument) {\n'
+        '    int buf[6];\n'
+        '    buf[0] = a0;\n    buf[1] = a1;\n    buf[2] = a2;\n    buf[3] = a3;\n    buf[4] = a4;\n    buf[5] = a5;\n'
+        '    snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(0x21, 0x18, (char *)buf, callback, argument);\n}\n}\n'),
     "memcard/FindMemcardFile.cpp": (
         'extern "C" int ReadMemcardDirectory(int, int, int, int, int *);\nint FindMemcardFile(int first, int second, int third)\n{\n'
         '    int found;\n    int result = ReadMemcardDirectory(first, second, 1, third, &found);\n    if (result)\n'
@@ -258,6 +296,14 @@ def stage(source, out, classified):
             left_out[file] = REASON_LOCAL_ASSEMBLY
         else:
             staged_data.append(file)
+
+    for file in HOST_SOUND_UNITS:
+        if file in staged_files:
+            del staged_files[file]
+            left_out[file] = REASON_HOST_SOUND
+        elif file in staged_data:
+            staged_data.remove(file)
+            left_out[file] = REASON_HOST_SOUND
 
     padding_dropped = collections.Counter()
     assertions_dropped = collections.Counter()
