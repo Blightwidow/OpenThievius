@@ -30,6 +30,14 @@ reports: matched C, unmatched C, permanent blockers and original data, by catego
 python3 port/tools/sly2.py status [--version us|eu] [--source /path/to/sly2-decomp]
 ```
 
+`sly2.py hostable` sorts the matched C by what a host build needs from the port (plain C, C that uses
+the shared inline-assembly helpers, blockers) and `--tsv FILE` writes the classified function list
+for the staging step to read:
+
+```sh
+python3 port/tools/sly2.py hostable [--source /path/to/sly2-decomp] [--tsv build/port/sly2-hostable.tsv]
+```
+
 `port/tools/width_debt.py` measures how far the decomposition is from compiling
 for 64-bit pointers (the shipping target; i386 is only the bootstrap). It
 compiles every unit with Clang, syntax only, for x86-64 against an i386

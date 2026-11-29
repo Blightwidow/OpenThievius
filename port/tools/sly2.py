@@ -2,6 +2,7 @@
 """Inspect the Sly 2 decompilation inputs the native port needs.
 
     python3 port/tools/sly2.py status [--version us|eu] [--source DIR] [--json] [--top N]
+    python3 port/tools/sly2.py hostable [--source DIR] [--json] [--tsv FILE]
 
 Like port/tools/sly1.py, this reads only what sly2-decomp commits: its ByteMatch reports
 (progress/<version>/report.json, blockers.json, original_data.json) and, when present, the
@@ -18,12 +19,26 @@ can take, and what is left that the port must supply itself.
                           for good: the port writes a host version of each
     original data         what no C global can define (IOP modules, VU microprograms, kernel code)
 
+`hostable` sorts the matched C by what a host build needs from the port, from src/MANIFEST.tsv
+(every matched function, with its source file and size), config/us/inline_functions.tsv (the
+functions that need a shared inline-assembly helper, include/ps2inline.h or include/vu0inline.h)
+and config/us/blockers.tsv:
+
+    plain                 no helper: a host compiler takes the C as it is, once the source is host-portable
+    helper-<kind>         uses the shared helpers for VU0 (vu), MMI (mmi) or a system call (system)
+                          instructions: the port replaces the helper headers, not each function
+    blocker-with-c        in blockers.tsv yet also matched as C (a remnant or a stand-in)
+
+--tsv writes the classified list (address, name, size, file, class). It does not follow calls: a
+plain function that calls a blocker still needs that blocker's host version to link.
+
 "Matched" is the decompilation's own measure (a function is matched when it reproduces retail
 exactly); it says nothing about being ready for a host. See docs/PORTING.md in sly2-decomp.
 """
 
 import argparse
 import collections
+import csv
 import json
 import os
 import sys
@@ -118,6 +133,95 @@ def summarise(version, report, blockers, original_data, drafts, top):
     }
 
 
+MANIFEST = "src/MANIFEST.tsv"
+INLINE_FUNCTIONS = "config/us/inline_functions.tsv"
+BLOCKERS = "config/us/blockers.tsv"
+HELPER_HEADERS = ("include/ps2inline.h", "include/vu0inline.h")
+CLASS_PLAIN = "plain"
+CLASS_BLOCKER_WITH_C = "blocker-with-c"
+
+
+def read_tsv(path):
+    if not path.is_file():
+        raise SystemExit("error: %s is missing (is this a sly2-decomp checkout?)" % path)
+    with open(path, encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle, delimiter="\t"))
+
+
+def address_of(row):
+    return int(row["address"], 16)
+
+
+def classify_functions(manifest, inline_functions, blockers):
+    """[(row, class)] for every matched function of the manifest."""
+    helper_kind = {address_of(row): row["kind"] for row in inline_functions}
+    blocked = {address_of(row) for row in blockers}
+    classified = []
+    for row in manifest:
+        address = address_of(row)
+        if address in blocked:
+            classified.append((row, CLASS_BLOCKER_WITH_C))
+        elif address in helper_kind:
+            classified.append((row, "helper-" + helper_kind[address]))
+        else:
+            classified.append((row, CLASS_PLAIN))
+    return classified
+
+
+def count_helper_functions(source):
+    """{header: number of static inline helpers} for the shared inline-assembly headers present."""
+    counts = {}
+    for name in HELPER_HEADERS:
+        path = source / name
+        if path.is_file():
+            counts[name] = sum(1 for line in path.read_text(errors="replace").splitlines()
+                               if line.startswith("static inline"))
+    return counts
+
+
+def summarise_hostable(manifest, inline_functions, blockers, helper_functions):
+    classified = classify_functions(manifest, inline_functions, blockers)
+    functions, size = collections.Counter(), collections.Counter()
+    for row, name in classified:
+        functions[name] += 1
+        size[name] += int(row["size"])
+    matched = {address_of(row) for row in manifest}
+    blocker_addresses = {address_of(row) for row in blockers}
+    unmatched_needing_helpers = [row for row in inline_functions if address_of(row) not in matched
+                                 and address_of(row) not in blocker_addresses]
+    return {
+        "matched_functions": len(manifest),
+        "matched_bytes": sum(int(row["size"]) for row in manifest),
+        "classes": {name: {"functions": functions[name], "bytes": size[name]} for name in sorted(functions)},
+        "unmatched_needing_helpers": len(unmatched_needing_helpers),
+        "helper_functions": helper_functions,
+        "blockers": len(blockers),
+        "blocker_kinds": dict(collections.Counter(row["kind"] for row in blockers)),
+    }
+
+
+def write_classified(path, classified):
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle, delimiter="\t", lineterminator="\n")
+        writer.writerow(["address", "name", "size", "file", "class"])
+        for row, name in classified:
+            writer.writerow([row["address"], row["name"], row["size"], row["file"], name])
+
+
+def print_hostable(summary):
+    print("matched C: %d functions, %d bytes" % (summary["matched_functions"], summary["matched_bytes"]))
+    for name, figures in summary["classes"].items():
+        print("  %-16s %6d functions %9d bytes" % (name, figures["functions"], figures["bytes"]))
+    helpers = summary["helper_functions"]
+    if helpers:
+        print("the port replaces %d shared helpers (%s) to cover the helper-* functions"
+              % (sum(helpers.values()), ", ".join("%s %d" % (Path(name).name, count) for name, count in helpers.items())))
+    print("not matched yet: %d more functions need those helpers" % summary["unmatched_needing_helpers"])
+    print("permanent blockers: %d (%s): a host version each"
+          % (summary["blockers"], ", ".join("%s %d" % item for item in sorted(summary["blocker_kinds"].items(),
+                                                                              key=lambda item: -item[1]))))
+
+
 def print_report(summary):
     print("Sly 2 decompilation (%s)" % summary["version"])
     data = summary["matched_data_percent"]
@@ -152,9 +256,25 @@ def main(argv=None):
     status.add_argument("--source", help="sly2-decomp checkout (or %s)" % SOURCE_ENVIRONMENT)
     status.add_argument("--json", action="store_true", help="print machine-readable JSON")
     status.add_argument("--top", type=int, default=12, help="units to list (default 12)")
+    hostable = sub.add_parser("hostable", help="matched C by what a host build needs from the port")
+    hostable.add_argument("--source", help="sly2-decomp checkout (or %s)" % SOURCE_ENVIRONMENT)
+    hostable.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    hostable.add_argument("--tsv", type=Path, help="write the classified list of matched functions here")
     args = parser.parse_args(argv)
 
     source = Path(args.source or os.environ.get(SOURCE_ENVIRONMENT) or DEFAULT_SOURCE).expanduser().resolve()
+    if args.command == "hostable":
+        manifest = read_tsv(source / MANIFEST)
+        inline_functions = read_tsv(source / INLINE_FUNCTIONS)
+        blockers = read_tsv(source / BLOCKERS)
+        if args.tsv:
+            write_classified(args.tsv, classify_functions(manifest, inline_functions, blockers))
+        summary = summarise_hostable(manifest, inline_functions, blockers, count_helper_functions(source))
+        if args.json:
+            print(json.dumps(summary, indent=2))
+        else:
+            print_hostable(summary)
+        return 0
     progress = source / "progress"
     summary = summarise(
         args.version,

@@ -98,5 +98,54 @@ class InputsTest(unittest.TestCase):
             self.assertEqual(json.loads(output.getvalue())["matched_functions"], 1)
 
 
+def manifest_row(address, size, name="F", file="a/F.cpp"):
+    return {"address": address, "name": name, "size": str(size), "file": file, "whole_file": "", "symbol": ""}
+
+
+MANIFEST = [manifest_row("0X100", 4), manifest_row("0X200", 8), manifest_row("0X300", 16), manifest_row("0X400", 32)]
+INLINE = [{"address": "0X200", "name": "G", "size": "8", "kind": "vu"},
+          {"address": "0X999", "name": "H", "size": "8", "kind": "mmi"}]
+BLOCKER_ROWS = [{"address": "0X400", "name": "K", "size": "32", "kind": "remnant"},
+                {"address": "0X500", "name": "L", "size": "64", "kind": "vu"}]
+
+
+class HostableTest(unittest.TestCase):
+    def test_classifies_plain_helper_and_blocker_with_c(self):
+        classes = [name for _, name in sly2.classify_functions(MANIFEST, INLINE, BLOCKER_ROWS)]
+        self.assertEqual(classes, ["plain", "helper-vu", "plain", "blocker-with-c"])
+
+    def test_addresses_compare_as_numbers_not_text(self):
+        manifest = [manifest_row("0x00000200", 8)]
+        self.assertEqual(sly2.classify_functions(manifest, INLINE, [])[0][1], "helper-vu")
+
+    def test_summary_counts_functions_and_bytes_per_class(self):
+        summary = sly2.summarise_hostable(MANIFEST, INLINE, BLOCKER_ROWS, {})
+        self.assertEqual(summary["classes"]["plain"], {"functions": 2, "bytes": 20})
+        self.assertEqual(summary["classes"]["helper-vu"], {"functions": 1, "bytes": 8})
+        self.assertEqual(summary["matched_bytes"], 60)
+
+    def test_helper_functions_not_matched_yet_are_counted_apart(self):
+        self.assertEqual(sly2.summarise_hostable(MANIFEST, INLINE, BLOCKER_ROWS, {})["unmatched_needing_helpers"], 1)
+
+    def test_blockers_are_counted_by_kind(self):
+        summary = sly2.summarise_hostable(MANIFEST, INLINE, BLOCKER_ROWS, {})
+        self.assertEqual((summary["blockers"], summary["blocker_kinds"]), (2, {"remnant": 1, "vu": 1}))
+
+    def test_helper_headers_are_counted_by_their_static_inline_functions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            header = Path(directory) / "include" / "ps2inline.h"
+            header.parent.mkdir()
+            header.write_text("static inline float A(void) {}\n  static inline x\nstatic inline u32 B(void) {}\n")
+            self.assertEqual(sly2.count_helper_functions(Path(directory)), {"include/ps2inline.h": 2})
+
+    def test_the_classified_list_is_written_as_tsv(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "out.tsv"
+            sly2.write_classified(path, sly2.classify_functions(MANIFEST, INLINE, BLOCKER_ROWS))
+            lines = path.read_text().splitlines()
+        self.assertEqual(lines[0], "address\tname\tsize\tfile\tclass")
+        self.assertEqual(lines[2], "0X200\tF\t8\ta/F.cpp\thelper-vu")
+
+
 if __name__ == "__main__":
     unittest.main()
