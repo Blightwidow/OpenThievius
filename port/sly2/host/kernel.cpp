@@ -9,6 +9,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <thread>
@@ -37,6 +38,7 @@ struct Thread {
     void* argument = nullptr;
     int wakeup_count = 0;
     int waiting_semaphore = 0;
+    bool delaying = false;  // waiting for a timer, not a semaphore
     bool wait_failed = false;
     unsigned generation = 0;  // changes when the thread starts, ends or is terminated: an older host thread must leave
     std::condition_variable wake;
@@ -47,6 +49,11 @@ struct Semaphore {
     int count = 0;
     int max_count = 0;
     std::deque<Thread*> waiters;
+};
+
+struct TimedWake {
+    int thread_id = 0;
+    unsigned generation = 0;
 };
 
 struct Handler {
@@ -70,6 +77,9 @@ bool g_interrupts_enabled = true;  // the EE's global interrupt-enable bit
 std::array<std::array<std::vector<Handler>, SLY2_HOST_CAUSES>, 2> g_handlers;
 std::array<uint32_t, 2> g_enabled{};
 std::deque<std::pair<Domain, int>> g_pending_interrupts;
+std::multimap<std::chrono::steady_clock::time_point, TimedWake> g_timers;
+std::condition_variable g_timer_changed;
+bool g_timer_thread_started = false;
 
 thread_local Thread* t_self = nullptr;
 thread_local bool t_in_interrupt = false;
@@ -216,6 +226,35 @@ void block(Lock& lock, Thread* self, State state) {
     wait_for_token(lock, self);
 }
 
+int ready_for_wakeup(Thread* thread, bool failed);
+
+// Wakes the threads whose delay is over. When nothing runs it also hands the token on, so a machine whose threads are all
+// delayed keeps going; otherwise the woken thread runs at the running thread's next kernel call.
+void timer_main() {
+    Lock lock(g_mutex);
+    for (;;) {
+        if (g_timers.empty()) {
+            g_timer_changed.wait(lock);
+            continue;
+        }
+        const auto first = g_timers.begin();
+        if (std::chrono::steady_clock::now() < first->first) {
+            g_timer_changed.wait_until(lock, first->first);
+            continue;
+        }
+        const TimedWake due = first->second;
+        g_timers.erase(first);
+        Thread* thread = find_thread(due.thread_id);
+        if (thread != nullptr && thread->generation == due.generation && thread->state == State::Waiting &&
+            thread->delaying) {
+            ready_for_wakeup(thread, false);
+            if (g_running == nullptr) {
+                release_token();
+            }
+        }
+    }
+}
+
 void host_thread_main(Thread* thread, unsigned generation) {
     t_self = thread;
     Lock lock(g_mutex);
@@ -250,6 +289,7 @@ void leave_semaphore_queue(Thread* thread) {
 
 int ready_for_wakeup(Thread* thread, bool failed) {
     thread->wait_failed = failed;
+    thread->delaying = false;
     leave_semaphore_queue(thread);
     enqueue_ready(thread, false);
     return 0;
@@ -699,6 +739,67 @@ uint64_t TickReadCount(void) {
     const uint64_t nanoseconds = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count());
     return static_cast<uint64_t>((static_cast<unsigned __int128>(nanoseconds) * kTicksPerSecond) / 1000000000ull);
 }
+
+// Retail's SDK function that waits a number of microseconds (a blocking delay, not a busy wait: it creates a semaphore, sets
+// an alarm that signals it, and waits on it, so other threads run meanwhile). With interrupts disabled it fails with
+// 0x80008008, as retail does. The decompilation has not named it.
+int func_00235518(int microseconds) {
+    Lock lock(g_mutex);
+    Thread* self = enter(lock);
+    if (!g_interrupts_enabled) {
+        return static_cast<int>(0x80008008u);
+    }
+    if (!g_timer_thread_started) {
+        g_timer_thread_started = true;
+        std::thread(timer_main).detach();
+    }
+    const auto when = std::chrono::steady_clock::now() + std::chrono::microseconds(microseconds < 0 ? 0 : microseconds);
+    g_timers.emplace(when, TimedWake{self->id, self->generation});
+    g_timer_changed.notify_one();
+    self->delaying = true;
+    self->wait_failed = false;
+    block(lock, self, State::Waiting);
+    return self->wait_failed ? kErrorWrongState : 0;
+}
+
+// The SDK's interrupt-guarded wrappers of the raw syscalls: disable interrupts if they were enabled, make the call, and
+// restore. Retail's names are addresses; they pass their one argument to _DisableIntc and _DisableDmac.
+int func_00235110(int cause) {
+    const int was_enabled = func_00239450();
+    const int result = DisableIntc(cause);
+    if (was_enabled) {
+        func_002394A0();
+    }
+    return result;
+}
+
+int func_002351E0(int channel) {
+    const int was_enabled = func_00239450();
+    const int result = DisableDmac(channel);
+    if (was_enabled) {
+        func_002394A0();
+    }
+    return result;
+}
+
+// Cache and kernel-memory routines of the SDK. A host has coherent caches and no kernel to patch, so each does nothing.
+// func_00234F48 and func_00235078 round a start and an end down to 64-byte lines and write back or invalidate the data cache
+// between them under func_00239450 and func_002394A0 (through func_00234EA0 and func_00234FD0); func_0023B170 writes back and
+// invalidates a buffer given as a start and a size (`cache` over 64-byte lines).
+void func_00234EA0(void*, void*) {}
+void func_00234F48(void*, void*) {}
+void func_00235078(void*, void*) {}
+void func_0023B170(void*, int) {}
+
+// func_00239728, func_00239910 and func_0023B228 copy a block of code into kernel memory (a destination in 0x80000000 and up,
+// a source, a size) to patch the PS2 kernel, and func_0023B3A8 sets up its TLB; func_00239A40 writes a word to an
+// uncached address (the EE timer registers) at error level. None means anything on a host. func_00239598, which searches
+// kernel memory for code, is not defined: its callers loop until two searches agree, which only the kernel's layout makes happen.
+void func_00239728(unsigned, void*, int) {}
+void func_00239910(unsigned, void*, int) {}
+void func_0023B228(unsigned, void*, int) {}
+void func_0023B3A8(void) {}
+void func_00239A40(unsigned, int) {}
 
 // Retail's address-named pair that brackets a critical section: `was = func_00239450(); ...; if (was) func_002394A0();`
 // (26 sources). The first reads the status register's interrupt-enable bit, disables interrupts, and returns 1 when

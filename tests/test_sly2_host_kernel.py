@@ -31,6 +31,8 @@ static int MakeSemaphore(int initial, int maximum) {
 
 static int done;
 
+static void DelayThenSay(void *argument) { func_00235518(5000); Say((const char *)argument); SignalSema(done); }
+
 static void Report(void *argument) { Say((const char *)argument); }
 static void ReportThenFinish(void *argument) { Say((const char *)argument); SignalSema(done); }
 static void WaitThenSay(void *argument) { WaitSema(semaphore); Say((const char *)argument); }
@@ -182,6 +184,48 @@ int main(int argc, char **argv) {
         Say("disabled, handler pending");
         func_002394A0();
         Say("after enable");
+    } else if (!strcmp(scenario, "delay")) {
+        done = MakeSemaphore(0, 4);
+        StartThread(Make(ReportThenFinish, 30), (void *)"worker ran during the delay");
+        uint64_t before = TickReadCount();
+        int result = func_00235518(20000);
+        uint64_t elapsed = TickReadCount() - before;
+        printf("delay returned %d, waited at least 20 ms %d\n", result, elapsed >= 20ull * 294912ull);
+    } else if (!strcmp(scenario, "delay_wakes_a_higher_priority_thread_when_all_wait")) {
+        done = MakeSemaphore(0, 4);
+        StartThread(Make(DelayThenSay, 10), (void *)"short delay over");
+        Say("main waits");
+        WaitSema(done);
+        Say("main resumed");
+    } else if (!strcmp(scenario, "delay_with_interrupts_off")) {
+        func_00239450();
+        printf("result %08x\n", (unsigned)func_00235518(1000));
+    } else if (!strcmp(scenario, "wrappers_disable_what_they_name")) {
+        semaphore = MakeSemaphore(0, 4);
+        AddIntcHandler(5, Handler, 0);
+        EnableIntc(5);
+        sly2_host_raise_intc(5);
+        printf("disable returned %d\n", func_00235110(5));
+        sly2_host_raise_intc(5);
+        Say("nothing after DisableIntc");
+        AddDmacHandler(3, Handler, 0);
+        EnableDmac(3);
+        func_002351E0(3);
+        sly2_host_raise_dmac(3);
+        Say("nothing after DisableDmac");
+        printf("interrupts were on again %d\n", func_002394A0());
+    } else if (!strcmp(scenario, "kernel_and_cache_routines_do_nothing")) {
+        char buffer[256];
+        func_00234F48(buffer, buffer + 64);
+        func_00235078(buffer, buffer + 64);
+        func_00234EA0(buffer, buffer + 64);
+        func_0023B170(buffer, sizeof buffer);
+        func_00239728(0x80074000u, buffer, 0x40);
+        func_00239910(0x80076000u, buffer, 0x40);
+        func_0023B228(0x80075000u, buffer, 0x40);
+        func_0023B3A8();
+        func_00239A40(0xB0001000u, 1);
+        Say("returned");
     } else if (!strcmp(scenario, "clock")) {
         uint64_t first = TickReadCount();
         uint64_t second = TickReadCount();
@@ -218,6 +262,12 @@ SCENARIOS = {
     "enable_when_enabled": ["enable returned 1"],
     "critical_section_preempts_on_enable": ["disabled, handler pending", "handler 5",
                                             "woken once interrupts were enabled", "after enable"],
+    "delay": ["worker ran during the delay", "delay returned 0, waited at least 20 ms 1"],
+    "delay_wakes_a_higher_priority_thread_when_all_wait": ["main waits", "short delay over", "main resumed"],
+    "delay_with_interrupts_off": ["result 80008008"],
+    "wrappers_disable_what_they_name": ["handler 5", "disable returned 1", "nothing after DisableIntc",
+                                        "nothing after DisableDmac", "interrupts were on again 1"],
+    "kernel_and_cache_routines_do_nothing": ["returned"],
     "clock": ["monotonic 1", "memory 33554432"],
 }
 
