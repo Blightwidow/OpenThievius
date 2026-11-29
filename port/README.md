@@ -72,6 +72,9 @@ card, an unformatted card, the handle limit, path safety, and `Format` that only
 `tests/test_sly2_frame_loop.py` runs the game's DMAS and SwapGsBuffers on a guest thread with the driver, the device, the bridge and the window,
 showing a moving triangle frame by frame (`SLY2_SHOW=1` to watch).
 
+`heap.{h,cpp}` are the game's heap for a 64-bit host: one registered block the game's typed allocator runs over;
+`tests/test_sly2_heap_game_code.py` runs the game's software heap, stack heap and `__builtin_new` on it.
+
 `display_driver.{h,cpp}` are the GS's vertical blank (field bit, INTC cause 2) and the frame flip (the DISPFB registers changed); the
 game's own `SwapGsBuffers` runs against it in `tests/test_sly2_display_driver.py`. `gs_services.{h,cpp}` are the GS path calls.
 

@@ -46,6 +46,11 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
     handlers       the interrupt handlers VBlankS_Interrupt and ResetGs, which the decompilation lists as blockers (retail ends them
                    with `sync; ei`, which the shared helpers MemoryBarrier and EnableInterrupts stand for), are counted as plain:
                    the host kernel calls a handler as a function, and their file (the game's GS and frame code) is staged
+    allocator      the game's heap allocator (src/memcard-memory) is a bump allocator over the range from the image's end to 0x02000000 in
+                   32-bit integers: its cursors, the saved tops and what it returns become sptr, the names retail spells with the
+                   address of the caller's file (g_2f6384_1AE168) become the one name, its start-up takes the range from
+                   port/sly2/host/heap.cpp, one registered block, and its stubs malloc and free (they return 0 and nothing, and on a
+                   host would replace the C library's) are dropped (TYPED_EDITS: all of them apply or none does)
     sound library  989snd's client (the transport that batches commands to the IOP and reads their results, and the data it keeps
                    them in) is left out: port/sly2/host/sound_services.cpp answers the commands, and the game's own
                    wrappers that only pack a command (snd_PlaySoundVolPanPMPB, snd_SetMasterVolume, ...) stay
@@ -261,6 +266,59 @@ def host_arguments(match, text):
     return "SLY2_%s_ARGUMENTS(%s)" % (kind, match.group(1))
 
 
+# Edits of a file that types its addresses as ints, as regular expressions with the number of times each must match at least: all of them
+# apply or none does (a file the team has changed is left as it is and counted). The allocator (src/memcard-memory): the cursors, the
+# saved tops and what the allocators return are addresses, so they become sptr (pointer-wide on the host), the data names that retail
+# spells with the address of the caller's file become the one name, and its start-up takes the range from the host heap.
+ALLOCATOR_FILE = "memcard-memory/memcard_memory_1ae150.cpp"
+ALLOCATOR_VARIABLES = r"(?:g_2f6380|g_2f6384|g_2f6388|g_2f639c|B_002F6390|B_002F63A0)"
+TYPED_EDITS = {
+    ALLOCATOR_FILE: [
+        (r"\b(" + ALLOCATOR_VARIABLES + r")_1AE[0-9A-F]{3}\b", r"\1", 4),
+        (r"\b(?:s32|int) (g_2f6380|g_2f6384|g_2f6388|B_002F638C);", r"sptr \1;", 5),
+        (r"\b(?:s32|int) (B_002F63A0)\[\];", r"sptr \1[];", 2),
+        (r"\bs32 func_001AE150\(void\)", "sptr func_001AE150(void)", 1),
+        (r"int base = \(sptr\)&D_0047220F & ~0xF;", "sptr base = (sptr)sly2_host_heap_begin() & ~0xF;", 1),
+        (r"= 0x02000000;", "= (sptr)sly2_host_heap_end();", 1),
+        (r"extern \"C\" s32 PvAllocSwImpl__Fi\(s32 \*arg0\)", 'extern "C" sptr PvAllocSwImpl__Fi(s32 *arg0)', 1),
+        (r"s32 top = g_2f6384 - 1; s32 aligned =", "sptr top = g_2f6384 - 1; sptr aligned =", 1),
+        (r'extern "C" s32 (PvAllocSwImpl__Fi_1AE(?:238|2A0))\(', r'extern "C" sptr \1(', 2),
+        (r'void CopyAb__FPvT0Ui_1AE238\(s32, s32, s32\);', "void CopyAb__FPvT0Ui_1AE238(sptr, void *, s32);", 1),
+        (r'extern "C" s32 PvAllocSwCopyImpl__FiPv\(s32 \*arg0, s32 arg1\)', 'extern "C" sptr PvAllocSwCopyImpl__FiPv(s32 *arg0, void *arg1)', 1),
+        (r"s32 result = PvAllocSwImpl__Fi_1AE238\(&copy\);", "sptr result = PvAllocSwImpl__Fi_1AE238(&copy);", 1),
+        (r'extern "C" s32 memset\(s32, s32, s32\);', 'extern "C" void *memset(void *, int, unsigned long);', 1),
+        (r'extern "C" s32 PvAllocSwClearImpl__Fi\(s32 \*arg0\)', 'extern "C" sptr PvAllocSwClearImpl__Fi(s32 *arg0)', 1),
+        (r"s32 temp_v0 = PvAllocSwImpl__Fi_1AE2A0\(&saved\);", "sptr temp_v0 = PvAllocSwImpl__Fi_1AE2A0(&saved);", 1),
+        (r"memset\(temp_v0, 0, \*arg0\);", "memset((void *)temp_v0, 0, *arg0);", 2),
+        (r"s32 PvAllocStackImpl__Fi\(struct AllocStackRequest \*request\) \{\n    s32 size;\n    s32 result;",
+         "sptr PvAllocStackImpl__Fi(struct AllocStackRequest *request) {\n    s32 size;\n    sptr result;", 1),
+        (r'extern "C" s32 PvAllocStackImpl__Fi_1AE378\(s8 \*\);', 'extern "C" sptr PvAllocStackImpl__Fi_1AE378(s8 *);', 1),
+        (r'extern "C" s32 PvAllocStackClearImpl__Fi\(s32 \*arg0\) \{\n    Bytes8_1AE378 sp;\n    s32 temp_v0;',
+         'extern "C" sptr PvAllocStackClearImpl__Fi(s32 *arg0) {\n    Bytes8_1AE378 sp;\n    sptr temp_v0;', 1),
+        (r"s32 CStackFrame_Construct\(s32 arg0\)", "sptr CStackFrame_Construct(sptr arg0)", 1),
+        (r"void CStackFrame_Destructor\(s32 arg0, s32 arg1\)", "void CStackFrame_Destructor(sptr arg0, s32 arg1)", 1),
+        (r"s32 __builtin_delete_1AE4A0\(s32\);", "s32 __builtin_delete_1AE4A0(sptr);", 1),
+        # retail's own malloc and free are stubs (0 and nothing): on a host they would replace the C library's for the whole program
+        (r'extern "C" \{\ns32 malloc\(void\) \{\n    return 0;\n\}\n\}\n', "", 1),
+        (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
+        (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\nextern "C" void *sly2_host_heap_end(void);\n', 1),
+    ],
+}
+
+
+def apply_typed_edits(text, relative):
+    """(text, edits applied): the file with its TYPED_EDITS, or unchanged and 0 when one of them does not match as often as it must."""
+    edits = TYPED_EDITS.get(relative)
+    if edits is None:
+        return text, 0
+    edited = text
+    for pattern, replacement, minimum in edits:
+        edited, count = re.subn(pattern, replacement, edited)
+        if count < minimum:
+            return text, 0
+    return edited, len(edits)
+
+
 def adapt_unit(text, relative):
     """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
     counts = {}
@@ -416,9 +474,14 @@ def stage(source, out, classified):
         original = read_source(file)
         typed = TYPED_UNITS.get(file)
         replaced = typed is not None and original == typed[0]
-        text, counts = adapt_unit(typed[1] if replaced else original, file)
+        edited, edits = apply_typed_edits(original, file)
+        text, counts = adapt_unit(typed[1] if replaced else edited, file)
         if replaced:
             counts["typed unit"] = 1
+        if edits:
+            counts["typed edits"] = 1
+        elif file in TYPED_EDITS:
+            counts["typed edits skipped"] = 1
         destination.write_text(text)
         unit_rewrites.update(counts)
 

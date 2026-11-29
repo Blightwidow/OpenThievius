@@ -27,8 +27,10 @@ import stage_sly2  # noqa: E402
 
 UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c",
          "sdk/fun_00241830.c", "gs/BlendDisplayOnBufferMismatch_file.cpp", "sdk/sceGsPutDispEnv.cpp", "sdk/sceGsPutDrawEnv.cpp",
-         "sdk/sceGsSetHalfOffset.c", "sdk/sceGsSwapDBuff.cpp", "rwm/NewSema_file.cpp", "sdk/fun_002405f0.c"]
-PROGRAM_DEFINES = {"CopyAqw__FPvT0i_157660"}  # what the program itself defines
+         "sdk/sceGsSetHalfOffset.c", "sdk/sceGsSwapDBuff.cpp", "rwm/NewSema_file.cpp", "sdk/fun_002405f0.c",
+         "memcard-memory/memcard_memory_1ae150.cpp"]
+PROGRAM_DEFINES = set()  # what the program itself defines
+HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"}  # port/sly2/host/heap.cpp
 TABLES = ("void *D_002C6710[", "unsigned int D_002C66F0[8]")  # the DMA channels' register blocks and the GS mode, as staged
 
 PROGRAM = r"""
@@ -45,6 +47,7 @@ PROGRAM = r"""
 #include "display_driver.h"
 #include "display_window.h"
 #include "gs_bridge.h"
+#include "heap.h"
 #include "kernel.h"
 #include "mmio.h"
 #include "renderer/renderer.h"
@@ -56,14 +59,16 @@ struct NativeSlyTextureRecords;
 extern "C" int sly1_native_get_texture_records(uint32_t, uint32_t, uint32_t, NativeSlyTextureRecords *) { return 0; }
 namespace openrac::renderer { unsigned readable(const RenderTarget &target) { return target.framebuffer; } }
 
-extern "C" void CopyAqw__FPvT0i_157660(void *destination, void *source, int quadwords) { memcpy(destination, source, quadwords * 16); }  // a helper the decompilation has not matched
 
 extern "C" {
+void func_001AE168(void);          // the game's heap start-up
+void InitStackImpl__Fv(void);
+void FreeStackImpl__Fv(void);
+void AllocStack__4DMASi(void *, int);
 extern char B_002DEB80[], B_002DFB4C[], B_002DFB40[], g_2dedb0[];
 int NewSema(int initial, int maximum);
 void *sceDmaGetChan(unsigned index);
 void *__4DMAS(void *);
-void AllocStatic__4DMASiP2QW(void *, int, void *);
 void AddDmaCnt__4DMAS(void *);
 void AddDmaBulk__4DMASiP2QW(void *, int, void *);
 void AddDmaEnd__4DMAS(void *);
@@ -75,7 +80,6 @@ void SwapGsBuffers(void);
 struct CRITSECT;
 void InitCritSect(CRITSECT *);
 
-alignas(16) static uint64_t g_buffer[2][128];
 alignas(16) static unsigned char g_dmas[0x100];
 static const int kFrames = 40;
 static std::atomic<int> g_frames_built{0};
@@ -91,6 +95,7 @@ static uint64_t Xyz(int x, int y) { return uint64_t(x) | (uint64_t(y) << 16) | (
 // the guest thread: what the game's frame loop does each frame, with the moving triangle in place of its draw lists
 static void Guest() {
     sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
+    func_001AE168();   // the heap the game's allocator hands out, one block registered with the DMA
     *(uint64_t *)(B_002DEB80 + 0x10) = 0x0ull;           // the display environments' DISPFB, a page apart as sceGsSetDefDBuff makes them
     *(uint64_t *)(B_002DEB80 + 0x28 + 0x10) = 0x70ull;
     InitCritSect((CRITSECT *)B_002DFB40);
@@ -105,9 +110,9 @@ static void Guest() {
         Packet(packet, {{origin | (origin << 32), 0x18}, {10ull << 16, 0x4C}, {639ull << 16 | (447ull << 48), 0x40}, {0x30000ull, 0x47},
                         {3, 0x00}, {0x8000FF40u, 0x01}, {Xyz(left, origin - 800), 0x05}, {Xyz(left + 3200, origin - 800), 0x05},
                         {Xyz(left, origin + 800), 0x05}});
-        uint64_t *buffer = g_buffer[frame & 1];
+        InitStackImpl__Fv();           // the frame's stack of the game's heap
         __4DMAS(g_dmas);
-        AllocStatic__4DMASiP2QW(g_dmas, 64, buffer);
+        AllocStack__4DMASi(g_dmas, 64);   // the chain's buffer comes from the game's own stack allocator
         AddDmaCnt__4DMAS(g_dmas);
         AddDmaBulk__4DMASiP2QW(g_dmas, int(packet.size() / 2), packet.data());
         AddDmaEnd__4DMAS(g_dmas);
@@ -116,6 +121,7 @@ static void Guest() {
         Detach__4DMASPiPP2QW(g_dmas, &count, &first);
         func_00241728(const_cast<uint32_t *>(gif), first);
         SwapGsBuffers();   // waits for the vertical blank, swaps the display environments, waits for the GIF path
+        FreeStackImpl__Fv();
         g_frames_built = frame + 1;
     }
     g_guest_done = true;
@@ -125,7 +131,6 @@ int main(int, char **argv) {
     const bool show = std::getenv("SLY2_SHOW") != nullptr;
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
-    sly2_host_dma_register_region(g_buffer, sizeof g_buffer);
     openrac_guest_gs_reset();
     sly2_host_gs_connect();
     std::string error;
@@ -251,7 +256,7 @@ class FrameLoopTest(unittest.TestCase):
         assert not result["failed"], result["failed"]
         link_report.write_aliases(str(cls.build / "aliases.c"), result)
         result["missing"] = [row for row in result["missing"]
-                             if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in PROGRAM_DEFINES]
+                             if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in PROGRAM_DEFINES | HEAP_DEFINES]
         link_report.write_stubs(str(cls.build / "stubs.c"), result, placeholders=True)
         shaders = cls.build / "shaders"
         shaders.mkdir()
@@ -268,7 +273,7 @@ class FrameLoopTest(unittest.TestCase):
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")],
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(cls.build / "shaders.o")]]
         names = ["aliases.o", "stubs.o", "program.o", "shaders.o"]
-        for name, path in (("mmio", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_services", HOST),
+        for name, path in (("heap", HOST), ("mmio", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_services", HOST),
                            ("display_window", HOST), ("display_driver", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME)):
             jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
             names.append(name + ".o")

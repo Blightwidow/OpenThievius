@@ -190,15 +190,14 @@ display environments, the semaphore, the handler) itself and puts its own packet
 
 What is still open:
 
-- **The game's heap.** Its allocator (`func_001AE168`, `PvAllocSwImpl__Fi`, the stack allocator) is a bump allocator over the range
-  from the end of the image to `0x02000000`, written in 32-bit integers that return `s32`: it has to be typed (route A) and given
-  a host region, which is then registered. Until then the regions are registered by hand, as the tests do.
-- **A launcher.** The window draws what the chains carry and the driver shows a frame when the game swaps, but nothing runs the
-  game to produce one (no heap, no `GIFS`): a launcher would start the driver and the device, call `StartupGs` and the frame loop, and
-  `pump()` on the window's thread.
-- **The game's GIFS builder.** `gifs/__4GIFS_file.cpp` reads its object through a padded struct that assumes 4-byte pointers (its
-  cursor at `0xC`) while the DMAS beside it keeps 8-byte pointers: the two disagree on a 64-bit host until the layout is typed
-  (route A), so the test builds the packet by hand and the game's DMAS carries it.
+- **The heap, typed by the port.** The game's allocator (`src/memcard-memory`) is a bump allocator over the range from the image's end to
+  `0x02000000` in 32-bit integers. Staging types it with a set of edits (`TYPED_EDITS` in `stage_sly2.py`: all of them apply or none does):
+  the cursors, the saved tops and what the allocators return become `sptr`; the names retail spells with the address of the caller's file
+  (`g_2f6384_1AE168`) become the one name; its start-up takes the range from `heap.cpp`, one 28 MiB block registered with the DMA; and its
+  stubs `malloc` and `free` (they return 0 and nothing) are dropped, since on a host they would replace the C library's. The allocator's
+  state is not in the decompilation's data yet, so `heap.cpp` defines it. `tests/test_sly2_heap_game_code.py` runs the game's software heap
+  (up, with clear, copy and `FreeSw`), stack heap (down, with saved tops and `CStackFrame`) and `__builtin_new`, and checks that what they
+  hand out has a DMA address. The frame-loop test now takes its chain's buffer from the game's own stack allocator.
 - **Sites left as they are:** `SaveSprBuf`'s argument list (the pointers pass through ints) and the uncached alias `| 0x20000000`
   (`SaveSprBuf`, `CMpeg_Start`).
 

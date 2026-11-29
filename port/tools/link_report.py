@@ -46,7 +46,7 @@ TARGET = None  # the machine's own: a cross compile has no C library headers to 
 DATA_SYMBOL = re.compile(r"^(?:D|B|RO|SD|g)_[0-9A-Fa-f]{6}")
 IDENTIFIER = re.compile(r"^[A-Za-z_]\w*$")
 LIBC = frozenset("""
-    memcpy memset memmove memcmp memchr strlen strcpy strncpy strcat strncat strcmp strncmp strchr strrchr strstr strtok
+    bzero memcpy memset memmove memcmp memchr strlen strcpy strncpy strcat strncat strcmp strncmp strchr strrchr strstr strtok
     sprintf snprintf vsprintf printf puts putchar abs labs exit abort atoi atol rand srand qsort bsearch malloc calloc realloc free
     sqrt sqrtf sin sinf cos cosf tan tanf atan atanf atan2 atan2f asin asinf acos acosf exp expf log logf log10 pow powf
     fabs fabsf floor floorf ceil ceilf fmod fmodf toupper tolower isdigit isalpha isspace
@@ -68,6 +68,9 @@ RUNTIME = re.compile(r"^(?:__cxa_|_Unwind_|__gxx_|_ZSt|_ZNSt|_Znw|_Zna|_Zdl|_Zda
 # a file that calls a function another file defines declares it under the function's name and the address of that call's file
 # (`EndDmaCnt__4DMAS_157348`): the decompilation's own link resolves it by address, a host link by the name without it
 ADDRESS_SUFFIX = re.compile(r"^(?P<base>[A-Za-z_]\w*?)_[0-9A-F]{6}$")
+# a free function named the gcc 2.95 way, its name then `__F` and its argument types (`InitCritSect__FP8CRITSECT`): what a caller declares
+# as C where the definition is C++ (clang's name for it) or C (the plain name)
+GCC2_FUNCTION = re.compile(r"^(?P<base>[A-Za-z_]\w*?)__F[A-Za-z0-9_]+$")
 GCC2_METHOD = re.compile(r"^(?P<method>[A-Za-z_]\w*?)__(?P<length>\d+)(?P<rest>.*)$")
 FAKEABLE = (CATEGORY_BLOCKER, CATEGORY_FAILED_UNIT, CATEGORY_LEFT_OUT, CATEGORY_UNMATCHED, CATEGORY_UNKNOWN)
 
@@ -182,6 +185,24 @@ def suffix_target(base, defined, mangled_defined):
     return found[0] if found and len(found) == 1 else None
 
 
+def named_definition(name, defined, mangled_defined):
+    """The one definition of the function a name stands for: the name itself, or without the address of the caller's file, or without the
+    `__F` and argument types of gcc 2.95's naming (`PvAllocSwClearImpl__Fi_1AE4F8` is `PvAllocSwClearImpl`); None when there is not exactly one."""
+    candidates = [name]
+    suffixed = ADDRESS_SUFFIX.match(name)
+    if suffixed is not None:
+        candidates.append(suffixed.group("base"))
+    for candidate in list(candidates):
+        gcc2 = GCC2_FUNCTION.match(candidate)
+        if gcc2 is not None:
+            candidates.append(gcc2.group("base"))
+    for candidate in candidates:
+        found = suffix_target(candidate, defined, mangled_defined)
+        if found is not None:
+            return found
+    return None
+
+
 def alias_target(symbol, defined, mangled_defined, methods):
     """The one symbol a linkage mismatch should be an alias of, or None when it is ambiguous or not a mismatch.
 
@@ -192,14 +213,13 @@ def alias_target(symbol, defined, mangled_defined, methods):
     if parts is not None:
         found = methods.get((parts[-1], parts[-2])) if methods else None
         return found[0] if found and len(found) == 1 else None
-    suffixed = ADDRESS_SUFFIX.match(symbol)
-    if suffixed is not None:
-        found = suffix_target(suffixed.group("base"), defined, mangled_defined)
+    if ADDRESS_SUFFIX.match(symbol) is not None or GCC2_FUNCTION.match(symbol) is not None:
+        found = named_definition(symbol, defined, mangled_defined)
         if found is not None:
             return found
     base = mangled_base(symbol)
     if base is not None:
-        return base if base in defined else None
+        return named_definition(base, defined, mangled_defined)
     found = mangled_defined.get(symbol)
     return found[0] if found and len(found) == 1 else None
 
@@ -217,15 +237,15 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
         found = methods.get((parts[-1], parts[-2]))
         if found:
             return CATEGORY_MISMATCH, "called as a C++ method, defined as " + (found[0] if len(found) == 1 else "%d overloads" % len(found))
-    suffixed = ADDRESS_SUFFIX.match(symbol)
-    if suffixed is not None:
-        found = suffix_target(suffixed.group("base"), defined, mangled_defined)
+    if ADDRESS_SUFFIX.match(symbol) is not None or GCC2_FUNCTION.match(symbol) is not None:
+        found = named_definition(symbol, defined, mangled_defined)
         if found is not None:
-            return CATEGORY_MISMATCH, "declared with the address of its caller's file, defined as " + found
+            return CATEGORY_MISMATCH, "named with its caller's file or the gcc 2.95 way, defined as " + found
     base = mangled_base(symbol)
     if base is not None:
-        if base in defined:
-            return CATEGORY_MISMATCH, "called as C++, defined as C: " + base
+        found = named_definition(base, defined, mangled_defined)
+        if found is not None:
+            return CATEGORY_MISMATCH, "called as C++, defined as " + found
         if base in host_names:
             return CATEGORY_HOST, ""
         symbol = base

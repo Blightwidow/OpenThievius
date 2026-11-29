@@ -88,6 +88,17 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(category, link_report.CATEGORY_MISMATCH)
         self.assertIn("EndDmaCnt__4DMAS", detail)
 
+    def test_a_function_named_the_gcc2_way_is_a_mismatch_with_the_function_of_that_name(self):
+        target = link_report.alias_target
+        self.assertEqual(target("InitCritSect__FP8CRITSECT", set(), {"InitCritSect": ["_Z12InitCritSectP8CRITSECT"]}, {}),
+                         "_Z12InitCritSectP8CRITSECT")
+        self.assertEqual(target("Reset__FPv", {"Reset"}, {}, {}), "Reset")
+        self.assertIsNone(target("Over__Fi", set(), {"Over": ["_Z4Overi", "_Z4Overf"]}, {}))
+        self.assertIsNone(target("Missing__Fi", set(), {}, {}))
+        category, detail = self.classify("InitCritSect__FP8CRITSECT", mangled={"InitCritSect": ["_Z12InitCritSectP8CRITSECT"]})
+        self.assertEqual(category, link_report.CATEGORY_MISMATCH)
+        self.assertIn("_Z12InitCritSectP8CRITSECT", detail)
+
     def test_a_data_symbol_is_not_taken_for_an_address_suffixed_function(self):
         self.assertEqual(self.classify("D_002C6710", defined={"D"})[0], link_report.CATEGORY_DATA)
 
