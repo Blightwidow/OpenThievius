@@ -58,6 +58,11 @@ int main(void) {
     Show("quadand", QuadAnd(W(0xFF00FF00u, 1, 2, 3), W(0x0FF00FF0u, 3, 3, 3)));
     Show("quadfromfloat", QuadFromFloat(-1.0f));
     printf("lanex %08x\n", Sly2HostBitsOf(LaneX(W(7, 8, 9, 10))));
+    u32 loaded = 0x80000005u;
+    Show("holder_float", VectorHolderFromFloat(-1.0f).m_q);
+    Show("holder_word", VectorHolderFromWord(0x80000005u).m_q);
+    Show("holder_load", VectorHolderLoadWord(&loaded).m_q);
+    printf("lanexmoved %08x\n", Sly2HostBitsOf(LaneXMoved(W(7, 8, 9, 10))));
     printf("lanez %08x\n", Sly2HostBitsOf(LaneZ(W(7, 8, 9, 10))));
     printf("laneyg %08x\n", Sly2HostBitsOf(LaneYInGeneralRegister(W(7, 8, 9, 10))));
     printf("lanewordz %08x\n", LaneWordZ(W(7, 8, 9, 10)));
@@ -153,6 +158,14 @@ class HostHelpersTest(unittest.TestCase):
 
     def test_quad_from_float_sign_extends_into_word_one(self):
         self.assertEqual(self.results["quadfromfloat"], (bits(-1.0), 0xFFFFFFFF, 0, 0))
+
+    def test_the_holder_forms_hold_what_the_plain_forms_make(self):
+        self.assertEqual(self.results["holder_float"], (bits(-1.0), 0xFFFFFFFF, 0, 0))
+        self.assertEqual(self.results["holder_word"], (0x80000005, 0xFFFFFFFF, 0, 0))
+        self.assertEqual(self.results["holder_load"], self.results["holder_word"])
+
+    def test_lane_x_moved_is_lane_x(self):
+        self.assertEqual(self.results["lanexmoved"][0], self.results["lanex"][0])
 
     def test_lanes_come_out_as_the_words_of_the_quadword(self):
         self.assertEqual((self.results["lanex"][0], self.results["lanez"][0], self.results["laneyg"][0],
