@@ -57,7 +57,7 @@ replays a save, a load, a listing and a delete, a card pulled out and put back, 
 
 `cd_services.{h,cpp}` replaces the CD calls (`sceCdRead`, `sceCdSync`, `sceCdGetError`, `sceCdBreak`, `sceCdMmode`,
 `sceCdGetDiskType`, `sceCdDiskReady`, `sceCdGetReadPos`, and the address-named aliases the retail symbol table gives them at
-their call sites) with reads from the player's disc image, cooked (2048-byte sectors) or raw (2352, Mode 1 or Mode 2).
+their call sites) with reads from the player's disc image, cooked (2048-byte sectors) or raw (2352, Mode 1 or Mode 2), through the image reader shared with the Sly 1 port (`runtime/disc_reader.cpp`; also raw images with the 150-sector pregap).
 The game's own code fixes the conventions: `sceCdRead` returns 1 when a read is accepted and 0 when not (the game syncs, reads
 the error and tries again, so with no disc it retries until one is opened), `sceCdSync(0)` waits and returns 0 and any other
 mode returns 1 while a read runs (reads finish at once here), and `sceCdGetDiskType` must return `0x14`, a PS2 DVD. Reading
@@ -124,3 +124,5 @@ What is left, and why it is left (the vararg units are fixed, which is the drop 
 - **2 are gcc 2.95's setjmp-based exception runtime** (`__builtin_setjmp`), which the host's C++ runtime replaces.
 - The rest are single cases: a `return` named value, a function declared with two linkages, two calls through pointers whose
   types disagree.
+
+What the port shares with the Sly 1 port and OpenRAC, and what it cannot, is in [SLY2_REUSE.md](SLY2_REUSE.md).
