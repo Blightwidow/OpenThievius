@@ -134,14 +134,26 @@ wider address, and the renderer keeps reading what Sly 1's reads) and translates
 `DMAS` (`AddDmaCnt`, `AddDmaRefs`, `AddDmaCall`, `AddDmaEnd`, `Detach`) and its `func_00241728` and runs the chain through the device
 into a sink.
 
+`gs_bridge.{h,cpp}` connects the sink to the Sly 1 runtime's GIF parser (`runtime/gs_stream.cpp`, built unchanged): each run of
+quadwords goes to `openrac_guest_gif_stream_write_from`, which decodes the GS register writes into native vertices (a triangle
+is three, a sprite two triangles) and hands the packet on to a renderer, a hook (`sly2_host_gs_set_renderer`) that
+`runtime/sdl_renderer.cpp` or the direct renderer fills in. The parser keeps the GS status register in guest memory at
+`0x12001000`: `openrac_guest_base` is placed so that base plus that address is the register block's GS page, and the parser's GS
+interrupt (cause 0) is raised in the kernel model. `tests/test_sly2_gs_bridge.py` sends a triangle and a sprite through the
+game's own `DMAS`, `func_00241728`, the device and the parser and checks the vertices.
+
 What is still open:
 
 - **The game's heap.** Its allocator (`func_001AE168`, `PvAllocSwImpl__Fi`, the stack allocator) is a bump allocator over the range
   from the end of the image to `0x02000000`, written in 32-bit integers that return `s32`: it has to be typed (route A) and given
   a host region, which is then registered. Until then the regions are registered by hand, as the tests do.
+- **Drawing.** The packets are decoded; nothing draws them yet. `sdl_renderer.cpp` (SDL3, OpenGL) and `renderer/direct` are the
+  renderers to connect to the hook, with a window, which needs `platform/window` and an SDL build this repository has not wired for Sly 2.
+- **The game's GIFS builder.** `gifs/__4GIFS_file.cpp` reads its object through a padded struct that assumes 4-byte pointers (its
+  cursor at `0xC`) while the DMAS beside it keeps 8-byte pointers: the two disagree on a 64-bit host until the layout is typed
+  (route A), so the test builds the packet by hand and the game's DMAS carries it.
 - **Sites left as they are:** `SaveSprBuf`'s argument list (the pointers pass through ints) and the uncached alias `| 0x20000000`
   (`SaveSprBuf`, `CMpeg_Start`).
-- **The sink is not the renderer yet.** The packets reach it; decoding them into `renderer/direct` is the next step.
 
 ## How far from linking
 
