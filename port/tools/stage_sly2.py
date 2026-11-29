@@ -35,6 +35,10 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    FindMemcardFile: the buffer, the result and the path pass through s32, which truncates a 64-bit
                    pointer; McWrite is `void` and relies on the EE leaving McSync's result in $v0) are replaced by typed
                    versions of the same few lines, only when the file is exactly the text this knows
+    varargs        a variadic function's `__builtin_next_arg(last) - N` (a char * to the first 8-byte slot of the EE's register
+                   save area, which the printf core, the save path builder and the splice list read) becomes the slots built
+                   from the host's own va_list (port/sly2/host/varargs.cpp): by parsing the format string where a format
+                   follows, otherwise as pointer-sized slots
     helper headers include/ps2inline.h and include/vu0inline.h are replaced by the port's host
                    versions (port/sly2/host/include, with sly2_host_float.h), portable C over the PS2
                    float model; the functions that use them link against port/sly2/host/ps2_float_c.cpp
@@ -69,7 +73,7 @@ HOST_ASSERTION_MACROS = (
 )
 LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\[.*\];[ \t]*$", re.MULTILINE)
 HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
-HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h")
+HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h")
 INCLUDE_ASM_HEADER = "include/include_asm.h"
 # headers the port replaces whole: the decompilation's inline assembly and its INCLUDE_ASM marker
 REPLACED_HEADERS = ("include/ps2inline.h", "include/vu0inline.h", "include/vu0class.h", INCLUDE_ASM_HEADER)
@@ -145,6 +149,17 @@ TYPED_UNITS = {
 }
 
 
+NEXT_ARGUMENT = re.compile(r"__builtin_next_arg\(\s*(\w+)\s*\)\s*-\s*(?:0[xX][0-9a-fA-F]+|\d+)")
+FORMAT_CONSUMER = re.compile(r"func_00235B08|vprintf_|vsprintf_")
+FORMAT_WINDOW = 400
+
+
+def host_arguments(match, text):
+    """The call that stands for retail's `__builtin_next_arg(last) - N`: the slots of the variable arguments."""
+    kind = "FORMAT" if FORMAT_CONSUMER.search(text, max(0, match.start() - FORMAT_WINDOW), match.end() + FORMAT_WINDOW) else "POINTER"
+    return "SLY2_%s_ARGUMENTS(%s)" % (kind, match.group(1))
+
+
 def adapt_unit(text, relative):
     """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
     counts = {}
@@ -158,6 +173,10 @@ def adapt_unit(text, relative):
     text, count = GAME_MAIN.subn(r"int sly2_game_main(int \1, int \2)", text)
     if count:
         counts["game main renamed"] = count
+    text, count = NEXT_ARGUMENT.subn(lambda match: host_arguments(match, text), text)
+    if count:
+        counts["variable arguments"] = count
+        text = '#include "sly2_host_varargs.h"\n' + text
     declarations = []
     cplusplus = relative.endswith(".cpp")
     for name, prototype in LIBC_DECLARATIONS.items():
@@ -258,7 +277,8 @@ def stage(source, out, classified):
                 assertions_dropped[relative] = dropped
         (staged_root / relative).write_text(text)
 
-    shutil.copyfile(HOST_HELPERS / "sly2_host_float.h", staged_root / "include" / "sly2_host_float.h")
+    for name in ("sly2_host_float.h", "sly2_host_varargs.h"):
+        shutil.copyfile(HOST_HELPERS / name, staged_root / "include" / name)
     unit_rewrites = collections.Counter()
     for file in list(staged_files) + staged_data:
         destination = staged_root / "src" / file

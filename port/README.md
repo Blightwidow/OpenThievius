@@ -69,6 +69,9 @@ card, an unformatted card, the handle limit, path safety, and `Format` that only
 `cd_services.{h,cpp}` replace Sly 2's CD library with reads from the disc image (cooked or raw);
 `tests/test_sly2_host_cd.py` builds synthetic images and replays the game's read loop and its disc check.
 
+`varargs.cpp` and `include/sly2_host_varargs.h` give the game's variadic functions the EE's 8-byte argument slots from the
+host's own `va_list`; `tests/test_sly2_host_varargs.py` covers formats, `*` widths, `long long`, doubles and pointer lists.
+
 [docs/port/SLY2_HOST_BOUNDARY.md](../docs/port/SLY2_HOST_BOUNDARY.md) records where the Sly 2 host replaces the
 console (the IOP at its clients, the kernel by `kernel.cpp`) and what is left to decide.
 
