@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tests for port/tools/link_report.py. The pure functions need nothing; the analysis needs clang and nm."""
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "port" / "tools"))
+import link_report  # noqa: E402
+
+
+class SymbolNamesTest(unittest.TestCase):
+    def test_a_plain_mangled_name_gives_its_function(self):
+        self.assertEqual(link_report.mangled_base("_Z10McOpenFileP4SAVEPKciPi"), "McOpenFile")
+        self.assertIsNone(link_report.mangled_base("McOpenFile"))
+        self.assertIsNone(link_report.mangled_base("_ZN4CRef6DecrefEv"))
+
+    def test_a_nested_name_gives_its_class_and_method(self):
+        self.assertEqual(link_report.nested_name("_ZN4CRef6DecrefEv"), ["CRef", "Decref"])
+        self.assertEqual(link_report.nested_name("_ZN4CRefaSERKS_"), None)
+        self.assertIsNone(link_report.nested_name("_Z6Simplev"))
+
+    def test_gcc2_method_names_are_indexed_by_method_and_class(self):
+        methods = link_report.gcc2_methods({"Decref__4CRef", "AddIntcHandler", "Update__FP3JOY", "Load__6SpriteP3Fnt"})
+        self.assertEqual(methods[("Decref", "CRef")], "Decref__4CRef")
+        self.assertEqual(methods[("Load", "Sprite")], "Load__6SpriteP3Fnt")
+        self.assertNotIn(("AddIntcHandler", ""), methods)
+
+    def test_nm_output_gives_defined_and_undefined_symbols(self):
+        output = "                 U needed\n0000000000000000 T made\n0000000000000010 D table\n                 w optional\n"
+        self.assertEqual(link_report.parse_nm(output), ({"made", "table"}, {"needed"}))
+
+
+class ClassifyTest(unittest.TestCase):
+    METADATA = {"matched": {"InBad": "bad.c", "Left": "gone.c"}, "blockers": {"func_00001000": "vu"}, "unmatched": {"Unmatched"}}
+
+    def classify(self, symbol, defined=(), mangled=None, host=(), methods=None):
+        return link_report.classify(symbol, set(defined), mangled or {}, set(host), self.METADATA, {"bad.c"}, {"gone.c"}, methods)
+
+    def test_each_category(self):
+        self.assertEqual(self.classify("SignalSema", host={"SignalSema"})[0], link_report.CATEGORY_HOST)
+        self.assertEqual(self.classify("memcpy")[0], link_report.CATEGORY_LIBC)
+        self.assertEqual(self.classify("_Znwm")[0], link_report.CATEGORY_RUNTIME)
+        self.assertEqual(self.classify("D_002C7940")[0], link_report.CATEGORY_DATA)
+        self.assertEqual(self.classify("B_003DD490")[0], link_report.CATEGORY_DATA)
+        self.assertEqual(self.classify("func_00001000"), (link_report.CATEGORY_BLOCKER, "vu"))
+        self.assertEqual(self.classify("InBad"), (link_report.CATEGORY_FAILED_UNIT, "bad.c"))
+        self.assertEqual(self.classify("Left"), (link_report.CATEGORY_LEFT_OUT, "gone.c"))
+        self.assertEqual(self.classify("Unmatched")[0], link_report.CATEGORY_UNMATCHED)
+        self.assertEqual(self.classify("NoWhere")[0], link_report.CATEGORY_UNKNOWN)
+
+    def test_a_call_as_c_plus_plus_of_a_c_function_is_a_linkage_mismatch(self):
+        category, detail = self.classify("_Z6McOpeni", defined={"McOpen"})
+        self.assertEqual(category, link_report.CATEGORY_MISMATCH)
+        self.assertIn("McOpen", detail)
+
+    def test_a_call_as_c_of_a_c_plus_plus_function_is_a_linkage_mismatch(self):
+        self.assertEqual(self.classify("McOpen", mangled={"McOpen": "_Z6McOpeni"})[0], link_report.CATEGORY_MISMATCH)
+
+    def test_a_method_called_by_its_clang_name_but_defined_gcc2_style_is_a_linkage_mismatch(self):
+        methods = link_report.gcc2_methods({"Decref__4CRef"})
+        category, detail = self.classify("_ZN4CRef6DecrefEv", methods=methods)
+        self.assertEqual((category, detail.endswith("Decref__4CRef")), (link_report.CATEGORY_MISMATCH, True))
+
+    def test_a_method_nothing_defines_is_not_a_mismatch(self):
+        self.assertEqual(self.classify("_ZN4CRef6DecrefEv", methods={})[0], link_report.CATEGORY_UNKNOWN)
+
+    def test_only_functions_get_trap_stubs(self):
+        for category in (link_report.CATEGORY_BLOCKER, link_report.CATEGORY_UNMATCHED, link_report.CATEGORY_UNKNOWN):
+            self.assertIn(category, link_report.FAKEABLE)
+        for category in (link_report.CATEGORY_DATA, link_report.CATEGORY_MISMATCH, link_report.CATEGORY_HOST):
+            self.assertNotIn(category, link_report.FAKEABLE)
+
+
+@unittest.skipUnless(shutil.which("clang") and shutil.which("clang++") and (shutil.which("llvm-nm") or shutil.which("nm")),
+                     "needs clang and nm")
+class AnalysisTest(unittest.TestCase):
+    A = """
+extern int func_00001000(void);
+extern int Unmatched(void);
+extern int InBad(void);
+extern int NoWhere(void);
+extern int D_00000010;
+extern int SignalSema(int);
+extern int McOpen(int);
+int Defined(void) { return 1; }
+int f(void) { return func_00001000() + Unmatched() + InBad() + NoWhere() + D_00000010 + Defined() + SignalSema(1) + McOpen(1); }
+"""
+
+    def make(self, directory):
+        root = Path(directory)
+        staged = root / "staged"
+        (staged / "include").mkdir(parents=True)
+        (staged / "src").mkdir()
+        (staged / "src" / "a.c").write_text(self.A)
+        (staged / "src" / "b.cpp").write_text("int McOpen(int x) { return x; }\n")  # C++ linkage: _Z6McOpeni
+        (staged / "src" / "c.cpp").write_text("int CFunc(int);\nint g() { return CFunc(1); }\n")
+        (staged / "src" / "d.c").write_text("int CFunc(int x) { return x; }\n")
+        (staged / "src" / "bad.c").write_text("int bad( {\n")
+        source = root / "decomp"
+        (source / "src").mkdir(parents=True)
+        (source / "config" / "us").mkdir(parents=True)
+        (source / "progress" / "us").mkdir(parents=True)
+        (source / "src" / "MANIFEST.tsv").write_text("address\tname\tsize\tfile\twhole_file\tsymbol\n0X1\tInBad\t4\tbad.c\t\t\n")
+        (source / "config" / "us" / "blockers.tsv").write_text("address\tname\tsize\tkind\n0X2\tfunc_00001000\t16\tvu\n")
+        (source / "progress" / "us" / "report.json").write_text(json.dumps({"units": [{"name": "u", "functions": [
+            {"name": "Unmatched", "size": "4", "fuzzy_match_percent": 40.0}]}]}))
+        return source, staged
+
+    def test_classifies_what_a_link_would_miss(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, staged = self.make(directory)
+            result = link_report.analyse(source, staged, Path(directory) / "objects", set())
+        self.assertEqual((result["units"], result["objects"]), (5, 4))
+        self.assertEqual(list(result["failed"]), ["bad.c"])
+        categories = {row["symbol"]: row["category"] for row in result["missing"]}
+        self.assertEqual(categories["func_00001000"], link_report.CATEGORY_BLOCKER)
+        self.assertEqual(categories["Unmatched"], link_report.CATEGORY_UNMATCHED)
+        self.assertEqual(categories["InBad"], link_report.CATEGORY_FAILED_UNIT)
+        self.assertEqual(categories["NoWhere"], link_report.CATEGORY_UNKNOWN)
+        self.assertEqual(categories["D_00000010"], link_report.CATEGORY_DATA)
+        self.assertEqual(categories["SignalSema"], link_report.CATEGORY_HOST)
+        self.assertEqual(categories["McOpen"], link_report.CATEGORY_MISMATCH)
+        self.assertEqual(categories["_Z5CFunci"], link_report.CATEGORY_MISMATCH)
+        self.assertNotIn("Defined", categories)
+        summary = link_report.summarise(result, 3)
+        self.assertEqual(summary["still_missing"], len(result["missing"]) - 1)
+
+    def test_stubs_trap_the_missing_functions_and_name_them(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source, staged = self.make(directory)
+            result = link_report.analyse(source, staged, Path(directory) / "objects", set())
+            stubs = Path(directory) / "stubs.c"
+            functions, data = link_report.write_stubs(stubs, result, placeholders=True)
+            text = stubs.read_text()
+            self.assertIn('void NoWhere(void) { sly2_host_trap("NoWhere"); }', text)
+            self.assertIn('void func_00001000(void)', text)
+            self.assertNotIn("void McOpen(", text)       # a linkage mismatch is a bug to fix, not code to fake
+            self.assertNotIn("void SignalSema(", text)   # the host has it
+            self.assertIn("unsigned char D_00000010[0x1000]", text)
+            self.assertEqual(data, 1)
+            program = Path(directory) / "main.c"
+            program.write_text("extern int NoWhere(void);\nint main(void) { return NoWhere(); }\n")
+            binary = Path(directory) / "program"
+            host = ROOT / "port" / "sly2" / "host"
+            commands = [
+                ["clang", "-w", "-c", str(stubs), "-o", str(Path(directory) / "stubs.o")],
+                ["clang", "-w", "-c", str(program), "-o", str(Path(directory) / "main.o")],
+                ["clang++", "-std=c++20", "-c", str(host / "trap.cpp"), "-o", str(Path(directory) / "trap.o")],
+                ["clang++", str(Path(directory) / "stubs.o"), str(Path(directory) / "main.o"), str(Path(directory) / "trap.o"),
+                 "-o", str(binary)],
+            ]
+            for command in commands:
+                build = subprocess.run(command, capture_output=True, text=True)
+                self.assertEqual(build.returncode, 0, build.stderr)
+            run = subprocess.run([str(binary)], capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("no host code: NoWhere", run.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

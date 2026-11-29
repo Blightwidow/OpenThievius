@@ -83,3 +83,22 @@ Left on purpose, to be replaced as modules rather than function by function:
 The SDK also reads and writes hardware registers directly in matched C (for example the timer registers at `0x10001010`
 and the GS at `0x12001000`). A host build needs those either behind a device model or inside a replaced module; which is
 the open design decision of the Sly 2 port.
+
+## How far from linking
+
+`port/tools/link_report.py` measures it. At sly2-decomp `52cb69b`, staged for the machine's own target: 4,691 units, 4,495
+compile to objects (the 196 that do not are mostly the decompilation's own libc prototypes clashing with the system
+headers, and pointer casts), 6,959 symbols defined, and **5,108 symbols a link still lacks**:
+
+| Missing | Symbols | What closes it |
+|---|---:|---|
+| data (`D_` 1,499, `RO_` 417, `B_` 389, `g_` 62) | 2,367 | the team's data-in-C work |
+| linkage mismatches (called as C++, defined as C, or the reverse, and gcc2-style method names) | 846 | aliases from clang's names to the retail ones; mechanical |
+| in a unit that failed to compile | 776 | fix those 196 units (casts, prototypes) |
+| unnamed or unknown | 605 | read from retail, or the decompilation names them |
+| blockers (VU0 and the rest) | 277 | a host version each |
+| no matched C yet | 199 | the team's matching, or a trap |
+| in a file left out | 38 | the 8 left-out files |
+
+The host services cover 63 more and libc and the runtime 10. Trap stubs close the function categories and fail by name on
+the first call; the data and the linkage mismatches are fixes, not code to fake.
