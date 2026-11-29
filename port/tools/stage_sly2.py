@@ -27,6 +27,10 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    are defined empty in types.h so the headers that use them still compile
     include_asm.h  INCLUDE_ASM(address), which marks a function not matched yet for the decompilation's own build to
                    fill in with assembly, becomes empty: the function is then a missing symbol, not an assembler error
+    source files   small mechanical fixes of what clang rejects and gcc 2.95 took, each on plain operands or one named
+                   function and counted in the report: GCC's `a <? b` and `a >? b` become conditionals, a call of
+                   fabsf or strcpy with no declaration gets one, `operator new(unsigned int, ...)` takes a size_t, and the
+                   game's own `main` is renamed sly2_game_main so it cannot clash with the port's
     helper headers include/ps2inline.h and include/vu0inline.h are replaced by the port's host
                    versions (port/sly2/host/include, with sly2_host_float.h), portable C over the PS2
                    float model; the functions that use them link against port/sly2/host/ps2_float_c.cpp
@@ -63,6 +67,15 @@ LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\
 HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
 HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h")
 INCLUDE_ASM_HEADER = "include/include_asm.h"
+# headers the port replaces whole: the decompilation's inline assembly and its INCLUDE_ASM marker
+REPLACED_HEADERS = ("include/ps2inline.h", "include/vu0inline.h", "include/vu0class.h", INCLUDE_ASM_HEADER)
+LIBC_DECLARATIONS = {"fabsf": "float fabsf(float);", "strcpy": "char *strcpy(char *, const char *);"}
+# a line shaped like a declaration of NAME (type words, stars, the name, an opening parenthesis), not a call or a return
+DECLARATION = (r"^[ \t]*(?:extern\s+(?:\"C\"\s+)?)?(?:static\s+)?(?!return\b|else\b|if\b|while\b|do\b|case\b|goto\b)"
+               r"[A-Za-z_]\w*(?:\s+\w+)*[\s*]*\b%s\s*\(")
+GCC_MIN_MAX = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\s*(<\?|>\?)\s*([A-Za-z_]\w*)(?![\w(\[.])")
+OPERATOR_NEW_SIZE = re.compile(r"\boperator new\(unsigned int (\w+)")
+GAME_MAIN = re.compile(r"^int main\(int (\w+), int (\w+)\)", re.MULTILINE)
 STAGEABLE_CLASSES = frozenset({sly2.CLASS_PLAIN, "helper-vu", "helper-mmi", "helper-system"})
 SIZEOF_PADDING = re.compile(
     r"^[ \t]*u8[ \t]+(?P<name>\w+)\[[ \t]*(?P<offset>0x[0-9A-Fa-f]+|\d+)[ \t]*-[ \t]*"
@@ -91,6 +104,32 @@ def select_files(classified, read_source):
         else:
             staged[file] = functions[file]
     return staged, left_out
+
+
+def adapt_unit(text, relative):
+    """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
+    counts = {}
+    text, count = GCC_MIN_MAX.subn(lambda match: "((%s %s %s) ? %s : %s)" % (
+        match.group(1), "<" if match.group(2) == "<?" else ">", match.group(3), match.group(1), match.group(3)), text)
+    if count:
+        counts["gcc min and max"] = count
+    text, count = OPERATOR_NEW_SIZE.subn(r"operator new(__SIZE_TYPE__ \1", text)
+    if count:
+        counts["operator new size"] = count
+    text, count = GAME_MAIN.subn(r"int sly2_game_main(int \1, int \2)", text)
+    if count:
+        counts["game main renamed"] = count
+    declarations = []
+    cplusplus = relative.endswith(".cpp")
+    for name, prototype in LIBC_DECLARATIONS.items():
+        called = re.search(r"\b%s\s*\(" % name, text)
+        declared = re.search(DECLARATION % name, text, re.MULTILINE)
+        if called and not declared:
+            declarations.append(('extern "C" ' if cplusplus else "") + prototype)
+    if declarations:
+        counts["libc declarations"] = len(declarations)
+        text = "\n".join(declarations) + "\n" + text
+    return text, counts
 
 
 def data_files(source, function_files):
@@ -135,7 +174,7 @@ def helper_names(text):
 def helpers_without_host_version(source):
     """The helpers the decompilation's helper headers define that the port's host headers do not."""
     missing = set()
-    for relative in sly2.HELPER_HEADERS:
+    for relative in sly2.HELPER_HEADERS + ("include/vu0class.h",):
         decomp_header = source / relative
         if not decomp_header.is_file():
             continue
@@ -169,9 +208,7 @@ def stage(source, out, classified):
         text = header.read_text(errors="replace")
         if relative == TYPES_HEADER:
             text = widen_address_integers(text)
-        elif relative in sly2.HELPER_HEADERS:
-            text = (HOST_HELPERS / header.name).read_text()
-        elif relative == INCLUDE_ASM_HEADER:
+        elif relative in REPLACED_HEADERS:
             text = (HOST_HELPERS / header.name).read_text()
         else:
             text, dropped = drop_sizeof_padding(text)
@@ -183,10 +220,13 @@ def stage(source, out, classified):
         (staged_root / relative).write_text(text)
 
     shutil.copyfile(HOST_HELPERS / "sly2_host_float.h", staged_root / "include" / "sly2_host_float.h")
+    unit_rewrites = collections.Counter()
     for file in list(staged_files) + staged_data:
         destination = staged_root / "src" / file
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source / "src" / file, destination)
+        text, counts = adapt_unit(read_source(file), file)
+        destination.write_text(text)
+        unit_rewrites.update(counts)
 
     reasons = collections.Counter(left_out.values())
     return {
@@ -197,6 +237,7 @@ def stage(source, out, classified):
         "left_out_reasons": dict(reasons),
         "left_out": sorted(left_out),
         "helpers_without_host_version": helpers_without_host_version(source),
+        "unit_rewrites": dict(unit_rewrites),
         "padding_members_dropped": sum(padding_dropped.values()),
         "padding_headers": dict(padding_dropped),
         "layout_assertions_dropped": sum(assertions_dropped.values()),
@@ -246,6 +287,8 @@ def print_report(report, check_result):
               % ", ".join(report["helpers_without_host_version"]))
     print("  %d sizeof-based padding members dropped in %d headers"
           % (report["padding_members_dropped"], len(report["padding_headers"])))
+    if report["unit_rewrites"]:
+        print("  source rewrites: %s" % ", ".join("%s %d" % item for item in sorted(report["unit_rewrites"].items())))
     print("  %d layout assertions dropped in %d headers"
           % (report["layout_assertions_dropped"], report["assertion_headers"]))
     if check_result:

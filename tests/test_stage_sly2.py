@@ -73,6 +73,50 @@ class RewriteTest(unittest.TestCase):
         self.assertNotIn("check_", text)
 
 
+class UnitRewriteTest(unittest.TestCase):
+    def adapt(self, text, name="a.cpp"):
+        return stage_sly2.adapt_unit(text, name)
+
+    def test_gcc_min_and_max_on_plain_operands_become_conditionals(self):
+        text, counts = self.adapt("static inline float GMin(float a, float b) { return a <? b; }\n"
+                                  "static inline float GMax(float a, float b) { return a >? b; }\n")
+        self.assertIn("return ((a < b) ? a : b);", text)
+        self.assertIn("return ((a > b) ? a : b);", text)
+        self.assertEqual(counts, {"gcc min and max": 2})
+
+    def test_gcc_min_and_max_on_calls_or_compound_assignment_are_left_alone(self):
+        text = "x = f(a) <? b;\ny >?= z;\n"
+        self.assertEqual(self.adapt(text), (text, {}))
+
+    def test_a_call_with_no_declaration_gets_one_in_the_language_of_the_file(self):
+        text, counts = self.adapt("float f(float v) { return -fabsf(v); }\n", "a.cpp")
+        self.assertTrue(text.startswith('extern "C" float fabsf(float);\n'))
+        self.assertEqual(counts, {"libc declarations": 1})
+        c_text, _ = self.adapt("char *g(char *d, char *s) { return strcpy(d, s); }\n", "a.c")
+        self.assertTrue(c_text.startswith("char *strcpy(char *, const char *);\n"))
+
+    def test_a_declared_function_is_not_declared_again(self):
+        text = 'extern "C" float fabsf(float);\nfloat f(float v) { return fabsf(v); }\n'
+        self.assertEqual(self.adapt(text), (text, {}))
+        for declaration in ('char *strcpy(char *, char *);', 'extern "C" char* strcpy(char* d, const char* s);',
+                            'extern char *strcpy(char *, const char *);'):
+            text = declaration + "\nvoid f(char *a, char *b) { strcpy(a, b); }\n"
+            self.assertEqual(self.adapt(text, "a.c"), (text, {}), declaration)
+
+    def test_a_call_that_looks_like_a_declaration_does_not_count_as_one(self):
+        for body in ("return strcpy(a, b);", "x = strcpy(a, b);", "(void)strcpy(a, b);"):
+            text = "void f(char *a, char *b) {\n    %s\n}\n" % body
+            adapted, counts = self.adapt(text, "a.c")
+            self.assertEqual(counts, {"libc declarations": 1}, body)
+
+    def test_operator_new_takes_a_size_t_and_the_games_main_is_renamed(self):
+        text, counts = self.adapt("inline void *operator new(unsigned int cb, SLOTHEAP *p) { return 0; }\n"
+                                  "int main(int argc, int argv) { return 0; }\n")
+        self.assertIn("operator new(__SIZE_TYPE__ cb, SLOTHEAP *p)", text)
+        self.assertIn("int sly2_game_main(int argc, int argv)", text)
+        self.assertEqual(counts, {"operator new size": 1, "game main renamed": 1})
+
+
 class HelperDriftTest(unittest.TestCase):
     def test_helper_names_are_the_static_inline_definitions(self):
         text = "static inline float Sqrt(float x)\n{\n}\nstatic inline QW *Pointer(void)\n{\n}\nint other(void);\n"

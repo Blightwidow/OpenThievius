@@ -86,19 +86,36 @@ the open design decision of the Sly 2 port.
 
 ## How far from linking
 
-`port/tools/link_report.py` measures it. At sly2-decomp `52cb69b`, staged for the machine's own target: 4,691 units, 4,495
-compile to objects (the 196 that do not are mostly the decompilation's own libc prototypes clashing with the system
-headers, and pointer casts), 6,959 symbols defined, and **5,108 symbols a link still lacks**:
+`port/tools/link_report.py` measures it. At sly2-decomp `52cb69b`, staged for the machine's own target: 4,691 units, **4,609
+compile to objects** (4,495 before the fixes below), 7,336 symbols defined, and **5,204 symbols a link still lacks**. More
+units compiling means more symbols referenced, so the total moved up while the share defined went up too.
 
 | Missing | Symbols | What closes it |
 |---|---:|---|
-| data (`D_` 1,499, `RO_` 417, `B_` 389, `g_` 62) | 2,367 | the team's data-in-C work |
-| linkage mismatches (called as C++, defined as C, or the reverse, and gcc2-style method names) | 846 | `link_report.py --aliases`: tail-jump aliases between the names, one candidate each (768 called as C and defined as C++, 67 the reverse, 11 methods); with them 4,262 are still missing |
-| in a unit that failed to compile | 776 | fix those 196 units (casts, prototypes) |
-| unnamed or unknown | 605 | read from retail, or the decompilation names them |
-| blockers (VU0 and the rest) | 277 | a host version each |
-| no matched C yet | 199 | the team's matching, or a trap |
+| data (`D_`, `RO_`, `B_`, `g_` globals) | 2,421 | the team's data-in-C work |
+| linkage mismatches (called as C++, defined as C, or the reverse, and gcc2-style method names) | 920 | `link_report.py --aliases`: tail-jump aliases between the names, one candidate each; with them 4,284 are still missing |
+| unnamed or unknown | 727 | read from retail, or the decompilation names them |
+| in a unit that failed to compile | 560 | the 82 units below |
+| blockers (VU0 and the rest) | 318 | a host version each |
+| no matched C yet | 220 | the team's matching, or a trap |
 | in a file left out | 38 | the 8 left-out files |
 
-The host services cover 63 more and libc and the runtime 10. Trap stubs close the function categories and fail by name on
+The host services cover 64 more and libc and the runtime 10. Trap stubs close the function categories and fail by name on
 the first call; the data and the linkage mismatches are fixes, not code to fake.
+
+### The 82 units that do not compile
+
+114 of the 196 that failed before are fixed. 113 were the port's own helper header including `<string.h>` after the
+decompilation had declared `memset` with a 32-bit size (the helpers use the compiler's builtin now), and 14 more by small
+staging rewrites: GCC's `<?` and `>?` on plain operands, `fabsf` and `strcpy` called with no declaration, `operator new` taking
+a 32-bit size, the game's `main` renamed so it cannot clash with the port's, and a host `vu0class.h` for `PlaneDistance`.
+What is left, and why it is left:
+
+- **64 units turn a pointer into an `int`** (124 sites: `(s32)pslotso->aslot[3].paseg`, `(int)apv`). The result lands in 32-bit
+  fields and arrays, so rewriting the cast would make the code compile and truncate addresses at run time, which is worse than
+  failing. They need the fields typed in the decompilation (route A), and are counted in `width_debt.py`.
+- **10 use gcc 2.95's variable-argument builtin** (`__builtin_next_arg`, with the EE's 8-byte slots): the printf family needs a
+  host vararg model, not a rewrite.
+- **2 are gcc 2.95's setjmp-based exception runtime** (`__builtin_setjmp`), which the host's C++ runtime replaces.
+- The rest are single cases: a `return` named value, a function declared with two linkages, two calls through pointers whose
+  types disagree.

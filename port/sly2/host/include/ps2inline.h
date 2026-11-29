@@ -11,29 +11,30 @@
 #ifndef SLY2_PS2INLINE_H
 #define SLY2_PS2INLINE_H
 #include <stdint.h>
-#include <string.h>
 #include "sly2_host_float.h"
 
-static inline void Sly2HostUnpack(QW quad, u32 words[4]) { memcpy(words, &quad, 16); }
+/* The copies below use the compiler's builtin and this header includes no system header: a staged source declares memset and
+   memcpy itself, with 32-bit sizes, and <string.h> after that clashes. */
+static inline void Sly2HostUnpack(QW quad, u32 words[4]) { __builtin_memcpy(words, &quad, 16); }
 
 static inline QW Sly2HostPack(const u32 words[4])
 {
     QW quad;
-    memcpy(&quad, words, 16);
+    __builtin_memcpy(&quad, words, 16);
     return quad;
 }
 
 static inline u32 Sly2HostBitsOf(float value)
 {
     u32 bits;
-    memcpy(&bits, &value, 4);
+    __builtin_memcpy(&bits, &value, 4);
     return bits;
 }
 
 static inline float Sly2HostFloatOf(u32 bits)
 {
     float value;
-    memcpy(&value, &bits, 4);
+    __builtin_memcpy(&value, &bits, 4);
     return value;
 }
 
