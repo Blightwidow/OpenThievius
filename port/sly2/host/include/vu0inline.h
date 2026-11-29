@@ -109,16 +109,20 @@ static inline QW SumXyInX(QW v)
     return Sly2HostPack(sum);
 }
 
-/* x*x + y*y in lane x (vmul.xy then vaddy.x); lane y holds y*y, lanes z and w are not written */
-static inline QW SquaredLengthXy(QW v)
+/* x*x' + y*y' in lane x (vmul.xy then vaddy.x); lane y holds y*y', lanes z and w are not written */
+static inline QW DotProductXy(QW first, QW second)
 {
-    u32 a[4], squared[4] = SLY2_HOST_ZERO_LANES;
-    Sly2HostUnpack(v, a);
-    squared[0] = sly2_host_fmul(a[0], a[0]);
-    squared[1] = sly2_host_fmul(a[1], a[1]);
-    squared[0] = sly2_host_fadd(squared[0], squared[1]);
-    return Sly2HostPack(squared);
+    u32 a[4], b[4], products[4] = SLY2_HOST_ZERO_LANES;
+    Sly2HostUnpack(first, a);
+    Sly2HostUnpack(second, b);
+    products[0] = sly2_host_fmul(a[0], b[0]);
+    products[1] = sly2_host_fmul(a[1], b[1]);
+    products[0] = sly2_host_fadd(products[0], products[1]);
+    return Sly2HostPack(products);
 }
+
+/* x*x + y*y in lane x, the squared length in the xy plane */
+static inline QW SquaredLengthXy(QW v) { return DotProductXy(v, v); }
 
 /* a point through a 4x3 matrix given as rows: row0 * v.x + row1 * v.y + row2 * v.z + row3 * 1 in xyz, accumulated
    in that order (vmulax, vmadday, vmaddaz, vmaddw with vf0's w); lane w is not written */
@@ -264,6 +268,28 @@ static inline QW TransformVector(QW v, QW row0, QW row1, QW row2)
         out[lane] = sly2_host_fadd(accumulator, sly2_host_fmul(r2[lane], a[2]));
     }
     return Sly2HostPack(out);
+}
+
+/* the three rows of a 3x3 matrix each dotted with `v`, in lanes xyz (a matrix applied transposed): the products of
+   each row with v are formed over all four lanes, then through the accumulator lane x gets (p0.x + p0.y) + 1.0 * p0.z,
+   lane y (p1.y + p1.x) + 1.0 * p1.z and lane z (p2.z + p2.x) + 1.0 * p2.y; lane w is not written */
+static inline QW RowDots(QW row0, QW row1, QW row2, QW v)
+{
+    u32 r0[4], r1[4], r2[4], a[4], p0[4], p1[4], p2[4], result[4] = SLY2_HOST_ZERO_LANES;
+    int lane;
+    Sly2HostUnpack(row0, r0);
+    Sly2HostUnpack(row1, r1);
+    Sly2HostUnpack(row2, r2);
+    Sly2HostUnpack(v, a);
+    for (lane = 0; lane < 4; ++lane) {
+        p0[lane] = sly2_host_fmul(r0[lane], a[lane]);
+        p1[lane] = sly2_host_fmul(r1[lane], a[lane]);
+        p2[lane] = sly2_host_fmul(r2[lane], a[lane]);
+    }
+    result[0] = sly2_host_fadd(sly2_host_fadd(p0[0], p0[1]), sly2_host_fmul(SLY2_HOST_ONE, p0[2]));
+    result[1] = sly2_host_fadd(sly2_host_fadd(p1[1], p1[0]), sly2_host_fmul(SLY2_HOST_ONE, p1[2]));
+    result[2] = sly2_host_fadd(sly2_host_fadd(p2[2], p2[0]), sly2_host_fmul(SLY2_HOST_ONE, p2[1]));
+    return Sly2HostPack(result);
 }
 
 /* a * scaleA.x + b * scaleB.x in every lane (vmulax.xyzw, vmaddx.xyzw) */

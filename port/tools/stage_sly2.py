@@ -107,6 +107,25 @@ def drop_sizeof_padding(text):
                                % (match.group("name"), match.group("offset")), text)
 
 
+HELPER_DEFINITION = re.compile(r"^static inline[^\n(]*?\b(\w+)\(", re.MULTILINE)
+
+
+def helper_names(text):
+    return set(HELPER_DEFINITION.findall(text))
+
+
+def helpers_without_host_version(source):
+    """The helpers the decompilation's helper headers define that the port's host headers do not."""
+    missing = set()
+    for relative in sly2.HELPER_HEADERS:
+        decomp_header = source / relative
+        if not decomp_header.is_file():
+            continue
+        host_names = helper_names((HOST_HELPERS / Path(relative).name).read_text())
+        missing |= helper_names(decomp_header.read_text(errors="replace")) - host_names
+    return sorted(missing)
+
+
 def stage(source, out, classified):
     """Write <out>/staged and return the report: what was staged, left out and rewritten."""
     staged_root = out / "staged"
@@ -150,6 +169,7 @@ def stage(source, out, classified):
         "left_out_files": len(left_out),
         "left_out_reasons": dict(reasons),
         "left_out": sorted(left_out),
+        "helpers_without_host_version": helpers_without_host_version(source),
         "padding_members_dropped": sum(padding_dropped.values()),
         "padding_headers": dict(padding_dropped),
         "layout_assertions_dropped": sum(assertions_dropped.values()),
@@ -194,6 +214,9 @@ def print_report(report, check_result):
           % (report["staged_files"], report["staged_functions"], report["staged_root"]))
     for reason, count in report["left_out_reasons"].items():
         print("  left out %5d files: %s" % (count, reason))
+    if report["helpers_without_host_version"]:
+        print("  WARNING: the decompilation has helpers with no host version in port/sly2/host: %s"
+              % ", ".join(report["helpers_without_host_version"]))
     print("  %d sizeof-based padding members dropped in %d headers"
           % (report["padding_members_dropped"], len(report["padding_headers"])))
     print("  %d layout assertions dropped in %d headers"

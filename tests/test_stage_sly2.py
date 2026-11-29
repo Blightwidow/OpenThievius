@@ -73,6 +73,29 @@ class RewriteTest(unittest.TestCase):
         self.assertNotIn("check_", text)
 
 
+class HelperDriftTest(unittest.TestCase):
+    def test_helper_names_are_the_static_inline_definitions(self):
+        text = "static inline float Sqrt(float x)\n{\n}\nstatic inline QW *Pointer(void)\n{\n}\nint other(void);\n"
+        self.assertEqual(stage_sly2.helper_names(text), {"Sqrt", "Pointer"})
+
+    def test_a_helper_the_port_lacks_is_reported(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "include").mkdir()
+            (source / "include" / "ps2inline.h").write_text("static inline float Sqrt(float x)\n{\n}\n"
+                                                           "static inline QW NewHelper(QW q)\n{\n}\n")
+            self.assertEqual(stage_sly2.helpers_without_host_version(source), ["NewHelper"])
+
+    def test_the_current_host_headers_cover_a_header_with_their_own_helpers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "include").mkdir()
+            names = stage_sly2.helper_names((stage_sly2.HOST_HELPERS / "ps2inline.h").read_text())
+            (source / "include" / "ps2inline.h").write_text("".join("static inline QW %s(QW q)\n{\n}\n" % name
+                                                                    for name in sorted(names)))
+            self.assertEqual(stage_sly2.helpers_without_host_version(source), [])
+
+
 class StageTest(unittest.TestCase):
     def make_checkout(self, directory):
         root = Path(directory) / "decomp"

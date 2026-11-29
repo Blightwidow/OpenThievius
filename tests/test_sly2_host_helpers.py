@@ -80,6 +80,10 @@ int main(void) {
     Show("sumxy", SumXyInX(Q(1.5f, 2.5f, 9.0f, 9.0f)));
     Show("point", TransformPoint(Q(1.0f, 2.0f, 3.0f, 1.0f), Q(1, 0, 0, 0), Q(0, 1, 0, 0), Q(0, 0, 1, 0), Q(10, 20, 30, 1)));
     Show("vector_swap", TransformVector(Q(1.0f, 2.0f, 3.0f, 0), Q(0, 1, 0, 0), Q(1, 0, 0, 0), Q(0, 0, 1, 0)));
+    printf("sqrt %08x\n", Sly2HostBitsOf(Sqrt(16.0f)));
+    printf("sqrt_negative_fpu %08x\n", Sly2HostBitsOf(Sqrt(-16.0f)));
+    Show("dotxy", DotProductXy(Q(1.0f, 2.0f, 9.0f, 9.0f), Q(3.0f, 4.0f, 9.0f, 9.0f)));
+    Show("rowdots", RowDots(Q(1, 2, 3, 0), Q(4, 5, 6, 0), Q(7, 8, 9, 0), Q(1, 1, 1, 1)));
     Show("zero", VectorZero());
     Show("scaleaddx", ScaleAddX(Q(1, 1, 1, 1), Q(2, 2, 2, 2), Q(3, 0, 0, 0)));
     Show("scaleaddtwo", ScaleAddTwoX(Q(1, 1, 1, 1), Q(2, 2, 2, 2), Q(3, 0, 0, 0), Q(1, 2, 3, 4), Q(10, 0, 0, 0)));
@@ -203,6 +207,15 @@ class HostHelpersTest(unittest.TestCase):
 
     def test_transform_vector_applies_the_rows_without_translation(self):
         self.assertEqual(self.results["vector_swap"][:3], floats(2, 1, 3))
+
+    def test_float_square_root_takes_the_magnitude(self):
+        self.assertEqual((self.results["sqrt"][0], self.results["sqrt_negative_fpu"][0]), (bits(4.0), bits(4.0)))
+
+    def test_dot_product_in_the_xy_plane(self):
+        self.assertEqual(self.results["dotxy"][:2], floats(11, 8))
+
+    def test_row_dots_dot_each_row_with_the_vector(self):
+        self.assertEqual(self.results["rowdots"][:3], floats(6, 15, 24))
 
     def test_zero_vector(self):
         self.assertEqual(self.results["zero"], (0, 0, 0, 0))

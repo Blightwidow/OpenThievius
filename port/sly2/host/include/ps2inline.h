@@ -143,6 +143,9 @@ static inline QW QuadFromFloat(float value)
     return Sly2HostPack(words);
 }
 
+/* sqrt.s: the square root of a float, of its magnitude, truncated (the PS2 FPU has no denormals, infinities or NaNs) */
+static inline float Sqrt(float x) { return Sly2HostFloatOf(sly2_host_fsqrt(Sly2HostBitsOf(x))); }
+
 /* sync: a memory barrier */
 static inline void MemoryBarrier(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
 
