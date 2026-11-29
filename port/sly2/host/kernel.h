@@ -89,6 +89,13 @@ int RemoveDmacHandler(int channel, int handler);
 int EnableDmac(int channel);
 int DisableDmac(int channel);
 
+/* critical sections: retail's address-named pair, which the decompilation has not named. A section is
+   `was = func_00239450(); ...; if (was) func_002394A0();` (26 sources): the first disables interrupts and returns 1
+   when they were enabled, the second enables them and returns 1 when they were enabled, so a nested section's inner
+   pair leaves interrupts off. An interrupt raised while they are disabled stays pending until they are enabled. */
+int func_00239450(void);
+int func_002394A0(void);
+
 /* the machine */
 uint64_t TickReadCount(void); /* the CPU cycle counter, 294.912 MHz */
 void FlushCache(int mode);    /* the host has no caches to flush */
