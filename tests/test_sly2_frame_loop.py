@@ -31,9 +31,11 @@ UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.
          "memcard-memory/memcard_memory_1ae150.cpp"]
 PROGRAM_DEFINES = set()  # what the program itself defines
 HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"}  # port/sly2/host/heap.cpp
-TABLES = ("void *D_002C6710[", "unsigned int D_002C66F0[8]")  # the DMA channels' register blocks and the GS mode, as staged
+TABLES = ("DMACHANNEL *D_002C6710[", "unsigned int D_002C66F0[8]")  # the DMA channels' register blocks and the GS mode, as staged
 
 PROGRAM = r"""
+#include <new>
+#include "dmas.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -68,7 +70,6 @@ void AllocStack__4DMASi(void *, int);
 extern char B_002DEB80[], B_002DFB4C[], B_002DFB40[], g_2dedb0[];
 int NewSema(int initial, int maximum);
 void *sceDmaGetChan(unsigned index);
-void *__4DMAS(void *);
 void AddDmaCnt__4DMAS(void *);
 void AddDmaBulk__4DMASiP2QW(void *, int, void *);
 void AddDmaEnd__4DMAS(void *);
@@ -111,7 +112,7 @@ static void Guest() {
                         {3, 0x00}, {0x8000FF40u, 0x01}, {Xyz(left, origin - 800), 0x05}, {Xyz(left + 3200, origin - 800), 0x05},
                         {Xyz(left, origin + 800), 0x05}});
         InitStackImpl__Fv();           // the frame's stack of the game's heap
-        __4DMAS(g_dmas);
+        new (g_dmas) DMAS;  // the compiler-made constructor (retail's __4DMAS)
         AllocStack__4DMASi(g_dmas, 64);   // the chain's buffer comes from the game's own stack allocator
         AddDmaCnt__4DMAS(g_dmas);
         AddDmaBulk__4DMASiP2QW(g_dmas, int(packet.size() / 2), packet.data());
@@ -246,7 +247,7 @@ class FrameLoopTest(unittest.TestCase):
         os.symlink(staged / "include", mini / "include")
         lines = [staged_table_line(staged, prefix) for prefix in TABLES]
         assert all(lines), "the staged data does not hold the tables the frame loop needs"
-        (mini / "src" / "data" / "tables.cpp").write_text('#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n")
+        (mini / "src" / "data" / "tables.cpp").write_text('#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n")
         for unit in UNITS:
             (mini / "src" / unit).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(staged / "src" / unit, mini / "src" / unit)

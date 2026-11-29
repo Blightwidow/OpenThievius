@@ -124,9 +124,9 @@ def source_checkout():
 def channel_table_unit(staged):
     """A unit of just the table of the DMA channels' register blocks, as staging wrote it into the SDK's data file."""
     for path in sorted((staged / "src" / "data").glob("*.cpp")):
-        lines = [line for line in path.read_text().splitlines() if line.startswith("void *D_002C6710[")]
+        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *D_002C6710[")]
         if lines:
-            return '#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
+            return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
     return None
 
 

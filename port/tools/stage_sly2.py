@@ -31,35 +31,25 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    function and counted in the report: GCC's `a <? b` and `a >? b` become conditionals, a call of
                    fabsf or strcpy with no declaration gets one, `operator new(unsigned int, ...)` takes a size_t, and the
                    game's own `main` is renamed sly2_game_main so it cannot clash with the port's
-    registers      a cast of a constant in the console's register space (`*(volatile u32 *)0x1000F590`: the DMA channels, the DMA
-                   controller, the interrupt controller, the IPU, the GS) becomes the same place in a block of host memory
-                   (`SLY2_MMIO(0x1000F590)`, include/sly2_host_mmio.h) that the device model in port/sly2/host/mmio.cpp
-                   gives its behaviour: a 64-bit macOS host cannot map those addresses. The table of the DMA channels'
-                   register blocks holds pointers into it, and sceDmaGetChan and the variables that keep its result are
-                   pointers
-    DMA addresses  a pointer the game writes into the address field of a DMA tag (`(s64)(sptr)pqw << 32`: AddDmaRefs,
-                   AddDmaCall) and the start of a buffer that DMAS_DetachCopy keeps in an unsigned (which the display-list
-                   records hold as the chain addresses dmas-dzg writes into tags) become SLY2_DMA_ADDRESS(...), the
-                   synthetic 31-bit address of port/sly2/host/dma_address.h; the transfer call that takes a tag address
-                   (func_00241728) takes the pointer. Known sites left as they are: SaveSprBuf's argument list (the
-                   pointers pass through ints) and the uncached alias `| 0x20000000` (SaveSprBuf, CMpeg_Start)
+    macros         the decompilation names where the console's addresses enter its code (include/ee.h: EE_REGISTER, DMA_ADDRESS,
+                   EE_UNCACHED; include/alloc.h: EE_MEMORY_END), each defined as the plain cast under #ifndef. The staged types.h
+                   includes include/sly2_host_ee.h, which defines them for the host: a register is the same place in a block of
+                   host memory (SLY2_MMIO, sly2_host_mmio.h, that port/sly2/host/mmio.cpp gives its behaviour), a DMA address is
+                   the synthetic 31-bit address of port/sly2/host/dma_address.h, the uncached alias is the pointer itself and the
+                   end of memory is the end of the host heap
+    registers      what the macros do not cover: a cast of a constant in the register space (`(DMACHANNEL *)0x10008000` in the
+                   table of the DMA channels, older sources' `*(volatile u32 *)0x1000F590`) becomes the same place in the host block
+                   (`SLY2_MMIO(0x10008000)`), and the DMA channel handles older sources keep in ints become pointers
     handlers       the interrupt handlers VBlankS_Interrupt and ResetGs, which the decompilation lists as blockers (retail ends them
                    with `sync; ei`, which the shared helpers MemoryBarrier and EnableInterrupts stand for), are counted as plain:
                    the host kernel calls a handler as a function, and their file (the game's GS and frame code) is staged
-    allocator      the game's heap allocator (src/memcard-memory) is a bump allocator over the range from the image's end to 0x02000000 in
-                   32-bit integers: its cursors, the saved tops and what it returns become sptr, the names retail spells with the
-                   address of the caller's file (g_2f6384_1AE168) become the one name, its start-up takes the range from
-                   port/sly2/host/heap.cpp, one registered block, and its stubs malloc and free (they return 0 and nothing, and on a
-                   host would replace the C library's) are dropped (TYPED_EDITS: all of them apply or none does)
+    allocator      the game's heap allocator (src/memcard-memory) is typed by the team; staging only unifies the names retail spells
+                   with the address of the caller's file (g_2f6384_1AE168), takes the start of its range from
+                   port/sly2/host/heap.cpp (one registered block) and drops its stubs malloc and free (they return 0 and nothing, and on
+                   a host would replace the C library's); all the edits apply or none does (TYPED_EDITS)
     sound library  989snd's client (the transport that batches commands to the IOP and reads their results, and the data it keeps
                    them in) is left out: port/sly2/host/sound_services.cpp answers the commands, and the game's own
                    wrappers that only pack a command (snd_PlaySoundVolPanPMPB, snd_SetMasterVolume, ...) stay
-    typed units    seven functions the decompilation declares with ints for pointers are replaced by typed versions of the
-                   same few lines, only when the file is exactly the text this knows: three of the memory card (McRead,
-                   McWrite, FindMemcardFile: the buffer, the result and the path pass through s32, which truncates a 64-bit
-                   pointer; McWrite is `void` and relies on the EE leaving McSync's result in $v0) and two sound wrappers
-                   (snd_SoundIsStillPlaying_CB and snd_SendIOPCommand21, whose callback and its argument were ints) sceDmaGetChan (a channel
-                   is a pointer to its register block) and func_00241728 (the first tag of a transfer)
     varargs        a variadic function's `__builtin_next_arg(last) - N` (a char * to the first 8-byte slot of the EE's register
                    save area, which the printf core, the save path builder and the splice list read) becomes the slots built
                    from the host's own va_list (port/sly2/host/varargs.cpp): by parsing the format string where a format
@@ -95,10 +85,11 @@ HOST_ASSERTION_MACROS = (
     "#define SLY2_OFFSET_CHECK(type, field, offset)\n"
     "#define SLY2_SIZE_CHECK(type, size)\n"
     "#endif\n"
+    "#include \"sly2_host_ee.h\"\n"
 )
 LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\[.*\];[ \t]*$", re.MULTILINE)
 HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
-HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h")
+HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h", "sly2_host_ee.h")
 INCLUDE_ASM_HEADER = "include/include_asm.h"
 # headers the port replaces whole: the decompilation's inline assembly and its INCLUDE_ASM marker
 REPLACED_HEADERS = ("include/ps2inline.h", "include/vu0inline.h", "include/vu0class.h", INCLUDE_ASM_HEADER)
@@ -158,85 +149,6 @@ def select_files(classified, read_source):
     return staged, left_out
 
 
-TYPED_UNITS = {
-    "memcard/McRead.cpp": (
-        'extern "C" {\n#include "types.h"\n\ns32 sceMcRead(s32, s32, s32);\ns32 McSync(s32, s32, s32, s32);\n\n'
-        's32 McRead(s8 *arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {\n'
-        '    return McSync((sptr)(arg0 + 0xFD5C), sceMcRead(arg1, arg2, arg3), 5, arg4);\n}\n\n}\n',
-        '/* Host: typed. Retail passes the buffer and the result pointer as s32 and the save object plus 0xFD5C (its memory card\n'
-        '   manager, which McSync does not read); a 64-bit pointer does not survive an s32. */\n'
-        'extern "C" {\n'
-        'int sceMcRead(int fd, void *buffer, int size);\n'
-        'int McSync(void *card, int start, int command, int *result);\n\n'
-        'int McRead(void *save, int fd, void *buffer, int size, int *result) {\n'
-        '    return McSync(save, sceMcRead(fd, buffer, size), 5, result);\n}\n\n}\n'),
-    "memcard/McWrite.cpp": (
-        'extern "C" {\nint McSync(int, int, int, int);\nint sceMcWrite(int, int, int);\n\n'
-        'void McWrite(int arg0, int arg1, int arg2, int arg3, int arg4) {\n'
-        '    McSync(arg0 + 0xFD5C, sceMcWrite(arg1, arg2, arg3), 6, arg4);\n}\n\n}\n',
-        '/* Host: typed, and it returns what McSync returns: retail declares it void and WriteMemcardFile reads $v0, which McSync\n'
-        '   left there. */\n'
-        'extern "C" {\n'
-        'int sceMcWrite(int fd, const void *buffer, int size);\n'
-        'int McSync(void *card, int start, int command, int *result);\n\n'
-        'int McWrite(void *save, int fd, const void *buffer, int size, int *result) {\n'
-        '    return McSync(save, sceMcWrite(fd, buffer, size), 6, result);\n}\n\n}\n'),
-    "sdk/snd_SoundIsStillPlaying_CB.cpp": (
-        'extern "C" {\nint snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, int, int);\n'
-        'void snd_SoundIsStillPlaying_CB(int arg0, int arg1, int arg2) {\n    int buf[4];\n    buf[0] = arg0;\n'
-        '    snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(0x19, 4, (char *)buf, arg1, arg2);\n}\n}\n',
-        '/* Host: typed. Retail passes the callback and its argument as ints (its callers hand over a function and an object, which\n'
-        '   a 64-bit pointer does not survive). */\n'
-        '#include <stdint.h>\n'
-        'extern "C" {\n'
-        'int snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, void (*)(int, uint64_t), uint64_t);\n'
-        'void snd_SoundIsStillPlaying_CB(int arg0, void (*callback)(int, uint64_t), uint64_t argument) {\n'
-        '    int buf[4];\n    buf[0] = arg0;\n'
-        '    snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(0x19, 4, (char *)buf, callback, argument);\n}\n}\n'),
-    "sdk/sceDmaGetChan.cpp": (
-        '// SPDX-License-Identifier: GPL-3.0-or-later\nextern "C" {\nextern int D_002C6710[];\n'
-        'int sceDmaGetChan(unsigned int index) {\n    if (index < 10U) {\n        return D_002C6710[index];\n    }\n    return 0;\n}\n}\n',
-        '/* Host: typed. A DMA channel is a pointer to its register block, which the table holds as a pointer (retail: an int). */\n'
-        'extern "C" {\nextern void *D_002C6710[];\n'
-        'void *sceDmaGetChan(unsigned int index) {\n    if (index < 10U) {\n        return D_002C6710[index];\n    }\n    return 0;\n}\n}\n'),
-    "sdk/fun_00241728.cpp": (
-        '/* SPDX-License-Identifier: GPL-3.0-or-later */\n#include "types.h"\n#include "dmachannel.h"\nextern "C" {\n'
-        'void func_00241368(DMACHANNEL *);\ns32 func_002413E0(s32);\nvoid func_00241728(DMACHANNEL *channel, s32 tagAddress) {\n'
-        '    s32 translated;\n    translated = func_002413E0(tagAddress);\n    func_00241368(channel);\n'
-        '    if (channel->tagAddress != 0xFFFFFFFF) {\n        channel->tagAddress = translated;\n    }\n'
-        '    channel->quadwords = 0;\n    channel->control = (channel->control & ~0xC) | 0x105;\n}\n}\n',
-        '/* Host: typed. Retail takes the first tag as an s32 and its callers hand over a pointer to it; the DMA sees it as the\n'
-        '   synthetic address of port/sly2/host/dma_address.h. */\n'
-        '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_dma.h"\nextern "C" {\n'
-        'void func_00241368(DMACHANNEL *);\ns32 func_002413E0(s32);\nvoid func_00241728(DMACHANNEL *channel, void *tag) {\n'
-        '    s32 translated;\n    translated = func_002413E0((s32)SLY2_DMA_ADDRESS(tag));\n    func_00241368(channel);\n'
-        '    if (channel->tagAddress != 0xFFFFFFFF) {\n        channel->tagAddress = translated;\n    }\n'
-        '    channel->quadwords = 0;\n    channel->control = (channel->control & ~0xC) | 0x105;\n}\n}\n'),
-    "sdk/fun_00232520.cpp": (
-        'extern "C" {\nint snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, int, int);\n'
-        'void snd_SendIOPCommand21(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7) {\n    int buf[6];\n'
-        '    buf[0] = a0;\n    buf[1] = a1;\n    buf[2] = a2;\n    buf[3] = a3;\n    buf[4] = a4;\n    buf[5] = a5;\n'
-        '    snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(0x21, 0x18, (char *)buf, a6, a7);\n}\n}\n',
-        '/* Host: typed, as snd_SoundIsStillPlaying_CB: the callback and its argument were ints. Its one caller passes none. */\n'
-        '#include <stdint.h>\n'
-        'extern "C" {\n'
-        'int snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, void (*)(int, uint64_t), uint64_t);\n'
-        'void snd_SendIOPCommand21(int a0, int a1, int a2, int a3, int a4, int a5, void (*callback)(int, uint64_t), uint64_t argument) {\n'
-        '    int buf[6];\n'
-        '    buf[0] = a0;\n    buf[1] = a1;\n    buf[2] = a2;\n    buf[3] = a3;\n    buf[4] = a4;\n    buf[5] = a5;\n'
-        '    snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(0x21, 0x18, (char *)buf, callback, argument);\n}\n}\n'),
-    "memcard/FindMemcardFile.cpp": (
-        'extern "C" int ReadMemcardDirectory(int, int, int, int, int *);\nint FindMemcardFile(int first, int second, int third)\n{\n'
-        '    int found;\n    int result = ReadMemcardDirectory(first, second, 1, third, &found);\n    if (result)\n'
-        '        return result;\n    return found == 1 ? 0 : 0xE;\n}\n',
-        '/* Host: typed (the save object, the path and the entry were ints), and with C linkage, as its callers declare it. */\n'
-        'extern "C" int ReadMemcardDirectory(void *save, const char *pattern, int most, void *entries, int *found);\n'
-        'extern "C" int FindMemcardFile(void *save, const char *path, void *entry)\n{\n'
-        '    int found;\n    int result = ReadMemcardDirectory(save, path, 1, entry, &found);\n    if (result)\n'
-        '        return result;\n    return found == 1 ? 0 : 0xE;\n}\n'),
-}
-
-
 # a cast of a constant in the console's register space (0x10000000 to 0x12001FFF), as `*(volatile u32 *)0x1000F590`
 MMIO_ADDRESS = re.compile(r"(\(\s*(?:volatile\s+)?(?:unsigned\s+|signed\s+)?[A-Za-z_]\w*\s*(?:volatile\s*)?\*\s*\)\s*)(0[xX]1[0-2][0-9A-Fa-f]{6})\b")
 MMIO_LIMIT = 0x12002000
@@ -246,15 +158,9 @@ def mmio_address(match):
     return "%sSLY2_MMIO(%s)" % (match.group(1), match.group(2)) if int(match.group(2), 16) < MMIO_LIMIT else match.group(0)
 
 
-# the table of the DMA channels' register blocks: ten addresses and then six words (two zeros and four of an unrelated string)
-# that retail's data file keeps in the same symbol, which become a symbol of their own at their address
-DMA_CHANNEL_TABLE = re.compile(r"unsigned int (D_002C6710)\[16\] = \{((?:0x1000[0-9a-fA-F]{4}, ){9}0x1000[0-9a-fA-F]{4}), (0, 0, [^}]*)\};")
+# the DMA channel handles older sources still keep in ints (the typed ones use DMACHANNEL *)
 DMA_CHANNEL_HANDLE = re.compile(r"\bs32 sceDmaGetChan\(s32\);")
 DMA_CHANNEL_VARIABLE = re.compile(r"\bextern s32 (B_002DE590|g_2de594|g_2de598|g_2de59c|g_2de5a0);")
-# a pointer the game writes into the address field of a DMA tag (`(s64)(sptr)pqw << 32`)
-DMA_TAG_POINTER = re.compile(r"\(s64\)\(sptr\)(\w+) << 32")
-# the start of a detached buffer the game keeps in an unsigned (DMAS_DetachCopy): the number a tag will hold
-DMA_BUFFER_START = re.compile(r"\(unsigned\)(dmas->pbBase)")
 NEXT_ARGUMENT = re.compile(r"__builtin_next_arg\(\s*(\w+)\s*\)\s*-\s*(?:0[xX][0-9a-fA-F]+|\d+)")
 FORMAT_CONSUMER = re.compile(r"func_00235B08|vprintf_|vsprintf_")
 FORMAT_WINDOW = 400
@@ -275,33 +181,11 @@ ALLOCATOR_VARIABLES = r"(?:g_2f6380|g_2f6384|g_2f6388|g_2f639c|B_002F6390|B_002F
 TYPED_EDITS = {
     ALLOCATOR_FILE: [
         (r"\b(" + ALLOCATOR_VARIABLES + r")_1AE[0-9A-F]{3}\b", r"\1", 4),
-        (r"\b(?:s32|int) (g_2f6380|g_2f6384|g_2f6388|B_002F638C);", r"sptr \1;", 5),
-        (r"\b(?:s32|int) (B_002F63A0)\[\];", r"sptr \1[];", 2),
-        (r"\bs32 func_001AE150\(void\)", "sptr func_001AE150(void)", 1),
-        (r"int base = \(sptr\)&D_0047220F & ~0xF;", "sptr base = (sptr)sly2_host_heap_begin() & ~0xF;", 1),
-        (r"= 0x02000000;", "= (sptr)sly2_host_heap_end();", 1),
-        (r"extern \"C\" s32 PvAllocSwImpl__Fi\(s32 \*arg0\)", 'extern "C" sptr PvAllocSwImpl__Fi(s32 *arg0)', 1),
-        (r"s32 top = g_2f6384 - 1; s32 aligned =", "sptr top = g_2f6384 - 1; sptr aligned =", 1),
-        (r'extern "C" s32 (PvAllocSwImpl__Fi_1AE(?:238|2A0))\(', r'extern "C" sptr \1(', 2),
-        (r'void CopyAb__FPvT0Ui_1AE238\(s32, s32, s32\);', "void CopyAb__FPvT0Ui_1AE238(sptr, void *, s32);", 1),
-        (r'extern "C" s32 PvAllocSwCopyImpl__FiPv\(s32 \*arg0, s32 arg1\)', 'extern "C" sptr PvAllocSwCopyImpl__FiPv(s32 *arg0, void *arg1)', 1),
-        (r"s32 result = PvAllocSwImpl__Fi_1AE238\(&copy\);", "sptr result = PvAllocSwImpl__Fi_1AE238(&copy);", 1),
-        (r'extern "C" s32 memset\(s32, s32, s32\);', 'extern "C" void *memset(void *, int, unsigned long);', 1),
-        (r'extern "C" s32 PvAllocSwClearImpl__Fi\(s32 \*arg0\)', 'extern "C" sptr PvAllocSwClearImpl__Fi(s32 *arg0)', 1),
-        (r"s32 temp_v0 = PvAllocSwImpl__Fi_1AE2A0\(&saved\);", "sptr temp_v0 = PvAllocSwImpl__Fi_1AE2A0(&saved);", 1),
-        (r"memset\(temp_v0, 0, \*arg0\);", "memset((void *)temp_v0, 0, *arg0);", 2),
-        (r"s32 PvAllocStackImpl__Fi\(struct AllocStackRequest \*request\) \{\n    s32 size;\n    s32 result;",
-         "sptr PvAllocStackImpl__Fi(struct AllocStackRequest *request) {\n    s32 size;\n    sptr result;", 1),
-        (r'extern "C" s32 PvAllocStackImpl__Fi_1AE378\(s8 \*\);', 'extern "C" sptr PvAllocStackImpl__Fi_1AE378(s8 *);', 1),
-        (r'extern "C" s32 PvAllocStackClearImpl__Fi\(s32 \*arg0\) \{\n    Bytes8_1AE378 sp;\n    s32 temp_v0;',
-         'extern "C" sptr PvAllocStackClearImpl__Fi(s32 *arg0) {\n    Bytes8_1AE378 sp;\n    sptr temp_v0;', 1),
-        (r"s32 CStackFrame_Construct\(s32 arg0\)", "sptr CStackFrame_Construct(sptr arg0)", 1),
-        (r"void CStackFrame_Destructor\(s32 arg0, s32 arg1\)", "void CStackFrame_Destructor(sptr arg0, s32 arg1)", 1),
-        (r"s32 __builtin_delete_1AE4A0\(s32\);", "s32 __builtin_delete_1AE4A0(sptr);", 1),
+        (r"\(sptr\)&D_0047220F & ~0xF", "(sptr)sly2_host_heap_begin() & ~0xF", 1),
         # retail's own malloc and free are stubs (0 and nothing): on a host they would replace the C library's for the whole program
         (r'extern "C" \{\ns32 malloc\(void\) \{\n    return 0;\n\}\n\}\n', "", 1),
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
-        (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\nextern "C" void *sly2_host_heap_end(void);\n', 1),
+        (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
 }
 
@@ -336,22 +220,10 @@ def adapt_unit(text, relative):
     if count:
         counts["register addresses"] = count
         text = '#include "sly2_host_mmio.h"\n' + text
-    text, count = DMA_CHANNEL_TABLE.subn(lambda match: "void *D_002C6710[10] = {%s};\nunsigned int D_002C6738[6] = {%s};" % (
-        ", ".join("SLY2_MMIO(%s)" % value for value in match.group(2).split(", ")), match.group(3)), text)
-    if count:
-        counts["DMA channel table"] = count
-        if '#include "sly2_host_mmio.h"' not in text:
-            text = '#include "sly2_host_mmio.h"\n' + text
     text, count = DMA_CHANNEL_HANDLE.subn("void *sceDmaGetChan(s32);", text)
     text, variables = DMA_CHANNEL_VARIABLE.subn(r"extern void *\1;", text)
     if count or variables:
         counts["DMA channel handles"] = count + variables
-    text, count = DMA_TAG_POINTER.subn(r"(s64)SLY2_DMA_ADDRESS(\1) << 32", text)
-    text, buffers = DMA_BUFFER_START.subn(r"(unsigned)SLY2_DMA_ADDRESS(\1)", text) if "DMAS_DetachCopy" in text else (text, 0)
-    count += buffers
-    if count:
-        counts["DMA tag addresses"] = count
-        text = '#include "sly2_host_dma.h"\n' + text
     text, count = NEXT_ARGUMENT.subn(lambda match: host_arguments(match, text), text)
     if count:
         counts["variable arguments"] = count
@@ -465,19 +337,15 @@ def stage(source, out, classified):
                 assertions_dropped[relative] = dropped
         (staged_root / relative).write_text(text)
 
-    for name in ("sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h"):
+    for name in HOST_HELPER_FILES[2:]:
         shutil.copyfile(HOST_HELPERS / name, staged_root / "include" / name)
     unit_rewrites = collections.Counter()
     for file in list(staged_files) + staged_data:
         destination = staged_root / "src" / file
         destination.parent.mkdir(parents=True, exist_ok=True)
         original = read_source(file)
-        typed = TYPED_UNITS.get(file)
-        replaced = typed is not None and original == typed[0]
         edited, edits = apply_typed_edits(original, file)
-        text, counts = adapt_unit(typed[1] if replaced else edited, file)
-        if replaced:
-            counts["typed unit"] = 1
+        text, counts = adapt_unit(edited, file)
         if edits:
             counts["typed edits"] = 1
         elif file in TYPED_EDITS:

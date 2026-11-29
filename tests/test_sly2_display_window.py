@@ -28,6 +28,8 @@ UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.
          "sdk/fun_00241830.c"]
 
 PROGRAM = r"""
+#include <new>
+#include "dmas.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -59,7 +61,6 @@ void *sceDmaGetChan(unsigned index);
 }
 void *PvAllocStackImpl__Fi(void *, int) { return nullptr; }
 extern "C" {
-void *__4DMAS(void *);
 void AllocStatic__4DMASiP2QW(void *, int, void *);
 void AddDmaCnt__4DMAS(void *);
 void AddDmaBulk__4DMASiP2QW(void *, int, void *);
@@ -117,7 +118,7 @@ int main(int, char **argv) {
         add({{6, 0x00}});
     }
     Packet(packet, environment);
-    __4DMAS(g_dmas);
+    new (g_dmas) DMAS;  // the compiler-made constructor (retail's __4DMAS)
     AllocStatic__4DMASiP2QW(g_dmas, 64, g_buffer);
     AddDmaCnt__4DMAS(g_dmas);
     AddDmaBulk__4DMASiP2QW(g_dmas, int(packet.size() / 2), packet.data());
@@ -192,9 +193,9 @@ def source_checkout():
 
 def channel_table_unit(staged):
     for path in sorted((staged / "src" / "data").glob("*.cpp")):
-        lines = [line for line in path.read_text().splitlines() if line.startswith("void *D_002C6710[")]
+        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *D_002C6710[")]
         if lines:
-            return '#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
+            return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
     return None
 
 
@@ -235,7 +236,7 @@ class DisplayWindowTest(unittest.TestCase):
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")],
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(cls.build / "shaders.o")]]
         names = ["aliases.o", "program.o", "shaders.o"]
-        for name, path in (("mmio", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME)):
+        for name, path in (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME)):
             jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
             names.append(name + ".o")
         for source_file in RENDERER_SOURCES:

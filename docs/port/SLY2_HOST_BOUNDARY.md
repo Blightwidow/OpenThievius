@@ -50,9 +50,8 @@ command and returns 0 when it is queued, and `sceMcSync` reports the command num
 count or a handle, -2 not formatted, -3 full, -4 not found, -5 refused or no card, -6 directory not empty, -7 too many files
 open). A card holds directories and files in 1 KiB clusters (8192 by default; the game wants about 100 KB free), a file is
 reported with the attributes the game's slot check accepts, and a marker file means `sceMcFormat` can only wipe a
-directory the port made as a card. The port inserts a card with `sly2_host_memcard_insert`. Three of the game's card functions (`McRead.cpp`, `McWrite.cpp`, `FindMemcardFile.cpp`) pass buffers and paths as `s32`, which
-truncates a 64-bit pointer; staging replaces them with typed versions of the same few lines, only when the file is exactly the
-text it knows. `tests/test_sly2_card_game_code.py` builds the game's own card code (17 staged units) against this card and
+directory the port made as a card. The port inserts a card with `sly2_host_memcard_insert`.
+`tests/test_sly2_card_game_code.py` builds the game's own card code (17 staged units) against this card and
 replays a save, a load, a listing and a delete, a card pulled out and put back, a missing card, an unformatted card and a full one.
 
 `cd_services.{h,cpp}` replaces the CD calls (`sceCdRead`, `sceCdSync`, `sceCdGetError`, `sceCdBreak`, `sceCdMmode`,
@@ -120,12 +119,11 @@ wider address, and the renderer keeps reading what Sly 1's reads) and translates
 - every region of host memory a transfer may read is **registered once** (the game's heap, the program's data and bss, which
   registers itself on first use, and the host's 16 KB scratchpad, which answers at `0x70000000` as on the console) and gets a
   range of synthetic 31-bit addresses below `0x70000000`, in registration order, 64 KB aligned;
-- `SLY2_DMA_ADDRESS(pointer)` gives the address and `sly2_host_dma_pointer(address)` the way back; a pointer in no region is a
+- `DMA_ADDRESS(pointer)` (`sly2_host_dma_address`) gives the address and `sly2_host_dma_pointer(address)` the way back; a pointer in no region is a
   **trap that names it**, not a wrong address; a region is contiguous, so there is no edge to cross;
-- staging rewrites the sites that write a pointer into a tag (`AddDmaRefs`, `AddDmaCall`), the start of a detached buffer that
-  `DMAS_DetachCopy` keeps in an unsigned (the display-list records hold it as the chain address `dmas-dzg` writes into tags), and
-  the transfer start `func_00241728`, which takes the pointer. The decompilation can adopt the macro (the identity on the console)
-  and the rewrites go away;
+- the decompilation names the sites that write a pointer into a tag (`AddDmaRefs`, `AddDmaCall`, `DMAS_DetachCopy`, `func_00241728`)
+  with its `DMA_ADDRESS` macro (`include/ee.h`, the identity on the console, since `80813d5`); `sly2_host_ee.h` defines it as
+  `sly2_host_dma_address`, and staging appends an include of it to the staged `types.h`;
 - the GIF channel's handler (`sly2_host_gif_attach`) walks a chain from `TADR` in these addresses (cnt, next, ref, refs, call, ret,
   refe, end, the scratchpad flag in bit 63, the two-deep call stack) or a normal-mode run, and hands each run of quadwords to a
   sink: where `renderer/direct` connects.
@@ -184,20 +182,21 @@ loop does each frame with the game's own code: its `DMAS` builds the chain, `fun
 vertical blank, swaps the display environments and waits for the GIF path. The main thread owns the window and pumps the driver. A
 triangle moves four pixels a frame for forty frames: the driver shows 39 of them, one each tick, the leftmost lit column goes from 220 to
 376 and never moves left (a late tick may show two steps at once, so the test asks for monotonic motion over more than 100 pixels,
-not for every step). The game's `StartupGs` is not run: its clear packets and draw environments are built with `GIFS`, whose layout
-and virtual call do not work on a 64-bit host until the decompilation types them, so the test sets up what `StartupGs` leaves (the
-display environments, the semaphore, the handler) itself and puts its own packet where the game's draw lists would go.
+not for every step). The game's `StartupGs` is not run yet: its clear packets and draw environments are built with `GIFS`, which the
+decompilation typed as a class with a real vtable in `80813d5` (two units of the graphics path, `FBuildUploadBitmapGifs` and
+`PqwVifsBitmapUpload`, still cast pointers to ints), so the test sets up what `StartupGs` leaves (the display environments, the
+semaphore, the handler) itself and puts its own packet where the game's draw lists would go.
 
 What is still open:
 
-- **The heap, typed by the port.** The game's allocator (`src/memcard-memory`) is a bump allocator over the range from the image's end to
-  `0x02000000` in 32-bit integers. Staging types it with a set of edits (`TYPED_EDITS` in `stage_sly2.py`: all of them apply or none does):
-  the cursors, the saved tops and what the allocators return become `sptr`; the names retail spells with the address of the caller's file
-  (`g_2f6384_1AE168`) become the one name; its start-up takes the range from `heap.cpp`, one 28 MiB block registered with the DMA; and its
-  stubs `malloc` and `free` (they return 0 and nothing) are dropped, since on a host they would replace the C library's. The allocator's
-  state is not in the decompilation's data yet, so `heap.cpp` defines it. `tests/test_sly2_heap_game_code.py` runs the game's software heap
+- **The heap.** The game's allocator (`src/memcard-memory`) is a bump allocator over the range from the image's end to `EE_MEMORY_END`,
+  typed by the team since `80813d5`. Staging does the host part with a few edits (`TYPED_EDITS` in `stage_sly2.py`: all of them apply or
+  none does): the names retail spells with the address of the caller's file (`g_2f6384_1AE168`) become the one name; its start-up takes
+  the range from `heap.cpp`, one 28 MiB block registered with the DMA (`EE_MEMORY_END` is its end); and its stubs `malloc` and `free` (they
+  return 0 and nothing) are dropped, since on a host they would replace the C library's. The allocator's state is not in the
+  decompilation's data yet, so `heap.cpp` defines it. `tests/test_sly2_heap_game_code.py` runs the game's software heap
   (up, with clear, copy and `FreeSw`), stack heap (down, with saved tops and `CStackFrame`) and `__builtin_new`, and checks that what they
-  hand out has a DMA address. The frame-loop test now takes its chain's buffer from the game's own stack allocator.
+  hand out has a DMA address. The frame-loop test takes its chain's buffer from the game's own stack allocator.
 - **Sites left as they are:** `SaveSprBuf`'s argument list (the pointers pass through ints) and the uncached alias `| 0x20000000`
   (`SaveSprBuf`, `CMpeg_Start`).
 

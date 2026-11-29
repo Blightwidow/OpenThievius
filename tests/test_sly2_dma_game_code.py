@@ -26,6 +26,8 @@ import stage_sly2  # noqa: E402
 UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c", "sdk/fun_00241830.c"]
 
 PROGRAM = r"""
+#include <new>
+#include "dmas.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -53,7 +55,6 @@ void *sceDmaGetChan(unsigned index);
 void *PvAllocStackImpl__Fi(void *, int) { return nullptr; }
 extern "C" {
 
-void *__4DMAS(void *);
 void AllocStatic__4DMASiP2QW(void *, int, void *);
 void AddDmaCnt__4DMAS(void *);
 void AddDmaBulk__4DMASiP2QW(void *, int, void *);
@@ -86,7 +87,7 @@ int main(int, char **argv) {
     sly2_host_mmio_start();
 
     g_data[0] = 0xD0; g_data[1] = 0xD1; g_data[2] = 0xD2; g_data[3] = 0xD3;
-    __4DMAS(g_dmas);
+    new (g_dmas) DMAS;  // the compiler-made constructor (retail's __4DMAS)
     AllocStatic__4DMASiP2QW(g_dmas, 64, g_buffer);
     uint64_t own[2] = {0xA0, 0xA1};
     const char *scenario = argv[1];
@@ -126,9 +127,9 @@ EXPECTED = {
 def channel_table_unit(staged):
     """A unit of just the table of the DMA channels' register blocks, as staging wrote it into the SDK's data file."""
     for path in sorted((staged / "src" / "data").glob("*.cpp")):
-        lines = [line for line in path.read_text().splitlines() if line.startswith("void *D_002C6710[")]
+        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *D_002C6710[")]
         if lines:
-            return '#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
+            return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
     return None
 
 
@@ -168,13 +169,13 @@ class DmaGameCodeTest(unittest.TestCase):
         include = ["-I", str(staged / "include"), "-I", str(HOST), "-I", str(HOST / "include")]
         steps = [["clang", "-c", "-w", "-x", "c", str(cls.build / "aliases.c"), "-o", str(cls.build / "aliases.o")],
                  ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")]]
-        for name in ("mmio", "kernel", "dma_address", "trap"):
+        for name in ("mmio", "kernel", "dma_address", "trap", "dmas_virtual"):
             steps.append(["clang++", "-std=c++20", "-w", "-c", *include, str(HOST / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
         for step in steps:
             done = subprocess.run(step, capture_output=True, text=True)
             assert done.returncode == 0, done.stderr[:2000]
         objects = sorted(str(path) for path in (cls.build / "objects").rglob("*.o"))
-        done = subprocess.run(["clang++", *objects, *(str(cls.build / name) for name in ("aliases.o", "program.o", "mmio.o", "kernel.o", "dma_address.o", "trap.o")),
+        done = subprocess.run(["clang++", *objects, *(str(cls.build / name) for name in ("aliases.o", "program.o", "mmio.o", "kernel.o", "dma_address.o", "trap.o", "dmas_virtual.o")),
                                "-o", str(cls.build / "game_dma")], capture_output=True, text=True)
         assert done.returncode == 0, done.stderr[:3000]
 
