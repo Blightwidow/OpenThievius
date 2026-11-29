@@ -78,6 +78,7 @@ int SignalSema(int semaphore);
 int iSignalSema(int semaphore);
 int WaitSema(int semaphore);
 int PollSema(int semaphore);
+int ReferSemaStatus(int semaphore, void *status); /* six ints: count, max, initial count, waiters, attribute, option */
 
 /* interrupt handlers */
 int AddIntcHandler(int cause, int (*handler)(int), int next);

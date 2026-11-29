@@ -48,6 +48,7 @@ struct Semaphore {
     int id = 0;
     int count = 0;
     int max_count = 0;
+    int initial_count = 0;
     std::deque<Thread*> waiters;
 };
 
@@ -666,7 +667,7 @@ int CreateSema(void* param) {
     const int id = g_next_semaphore_id++;
     Semaphore& semaphore = g_semaphores[id];
     semaphore.id = id;
-    semaphore.count = parameters->initCount;
+    semaphore.count = semaphore.initial_count = parameters->initCount;
     semaphore.max_count = parameters->maxCount;
     return id;
 }
@@ -709,6 +710,25 @@ int WaitSema(int semaphore_id) {
     self->wait_failed = false;
     block(lock, self, State::Waiting);
     return self->wait_failed ? kErrorUnknownId : semaphore_id;
+}
+
+// The status the game reads: current count, maximum, initial count, threads waiting, then the attribute and option words
+// (the layout the matched C declares for it; only the count is used there). The attribute and option are not kept.
+int ReferSemaStatus(int semaphore_id, void* status) {
+    Lock lock(g_mutex);
+    enter(lock);
+    const auto found = g_semaphores.find(semaphore_id);
+    if (found == g_semaphores.end() || status == nullptr) {
+        return found == g_semaphores.end() ? kErrorUnknownId : kErrorInvalid;
+    }
+    int* words = static_cast<int*>(status);
+    words[0] = found->second.count;
+    words[1] = found->second.max_count;
+    words[2] = found->second.initial_count;
+    words[3] = static_cast<int>(found->second.waiters.size());
+    words[4] = 0;
+    words[5] = 0;
+    return semaphore_id;
 }
 
 int PollSema(int semaphore_id) {

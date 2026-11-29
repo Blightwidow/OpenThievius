@@ -52,11 +52,14 @@ counter. Scheduling is deterministic: one guest thread holds the token and it ch
 a kernel call, by priority (lower number first, FIFO within a priority), and an interrupt runs its
 handlers at a kernel-call boundary. `sly2.py services` reports how many of the system blockers the
 matched C references and which of those the host still lacks. `tests/test_sly2_host_kernel.py` runs
-27 scheduling scenarios in separate processes (they also run clean under ThreadSanitizer). The
+33 scenarios (scheduling, and the SIF, OSD and GS calls of `sdk_services.{h,cpp}`) in separate processes (they also run clean under ThreadSanitizer). The
 kernel also has a timer thread for blocking delays. Retail's address-named SDK functions the decompilation has
 not named yet are implemented where their meaning is clear: the critical-section pair `func_00239450` and
 `func_002394A0` (interrupts off and back on, 26 sources), the timed delay `func_00235518`, the interrupt-guarded
 `DisableIntc` and `DisableDmac` wrappers, the cache routines and the kernel-patching routines (nothing on a host).
+
+[docs/port/SLY2_HOST_BOUNDARY.md](../docs/port/SLY2_HOST_BOUNDARY.md) records where the Sly 2 host replaces the
+console (the IOP at its clients, the kernel by `kernel.cpp`) and what is left to decide.
 
 `sly2.py hostable` sorts the matched C by what a host build needs from the port (plain C, C that uses
 the shared inline-assembly helpers, blockers) and `--tsv FILE` writes the classified function list

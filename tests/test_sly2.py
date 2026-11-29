@@ -161,6 +161,11 @@ class ServicesTest(unittest.TestCase):
         names = sly2.host_service_names()
         self.assertTrue({"SignalSema", "WaitSema", "PollSema", "CreateSema", "CreateThread", "FlushCache"} <= names)
 
+    def test_the_sdk_services_header_is_read_too(self):
+        names = sly2.host_service_names()
+        self.assertTrue({"sceSifSetDma", "GetOsdConfigParam", "GsPutIMR", "SetGsCrt", "_Exit"} <= names)
+        self.assertFalse(any(name.startswith("sly2_host_") for name in names))
+
     def test_coverage_counts_mentioning_files_and_marks_what_the_host_has(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory)
