@@ -96,6 +96,20 @@ int DisableDmac(int channel);
 int func_00239450(void);
 int func_002394A0(void);
 
+/* more address-named SDK functions the decompilation has not named (kernel.cpp says what each is) */
+int func_00235518(int microseconds); /* blocks the caller for a time while others run; fails with 0x80008008 with interrupts off */
+int func_00235110(int cause);        /* DisableIntc under a critical section */
+int func_002351E0(int channel);      /* DisableDmac under a critical section */
+void func_00234EA0(void *start, void *end);     /* data cache operations: nothing on a host */
+void func_00234F48(void *start, void *end);
+void func_00235078(void *start, void *end);
+void func_0023B170(void *start, int size);
+void func_00239728(unsigned destination, void *source, int size); /* kernel patching: nothing on a host */
+void func_00239910(unsigned destination, void *source, int size);
+void func_0023B228(unsigned destination, void *source, int size);
+void func_0023B3A8(void);
+void func_00239A40(unsigned address, int value);
+
 /* the machine */
 uint64_t TickReadCount(void); /* the CPU cycle counter, 294.912 MHz */
 void FlushCache(int mode);    /* the host has no caches to flush */
