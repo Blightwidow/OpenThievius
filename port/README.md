@@ -23,6 +23,13 @@ python3 port/tools/sly1.py status --source /path/to/sly1-decomp
 python3 port/tools/sly1.py status --version eu --json
 ```
 
+`port/tools/sly2.py status` does the same for Sly 2 from sly2-decomp's committed ByteMatch
+reports: matched C, unmatched C, permanent blockers and original data, by category and unit.
+
+```sh
+python3 port/tools/sly2.py status [--version us|eu] [--source /path/to/sly2-decomp]
+```
+
 `port/tools/width_debt.py` measures how far the decomposition is from compiling
 for 64-bit pointers (the shipping target; i386 is only the bootstrap). It
 compiles every unit with Clang, syntax only, for x86-64 against an i386
