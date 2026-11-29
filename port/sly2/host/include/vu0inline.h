@@ -308,6 +308,37 @@ static inline QW BlendX(QW scaleA, QW a, QW scaleB, QW b)
 }
 
 /* lane x as a 32-bit word (qmfc2.ni) */
+/* The holder forms of the helpers above: the same values, the quadword a member of a struct (retail's reason is the stack home GCC then
+   keeps for the VU temporary, which does not exist on a host). */
+typedef struct VectorHolder { QW m_q; } VectorHolder;
+
+static inline VectorHolder VectorHolderFromFloat(float value)
+{
+    VectorHolder holder;
+    holder.m_q = VectorFromFloat(value);
+    return holder;
+}
+
+static inline VectorHolder VectorHolderFromWord(u32 word)
+{
+    VectorHolder holder;
+    holder.m_q = VectorFromWord(word);
+    return holder;
+}
+
+/* lw into a holder: the word in the low 32 bits and, as lw sign-extends into the 64-bit register, its sign in the next word, as
+   VectorFromWord has it; the rest is zero where retail's register held whatever it held */
+static inline VectorHolder VectorHolderLoadWord(const u32 *word)
+{
+    return VectorHolderFromWord(*word);
+}
+
+/* lane x of a VU product as a float (mtc1 of the low word) */
+static inline float LaneXMoved(QW v)
+{
+    return LaneX(v);
+}
+
 static inline u32 VectorWordX(QW v)
 {
     u32 words[4];
