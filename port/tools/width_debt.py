@@ -105,6 +105,9 @@ PROBE_FIRST_LINE = 3  # the include and the template declarations come first; tw
 CAUSE_POLYMORPHIC = "polymorphic (the vtable pointer moves)"
 CAUSE_POINTER_WIDTH = "pointer width only (right size on i386)"
 CAUSE_OTHER = "other (wrong on i386 too)"
+# A line that asserts retail's layout (sly2-decomp's SLY2_SIZE_CHECK and SLY2_OFFSET_CHECK, which find a
+# field's offset by casting a pointer to an integer): it is a layout check whatever Clang says of it.
+LAYOUT_ASSERTION = re.compile(r"\b\w*(?:SIZE|OFFSET)_CHECK\s*\(|\bcheck_\w+\s*\[")
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
 
@@ -198,6 +201,14 @@ def load_project(source):
     raise SystemExit("error: %s is neither a sly1-decomp nor a sly2-decomp checkout" % source)
 
 
+def is_layout_assertion(path, line):
+    """Whether this line of the file is one of the layout assertions."""
+    try:
+        return bool(LAYOUT_ASSERTION.search(path.read_text(errors="replace").split("\n")[line - 1]))
+    except (OSError, IndexError):
+        return False
+
+
 def compile_unit(modern_check, clang, mirror, unit, target):
     language = ["-x", "c", "-std=gnu89"] if unit.endswith(".c") else ["-x", "c++", "-std=gnu++98"]
     flags = [flag for flag in modern_check.FLAGS if flag not in ("-w", "--target=mipsel-linux-gnu")]
@@ -214,6 +225,8 @@ def compile_unit(modern_check, clang, mirror, unit, target):
         if kind != KIND_LAYOUT and (modern_check.PS2.search(message) or modern_check.TOOLCHAIN.search(message)):
             continue
         layout = LAYOUT_NAME.search(message)
+        if kind != KIND_LAYOUT and is_layout_assertion(Path(mirror) / path, line):
+            kind = KIND_LAYOUT
         sites[(path, line, kind)] = layout.group(1) if layout else ""
     return sites
 
@@ -436,11 +449,12 @@ def summarise(measurement, text_totals, text_files):
     configurations = {}
     for name, sites in debt.items():
         by_kind = collections.Counter(kind for (_, _, kind) in sites)
-        by_file = collections.Counter(path for (path, _, _) in sites)
+        by_file = collections.Counter(path for (path, _, kind) in sites if kind != KIND_LAYOUT)
         by_directory = collections.Counter(directory_of(path) for (path, _, _) in sites)
         layout_types = sorted({layout for layout in sites.values() if layout})
         configurations[name] = {
             "sites": len(sites),
+            "code_sites": len(sites) - by_kind[KIND_LAYOUT],
             "files": len(by_file),
             "by_kind": {kind: by_kind[kind] for kind in KINDS},
             "by_directory": dict(by_directory.most_common()),
@@ -461,12 +475,13 @@ def print_report(report, top):
     print("units compiled: %d; sites that also fail on the i386 control (ignored): %d"
           % (report["units"], report["control_sites"]))
     for name, data in report["configurations"].items():
-        print("\nsptr and uptr %s: %d sites in %d files" % (name, data["sites"], data["files"]))
+        print("\nsptr and uptr %s: %d sites, %d of them code (the rest are layout assertions), in %d files"
+              % (name, data["sites"], data["code_sites"], data["files"]))
         for kind, count in data["by_kind"].items():
             print("  %-24s %d" % (kind, count))
         print("  by directory: %s" % ", ".join("%s %d" % item for item in data["by_directory"].items()))
     pointer_wide = report["configurations"]["pointer-wide"]
-    print("\nfiles with most pointer-wide sites:")
+    print("\nfiles with most pointer-wide code sites (layout assertions left out):")
     for path, count in pointer_wide["top_files"][:top]:
         print("  %4d %s" % (count, path))
     print("\ntext search (rough):")
