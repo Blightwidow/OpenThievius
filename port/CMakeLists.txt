@@ -176,6 +176,7 @@ add_library(sly1_port_runtime STATIC
     runtime/crash.cpp
     runtime/dma.cpp
     runtime/disc_image.cpp
+    runtime/disc_reader.cpp
     runtime/ee.cpp
     runtime/elf.cpp
     runtime/guest.cpp
