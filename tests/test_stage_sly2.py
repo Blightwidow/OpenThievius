@@ -26,13 +26,14 @@ class SelectionTest(unittest.TestCase):
         staged, left_out = self.select([(row("a.cpp"), "plain"), (row("a.cpp"), "plain")], {})
         self.assertEqual((staged, left_out), ({"a.cpp": 2}, {}))
 
-    def test_a_file_holding_a_helper_user_is_left_out_whole(self):
-        _, left_out = self.select([(row("a.cpp"), "plain"), (row("a.cpp"), "helper-vu")], {})
-        self.assertEqual(left_out, {"a.cpp": stage_sly2.REASON_NOT_PLAIN})
+    def test_a_file_holding_helper_users_is_staged_too(self):
+        staged, left_out = self.select([(row("a.cpp"), "plain"), (row("a.cpp"), "helper-vu"),
+                                        (row("b.cpp"), "helper-mmi"), (row("c.cpp"), "helper-system")], {})
+        self.assertEqual((staged, left_out), ({"a.cpp": 2, "b.cpp": 1, "c.cpp": 1}, {}))
 
-    def test_a_blocker_with_c_is_left_out(self):
-        _, left_out = self.select([(row("a.cpp"), "blocker-with-c")], {})
-        self.assertEqual(left_out, {"a.cpp": stage_sly2.REASON_NOT_PLAIN})
+    def test_a_file_with_a_function_that_is_also_a_blocker_is_left_out_whole(self):
+        _, left_out = self.select([(row("a.cpp"), "plain"), (row("a.cpp"), "blocker-with-c")], {})
+        self.assertEqual(left_out, {"a.cpp": stage_sly2.REASON_NOT_STAGEABLE})
 
     def test_a_file_with_assembly_of_its_own_is_left_out(self):
         _, left_out = self.select([(row("a.cpp"), "plain")], {"a.cpp": 'float f() { asm volatile("sqrt.s"); }'})
@@ -90,12 +91,13 @@ class StageTest(unittest.TestCase):
             source = self.make_checkout(directory)
             out = Path(directory) / "out"
             out.mkdir()
-            report = stage_sly2.stage(source, out, [(row("lo/a.cpp"), "plain"), (row("lo/b.cpp"), "helper-vu")])
+            report = stage_sly2.stage(source, out, [(row("lo/a.cpp"), "plain"), (row("lo/b.cpp"), "blocker-with-c")])
             staged = out / "staged"
             self.assertTrue((staged / "src" / "lo" / "a.cpp").is_file())
             self.assertFalse((staged / "src" / "lo" / "b.cpp").exists())
             self.assertIn("__INTPTR_TYPE__", (staged / "include" / "types.h").read_text())
-            self.assertIn("Host stub", (staged / "include" / "ps2inline.h").read_text())
+            self.assertIn("Host versions of Sly 2's shared EE helpers", (staged / "include" / "ps2inline.h").read_text())
+            self.assertTrue((staged / "include" / "sly2_host_float.h").is_file())
             self.assertNotIn("check_A", (staged / "include" / "thing.h").read_text())
         self.assertEqual((report["staged_files"], report["left_out_files"], report["layout_assertions_dropped"]), (1, 1, 1))
 

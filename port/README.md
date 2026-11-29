@@ -39,6 +39,13 @@ and, with `--check`, compiles every staged unit syntax-only for x86-64 without `
 python3 port/tools/stage_sly2.py --source /path/to/sly2-decomp --out build/port/sly2 --check
 ```
 
+`port/sly2/host/` holds the host versions of Sly 2's 39 shared EE helpers (`ps2inline.h`,
+`vu0inline.h`): portable C over the PS2 vector-unit float model of `port/common/ps2_float.h`
+(truncation, no NaN or infinity), written from the operations sly2-decomp's headers describe.
+Staging puts them where the decompilation's helper headers were, so the files that use them
+compile on a host; the functions link against `ps2_float_c.cpp`. `tests/test_sly2_host_helpers.py`
+builds and runs them natively.
+
 `sly2.py hostable` sorts the matched C by what a host build needs from the port (plain C, C that uses
 the shared inline-assembly helpers, blockers) and `--tsv FILE` writes the classified function list
 for the staging step to read:
