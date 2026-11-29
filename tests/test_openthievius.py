@@ -16,16 +16,25 @@ class GamesTest(unittest.TestCase):
     def test_game_json(self):
         table = openthievius.games()
         self.assertIn("sly1", table)
+        self.assertIn("sly2", table)
         for gid, game in table.items():
             self.assertIn(game["primary"], game["versions"])
-            for field in ("name", "repository", "dir", "env", "versions_file", "license"):
+            for field in ("name", "repository", "dir", "env", "versions_file", "setup_next", "license"):
                 self.assertIn(field, game["project"])
-            self.assertEqual(game["project"]["license"], "AGPL-3.0-or-later")
+            self.assertIn(game["project"]["license"], {"AGPL-3.0-or-later", "GPL-3.0-or-later"})
             for key, v in game["versions"].items():
                 for field in ("label", "title", "serial", "role", "boot", "disc", "baserom"):
                     self.assertIn(field, v, "%s/%s" % (gid, key))
                 self.assertRegex(v["boot"]["sha1"], "^[0-9a-f]{40}$")
-                self.assertTrue(v["baserom"].startswith("baserom/%s/" % key))
+                self.assertEqual(Path(v["baserom"]).name, v["boot"]["name"], "%s/%s" % (gid, key))
+
+    def test_boot_executables_are_unique(self):
+        seen = {}
+        for gid, game in openthievius.games().items():
+            for key, v in game["versions"].items():
+                sha1 = v["boot"]["sha1"]
+                self.assertNotIn(sha1, seen, "%s/%s duplicates %s" % (gid, key, seen.get(sha1)))
+                seen[sha1] = "%s/%s" % (gid, key)
 
     def test_tables_render_between_markers(self):
         text = "a\n<!-- t:begin -->\nold\n<!-- t:end -->\nb\n"
