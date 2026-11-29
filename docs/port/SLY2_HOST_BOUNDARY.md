@@ -50,9 +50,10 @@ command and returns 0 when it is queued, and `sceMcSync` reports the command num
 count or a handle, -2 not formatted, -3 full, -4 not found, -5 refused or no card, -6 directory not empty, -7 too many files
 open). A card holds directories and files in 1 KiB clusters (8192 by default; the game wants about 100 KB free), a file is
 reported with the attributes the game's slot check accepts, and a marker file means `sceMcFormat` can only wipe a
-directory the port made as a card. The port inserts a card with `sly2_host_memcard_insert`. Note that the game's `McRead.cpp`
-and `McWrite.cpp` declare the buffer parameter of `sceMcRead` and `sceMcWrite` as `s32`, which truncates a 64-bit pointer: one
-of the cast sites of the width report that has to be fixed before these run in a 64-bit build.
+directory the port made as a card. The port inserts a card with `sly2_host_memcard_insert`. Three of the game's card functions (`McRead.cpp`, `McWrite.cpp`, `FindMemcardFile.cpp`) pass buffers and paths as `s32`, which
+truncates a 64-bit pointer; staging replaces them with typed versions of the same few lines, only when the file is exactly the
+text it knows. `tests/test_sly2_card_game_code.py` builds the game's own card code (17 staged units) against this card and
+replays a save, a load, a listing and a delete, a card pulled out and put back, a missing card, an unformatted card and a full one.
 
 `cd_services.{h,cpp}` replaces the CD calls (`sceCdRead`, `sceCdSync`, `sceCdGetError`, `sceCdBreak`, `sceCdMmode`,
 `sceCdGetDiskType`, `sceCdDiskReady`, `sceCdGetReadPos`, and the address-named aliases the retail symbol table gives them at

@@ -31,6 +31,10 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    function and counted in the report: GCC's `a <? b` and `a >? b` become conditionals, a call of
                    fabsf or strcpy with no declaration gets one, `operator new(unsigned int, ...)` takes a size_t, and the
                    game's own `main` is renamed sly2_game_main so it cannot clash with the port's
+    typed units    three memory card functions the decompilation declares with ints for pointers (McRead, McWrite,
+                   FindMemcardFile: the buffer, the result and the path pass through s32, which truncates a 64-bit
+                   pointer; McWrite is `void` and relies on the EE leaving McSync's result in $v0) are replaced by typed
+                   versions of the same few lines, only when the file is exactly the text this knows
     helper headers include/ps2inline.h and include/vu0inline.h are replaced by the port's host
                    versions (port/sly2/host/include, with sly2_host_float.h), portable C over the PS2
                    float model; the functions that use them link against port/sly2/host/ps2_float_c.cpp
@@ -104,6 +108,41 @@ def select_files(classified, read_source):
         else:
             staged[file] = functions[file]
     return staged, left_out
+
+
+TYPED_UNITS = {
+    "memcard/McRead.cpp": (
+        'extern "C" {\n#include "types.h"\n\ns32 sceMcRead(s32, s32, s32);\ns32 McSync(s32, s32, s32, s32);\n\n'
+        's32 McRead(s8 *arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4) {\n'
+        '    return McSync((sptr)(arg0 + 0xFD5C), sceMcRead(arg1, arg2, arg3), 5, arg4);\n}\n\n}\n',
+        '/* Host: typed. Retail passes the buffer and the result pointer as s32 and the save object plus 0xFD5C (its memory card\n'
+        '   manager, which McSync does not read); a 64-bit pointer does not survive an s32. */\n'
+        'extern "C" {\n'
+        'int sceMcRead(int fd, void *buffer, int size);\n'
+        'int McSync(void *card, int start, int command, int *result);\n\n'
+        'int McRead(void *save, int fd, void *buffer, int size, int *result) {\n'
+        '    return McSync(save, sceMcRead(fd, buffer, size), 5, result);\n}\n\n}\n'),
+    "memcard/McWrite.cpp": (
+        'extern "C" {\nint McSync(int, int, int, int);\nint sceMcWrite(int, int, int);\n\n'
+        'void McWrite(int arg0, int arg1, int arg2, int arg3, int arg4) {\n'
+        '    McSync(arg0 + 0xFD5C, sceMcWrite(arg1, arg2, arg3), 6, arg4);\n}\n\n}\n',
+        '/* Host: typed, and it returns what McSync returns: retail declares it void and WriteMemcardFile reads $v0, which McSync\n'
+        '   left there. */\n'
+        'extern "C" {\n'
+        'int sceMcWrite(int fd, const void *buffer, int size);\n'
+        'int McSync(void *card, int start, int command, int *result);\n\n'
+        'int McWrite(void *save, int fd, const void *buffer, int size, int *result) {\n'
+        '    return McSync(save, sceMcWrite(fd, buffer, size), 6, result);\n}\n\n}\n'),
+    "memcard/FindMemcardFile.cpp": (
+        'extern "C" int ReadMemcardDirectory(int, int, int, int, int *);\nint FindMemcardFile(int first, int second, int third)\n{\n'
+        '    int found;\n    int result = ReadMemcardDirectory(first, second, 1, third, &found);\n    if (result)\n'
+        '        return result;\n    return found == 1 ? 0 : 0xE;\n}\n',
+        '/* Host: typed (the save object, the path and the entry were ints), and with C linkage, as its callers declare it. */\n'
+        'extern "C" int ReadMemcardDirectory(void *save, const char *pattern, int most, void *entries, int *found);\n'
+        'extern "C" int FindMemcardFile(void *save, const char *path, void *entry)\n{\n'
+        '    int found;\n    int result = ReadMemcardDirectory(save, path, 1, entry, &found);\n    if (result)\n'
+        '        return result;\n    return found == 1 ? 0 : 0xE;\n}\n'),
+}
 
 
 def adapt_unit(text, relative):
@@ -224,7 +263,12 @@ def stage(source, out, classified):
     for file in list(staged_files) + staged_data:
         destination = staged_root / "src" / file
         destination.parent.mkdir(parents=True, exist_ok=True)
-        text, counts = adapt_unit(read_source(file), file)
+        original = read_source(file)
+        typed = TYPED_UNITS.get(file)
+        replaced = typed is not None and original == typed[0]
+        text, counts = adapt_unit(typed[1] if replaced else original, file)
+        if replaced:
+            counts["typed unit"] = 1
         destination.write_text(text)
         unit_rewrites.update(counts)
 
