@@ -34,6 +34,15 @@ queued, none is pending, and the two handshake registers are storage.
 counter, a timer for delays) with a deterministic scheduler, and `sdk_services.{h,cpp}` the small SDK calls for the
 OSD configuration, the GS interrupt mask, the video mode and the SIF registers. `sly2.py services` reports what is left.
 
+`pad_services.{h,cpp}` is the first client API replaced: the SDK's pad library (which binds IOP servers, sends requests
+through SIF RPC and reads frames the IOP writes) is replaced at the calls the game makes, `scePadInit` through
+`scePadSetActDirect`. One DualShock 2 is present at port 0 slot 0, in analog mode, with two actuators and pressure mode, and
+requests complete at once. The values it returns are the ones the game's own negotiation (`src/joy/InitJoy_file.cpp`,
+`UpdateJoy`) accepts: mode ids 4 and 7, an actuator count of 2 with descriptors `{1, 2, 0}` and `{1, 1, 1}`, pressure
+mode supported, and a state of 6 when a pad is present. `pad_source.{h,cpp}` connects it to the port's
+`openrac::platform::Pad`, which fills the 32-byte read buffer and takes the rumble back; the platform layer installs it
+with `sly2::host::use_platform_pad`.
+
 `backfills.{h,cpp}` holds the port-only versions of assembly functions in the game's and SDK's code that touch the
 hardware: the game clock's start-up (`StaticInitClock`, which reads the cycle counter and calls `InitClock`) and the
 handlers of hardware nothing raises on a host (the VIF1 interrupt, the MPEG output queue's write into the IPU, the SIF
