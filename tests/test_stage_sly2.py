@@ -117,6 +117,34 @@ class UnitRewriteTest(unittest.TestCase):
         self.assertEqual(counts, {"operator new size": 1, "game main renamed": 1})
 
 
+class TypedUnitTest(unittest.TestCase):
+    def test_each_typed_unit_names_a_file_and_replaces_it_with_something_different(self):
+        for file, (original, replacement) in stage_sly2.TYPED_UNITS.items():
+            self.assertTrue(file.startswith("memcard/"), file)
+            self.assertNotEqual(original, replacement, file)
+            self.assertIn("Host: typed", replacement, file)
+
+    def test_a_typed_unit_replaces_only_the_exact_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "decomp"
+            (source / "include").mkdir(parents=True)
+            (source / "include" / "types.h").write_text(TYPES)
+            file = "memcard/McRead.cpp"
+            original, replacement = stage_sly2.TYPED_UNITS[file]
+            (source / "src" / "memcard").mkdir(parents=True)
+            (source / "src" / file).write_text(original)
+            out = Path(directory) / "out"
+            out.mkdir()
+            classified = [(row(file), "plain")]
+            report = stage_sly2.stage(source, out, classified)
+            self.assertEqual(report["unit_rewrites"].get("typed unit"), 1)
+            self.assertEqual((out / "staged" / "src" / file).read_text(), replacement)
+            (source / "src" / file).write_text(original + "// the team changed it\n")
+            report = stage_sly2.stage(source, out, classified)
+            self.assertNotIn("typed unit", report["unit_rewrites"])
+            self.assertTrue((out / "staged" / "src" / file).read_text().endswith("// the team changed it\n"))
+
+
 class HelperDriftTest(unittest.TestCase):
     def test_helper_names_are_the_static_inline_definitions(self):
         text = "static inline float Sqrt(float x)\n{\n}\nstatic inline QW *Pointer(void)\n{\n}\nint other(void);\n"

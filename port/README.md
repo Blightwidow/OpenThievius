@@ -64,6 +64,7 @@ one host DualShock 2 fed by the port's `Pad`; `tests/test_sly2_host_pad.py` repl
 `memcard_services.{h,cpp}` replace Sly 2's memory card library with a card that is a directory on the host;
 `tests/test_sly2_host_memcard.py` runs 15 scenarios (open modes, reads and writes, directory listings and paging, a full
 card, an unformatted card, the handle limit, path safety, and `Format` that only wipes a directory made as a card).
+`tests/test_sly2_card_game_code.py` runs the game's own staged card code (needs a sly2-decomp checkout) against it.
 
 `cd_services.{h,cpp}` replace Sly 2's CD library with reads from the disc image (cooked or raw);
 `tests/test_sly2_host_cd.py` builds synthetic images and replays the game's read loop and its disc check.
