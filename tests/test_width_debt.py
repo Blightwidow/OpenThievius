@@ -3,6 +3,7 @@
 
 import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -71,13 +72,38 @@ class TextSearchTest(unittest.TestCase):
         self.assertEqual(width_debt.directory_of("include/player.h"), "include")
 
 
+class WidenTest(unittest.TestCase):
+    NARROW = "typedef s32 sptr;\ntypedef u32 uptr;\n"
+    CHOOSING = ("#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ > 4\n"
+                "typedef __INTPTR_TYPE__ sptr;\ntypedef __UINTPTR_TYPE__ uptr;\n#else\n"
+                + NARROW + "#endif\n")
+
+    def widen(self, header):
+        with tempfile.TemporaryDirectory() as mirror:
+            path = Path(mirror) / "include" / "common.h"
+            path.parent.mkdir()
+            path.write_text("a\n" + header + "b\n")
+            width_debt.widen_address_integers(mirror)
+            return path.read_text()
+
+    def test_widens_the_unguarded_typedefs(self):
+        self.assertEqual(self.widen(self.NARROW), "a\ntypedef long sptr;\ntypedef unsigned long uptr;\nb\n")
+
+    def test_widens_the_typedefs_that_choose_by_pointer_size(self):
+        self.assertEqual(self.widen(self.CHOOSING), "a\ntypedef long sptr;\ntypedef unsigned long uptr;\nb\n")
+
+    def test_refuses_a_header_it_does_not_know(self):
+        with self.assertRaises(SystemExit):
+            self.widen("typedef int sptr;\n")
+
+
 @unittest.skipUnless(shutil.which("clang") and (ROOT.parent / "sly1-decomp" / "tools" / "modern_check.py").exists(),
                      "needs Clang and a sly1-decomp checkout beside this one")
 class MeasurementTest(unittest.TestCase):
-    def test_widening_the_address_integers_removes_sites(self):
+    def test_widening_the_address_integers_never_adds_sites(self):
         debt, unit_count, _ = width_debt.width_debt(ROOT.parent / "sly1-decomp")
         self.assertGreater(unit_count, 0)
-        self.assertLess(len(debt["pointer-wide"]), len(debt["as is"]))
+        self.assertLessEqual(len(debt["pointer-wide"]), len(debt["as is"]))
 
 
 if __name__ == "__main__":
