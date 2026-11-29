@@ -78,6 +78,19 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(target("McOpen", set(), {"McOpen": ["_Z6McOpeni"]}, {}), "_Z6McOpeni")
         self.assertEqual(target("_ZN4CRef6DecrefEv", set(), {}, {("Decref", "CRef"): ["Decref__4CRef"]}), "Decref__4CRef")
 
+    def test_a_name_with_the_address_of_its_callers_file_is_a_mismatch_with_the_function_it_names(self):
+        target = link_report.alias_target
+        self.assertEqual(target("EndDmaCnt__4DMAS_157348", {"EndDmaCnt__4DMAS"}, {}, {}), "EndDmaCnt__4DMAS")
+        self.assertEqual(target("McOpen_157348", set(), {"McOpen": ["_Z6McOpeni"]}, {}), "_Z6McOpeni")
+        self.assertIsNone(target("McOpen_157348", set(), {"McOpen": ["_Z6McOpeni", "_Z6McOpenf"]}, {}))
+        self.assertIsNone(target("Missing_157348", set(), {}, {}))
+        category, detail = self.classify("EndDmaCnt__4DMAS_157348", defined={"EndDmaCnt__4DMAS"})
+        self.assertEqual(category, link_report.CATEGORY_MISMATCH)
+        self.assertIn("EndDmaCnt__4DMAS", detail)
+
+    def test_a_data_symbol_is_not_taken_for_an_address_suffixed_function(self):
+        self.assertEqual(self.classify("D_002C6710", defined={"D"})[0], link_report.CATEGORY_DATA)
+
     def test_overloads_and_missing_definitions_give_no_alias(self):
         target = link_report.alias_target
         self.assertIsNone(target("McOpen", set(), {"McOpen": ["_Z6McOpeni", "_Z6McOpenf"]}, {}))
