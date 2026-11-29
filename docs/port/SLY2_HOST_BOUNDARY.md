@@ -93,7 +93,7 @@ headers, and pointer casts), 6,959 symbols defined, and **5,108 symbols a link s
 | Missing | Symbols | What closes it |
 |---|---:|---|
 | data (`D_` 1,499, `RO_` 417, `B_` 389, `g_` 62) | 2,367 | the team's data-in-C work |
-| linkage mismatches (called as C++, defined as C, or the reverse, and gcc2-style method names) | 846 | aliases from clang's names to the retail ones; mechanical |
+| linkage mismatches (called as C++, defined as C, or the reverse, and gcc2-style method names) | 846 | `link_report.py --aliases`: tail-jump aliases between the names, one candidate each (768 called as C and defined as C++, 67 the reverse, 11 methods); with them 4,262 are still missing |
 | in a unit that failed to compile | 776 | fix those 196 units (casts, prototypes) |
 | unnamed or unknown | 605 | read from retail, or the decompilation names them |
 | blockers (VU0 and the rest) | 277 | a host version each |

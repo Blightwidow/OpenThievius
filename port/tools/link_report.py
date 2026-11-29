@@ -19,7 +19,9 @@ classified with what sly2-decomp itself records, so the number says what to do a
     no matched C yet        a function the decompilation has not matched (its progress report)
     unnamed, unknown        a function that no list holds (func_XXXXXXXX and others)
 
---stubs writes a C file with a trap for every missing function, so a link closes and the first call of a function without
+--aliases writes a C file that settles the linkage mismatches: tail jumps between the names clang gives C++ functions
+and the retail names, made only where there is one candidate (overloads are left, since a guess would call the wrong
+function). --stubs writes a C file with a trap for every missing function, so a link closes and the first call of a function without
 host code stops the run with its name (sly2_host_trap, port/sly2/host/trap.cpp). Linkage mismatches and data get none: they
 are bugs to fix, not code to fake. --placeholders adds zero-filled arrays for the missing data, which closes a link and
 means nothing else.
@@ -75,13 +77,14 @@ def nm_executable():
 
 
 def gcc2_methods(defined):
-    """{(method, class): a defined symbol}: names in the style the retail symbol table has for C++ methods (Decref__4CRef)."""
-    methods = {}
-    for symbol in defined:
+    """{(method, class): [defined symbols]}: names in the style the retail symbol table has for C++ methods (Decref__4CRef).
+    Overloads share a key, which is why the value is a list."""
+    methods = collections.defaultdict(list)
+    for symbol in sorted(defined):
         match = GCC2_METHOD.match(symbol)
         if match:
             length = int(match.group("length"))
-            methods.setdefault((match.group("method"), match.group("rest")[:length]), symbol)
+            methods[(match.group("method"), match.group("rest")[:length])].append(symbol)
     return methods
 
 
@@ -168,6 +171,23 @@ def load_metadata(source):
     return metadata
 
 
+def alias_target(symbol, defined, mangled_defined, methods):
+    """The one symbol a linkage mismatch should be an alias of, or None when it is ambiguous or not a mismatch.
+
+    A call as C++ of a function defined as C aliases to that C name; a call as C of a function defined as C++ aliases to the
+    one mangled definition; a method called by clang's name aliases to its gcc2-style definition. More than one candidate
+    (overloads) is ambiguous: no alias is made, since guessing would call the wrong function."""
+    parts = nested_name(symbol)
+    if parts is not None:
+        found = methods.get((parts[-1], parts[-2])) if methods else None
+        return found[0] if found and len(found) == 1 else None
+    base = mangled_base(symbol)
+    if base is not None:
+        return base if base in defined else None
+    found = mangled_defined.get(symbol)
+    return found[0] if found and len(found) == 1 else None
+
+
 def classify(symbol, defined, mangled_defined, host_names, metadata, failed_files, left_out_files, methods=None):
     """The category of a symbol nothing defines, and a detail."""
     if symbol in host_names:
@@ -179,8 +199,8 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
     parts = nested_name(symbol)
     if parts is not None and methods is not None:
         found = methods.get((parts[-1], parts[-2]))
-        if found is not None:
-            return CATEGORY_MISMATCH, "called as a C++ method, defined as " + found
+        if found:
+            return CATEGORY_MISMATCH, "called as a C++ method, defined as " + (found[0] if len(found) == 1 else "%d overloads" % len(found))
     base = mangled_base(symbol)
     if base is not None:
         if base in defined:
@@ -189,7 +209,8 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
             return CATEGORY_HOST, ""
         symbol = base
     elif symbol in mangled_defined:
-        return CATEGORY_MISMATCH, "called as C, defined as C++: " + mangled_defined[symbol]
+        found = mangled_defined[symbol]
+        return CATEGORY_MISMATCH, "called as C, defined as C++: " + (found[0] if len(found) == 1 else "%d overloads" % len(found))
     if DATA_SYMBOL.match(symbol):
         return CATEGORY_DATA, ""
     if symbol in metadata["blockers"]:
@@ -223,24 +244,28 @@ def analyse(source, staged, out, left_out_files, target=TARGET):
             undefined |= object_undefined
             for symbol in object_undefined:
                 referenced_by[symbol] += 1
-    mangled_defined = {}
-    for symbol in defined:
+    mangled_defined = collections.defaultdict(list)
+    for symbol in sorted(defined):
         base = mangled_base(symbol)
         if base is not None:
-            mangled_defined[base] = symbol
+            mangled_defined[base].append(symbol)
     host_names = sly2.host_service_names()
     methods = gcc2_methods(defined)
     metadata = load_metadata(source)
     missing = []
     for symbol in sorted(undefined - defined):
         category, detail = classify(symbol, defined, mangled_defined, host_names, metadata, set(failed), left_out_files, methods)
-        missing.append({"symbol": symbol, "category": category, "detail": detail, "units": referenced_by[symbol]})
+        row = {"symbol": symbol, "category": category, "detail": detail, "units": referenced_by[symbol], "alias": ""}
+        if category == CATEGORY_MISMATCH:
+            row["alias"] = alias_target(symbol, defined, mangled_defined, methods) or ""
+        missing.append(row)
     return {"units": len(units), "objects": len(objects), "failed": failed, "defined": len(defined), "missing": missing}
 
 
 def summarise(result, top):
     counts = collections.Counter(row["category"] for row in result["missing"])
     needing = [row for row in result["missing"] if row["category"] not in RESOLVED]
+    mismatches = [row for row in result["missing"] if row["category"] == CATEGORY_MISMATCH]
     by_category = {}
     for category in [CATEGORY_MISMATCH, CATEGORY_DATA, CATEGORY_BLOCKER, CATEGORY_FAILED_UNIT, CATEGORY_LEFT_OUT,
                      CATEGORY_UNMATCHED, CATEGORY_UNKNOWN, CATEGORY_HOST, CATEGORY_LIBC, CATEGORY_RUNTIME]:
@@ -254,9 +279,45 @@ def summarise(result, top):
         "defined_symbols": result["defined"],
         "undefined_symbols": len(result["missing"]),
         "still_missing": len(needing),
+        "aliasable": sum(1 for row in mismatches if row["alias"]),
+        "ambiguous_mismatches": sum(1 for row in mismatches if not row["alias"]),
+        "still_missing_with_aliases": len(needing) - sum(1 for row in mismatches if row["alias"]),
         "categories": by_category,
         "failures": collections.Counter(re.sub(r"'[^']*'", "'X'", error) for error in result["failed"].values()).most_common(8),
     }
+
+
+ALIAS_HEADER = r"""/* Generated by port/tools/link_report.py: aliases between the names clang gives C++ functions and the names the retail
+   symbol table gives them. Each is a tail jump to the real function: the two names have the same calling convention, so the
+   arguments and the result pass straight through. */
+#if defined(__APPLE__)
+#define SLY2_LABEL(name) "_" name
+#define SLY2_FUNCTION_TYPE(name) ""
+#else
+#define SLY2_LABEL(name) name
+#define SLY2_FUNCTION_TYPE(name) ".type " name ",@function\n"
+#endif
+#if defined(__x86_64__) || defined(__i386__)
+#define SLY2_JUMP "jmp "
+#elif defined(__aarch64__)
+#define SLY2_JUMP "b "
+#else
+#error "no tail jump for this architecture"
+#endif
+#define SLY2_ALIAS(alias, target) \
+    __asm__(".text\n.globl " SLY2_LABEL(alias) "\n" SLY2_FUNCTION_TYPE(alias) SLY2_LABEL(alias) ":\n" SLY2_JUMP SLY2_LABEL(target))
+"""
+
+
+def write_aliases(path, result):
+    """Writes the alias file; returns the number of aliases."""
+    rows = [row for row in result["missing"] if row["category"] == CATEGORY_MISMATCH and row["alias"]
+            and IDENTIFIER.match(row["symbol"]) and IDENTIFIER.match(row["alias"])]
+    lines = [ALIAS_HEADER]
+    for row in rows:
+        lines.append('SLY2_ALIAS("%s", "%s");' % (row["symbol"], row["alias"]))
+    Path(path).write_text("\n".join(lines) + "\n")
+    return len(rows)
 
 
 def write_stubs(path, result, placeholders):
@@ -277,9 +338,9 @@ def write_stubs(path, result, placeholders):
 
 def write_tsv(path, result):
     with open(path, "w", encoding="utf-8", newline="") as handle:
-        handle.write("symbol\tcategory\tdetail\tunits\n")
+        handle.write("symbol\tcategory\tdetail\tunits\talias\n")
         for row in result["missing"]:
-            handle.write("%s\t%s\t%s\t%d\n" % (row["symbol"], row["category"], row["detail"], row["units"]))
+            handle.write("%s\t%s\t%s\t%d\t%s\n" % (row["symbol"], row["category"], row["detail"], row["units"], row["alias"]))
 
 
 def print_report(summary):
@@ -288,6 +349,8 @@ def print_report(summary):
         print("  %4d  %s" % (count, message[:100]))
     print("%d symbols defined; %d referenced and defined nowhere, %d of them still missing" % (
         summary["defined_symbols"], summary["undefined_symbols"], summary["still_missing"]))
+    print("%d linkage mismatches have one unambiguous alias, %d are ambiguous; with the aliases %d would still be missing" % (
+        summary["aliasable"], summary["ambiguous_mismatches"], summary["still_missing_with_aliases"]))
     for category, data in summary["categories"].items():
         if data["symbols"]:
             print("  %6d  %s" % (data["symbols"], category))
@@ -303,6 +366,7 @@ def main(argv=None):
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
     parser.add_argument("--tsv", type=Path, help="write every missing symbol with its category here")
     parser.add_argument("--stubs", type=Path, help="write a C file of traps for the missing functions")
+    parser.add_argument("--aliases", type=Path, help="write a C file of aliases that settle the linkage mismatches")
     parser.add_argument("--placeholders", action="store_true", help="with --stubs, add zero-filled arrays for missing data")
     parser.add_argument("--top", type=int, default=8, help="symbols to list per category (default 8)")
     parser.add_argument("--target", default=TARGET, help="a clang target; the default is the machine's own")
@@ -323,6 +387,8 @@ def main(argv=None):
     summary = summarise(result, args.top)
     if args.tsv:
         write_tsv(args.tsv, result)
+    if args.aliases:
+        summary["aliases_written"] = write_aliases(args.aliases, result)
     if args.stubs:
         functions, data = write_stubs(args.stubs, result, args.placeholders)
         summary["stubs"] = {"functions": functions, "data_placeholders": data}
@@ -330,6 +396,8 @@ def main(argv=None):
         print(json.dumps(summary, indent=2))
     else:
         print_report(summary)
+        if args.aliases:
+            print("wrote %d aliases to %s" % (summary["aliases_written"], args.aliases))
         if args.stubs:
             print("wrote %d traps and %d data placeholders to %s" % (summary["stubs"]["functions"], summary["stubs"]["data_placeholders"], args.stubs))
     return 0
