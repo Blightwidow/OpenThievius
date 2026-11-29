@@ -14,7 +14,7 @@ the game uses the SDK's *client* APIs, so those are where native services go:
 
 | Domain | SDK functions the game's code calls | Replaced by |
 |---|---:|---|
-| Sound (`snd_*`) | 22 | native audio |
+| Sound (`snd_*`) | 22 | a sound module that executes the library's commands (`sound_services`); audio output to follow |
 | Memory card (`sceMc*`) | 10 | save files on the host |
 | Pad (`scePad*`) | 10 | the port's input (`port/platform/pad`) |
 | CD (`sceCd*`) | 4 | reads from the disc image |
@@ -62,6 +62,21 @@ The game's own code fixes the conventions: `sceCdRead` returns 1 when a read is 
 the error and tries again, so with no disc it retries until one is opened), `sceCdSync(0)` waits and returns 0 and any other
 mode returns 1 while a read runs (reads finish at once here), and `sceCdGetDiskType` must return `0x14`, a PS2 DVD. Reading
 the real image also makes the game's disc check (`UpdateCd` reads one sector and compares a sum over it) pass.
+
+`sound_services.{h,cpp}` answers the sound library (989snd). Its client in `src/sdk` batches commands into buffers, sends
+them to the IOP by SIF RPC and reads the results from buffers the IOP writes by DMA; the batching and callback tables live in
+data the decompilation types as 32-bit words, so staging leaves the transport (10 files: start, flush, returns, bank load,
+the no-wait and waiting senders, the CD sync, and the data) out and the host defines it. The game's own wrappers stay: each
+packs its arguments into a command (`snd_PlaySoundVolPanPMPB` is command 0x3B with six ints, `snd_SetMasterVolume` 9,
+`snd_StopSound` 0x15, and so on) and calls the transport. The module makes no sound and executes every command at once:
+a play gives a new sound handle and the sound has already finished when asked (`snd_SoundIsStillPlaying_CB` reports 0, so
+nothing in the game waits for a line nobody hears), a bank load gives a new bank number, the master volume reads back what
+was set (0x400 at the start), and a command's callback is called with its result by the next `snd_FlushSoundCommands`.
+Every command also goes to an observer (`sly2_host_sound_set_observer`), which is where a mixer on `platform/audio` connects:
+what the commands mean for the audio (voices, banks as the sound module loads them from the disc, sequencing) is the next
+step, and needs the bank formats, which the decompilation does not carry. Two of the wrappers (`snd_SoundIsStillPlaying_CB`,
+`snd_SendIOPCommand21`) pass the callback and its argument as ints, so staging types them. `tests/test_sly2_sound_game_code.py`
+builds the game's wrappers against the module, and `tests/test_sly2_host_sound.py` tests the module alone.
 
 `backfills.{h,cpp}` holds the port-only versions of assembly functions in the game's and SDK's code that touch the
 hardware: the game clock's start-up (`StaticInitClock`, which reads the cycle counter and calls `InitClock`) and the
