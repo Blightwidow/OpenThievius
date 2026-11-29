@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tests for port/tools/stage_sly2.py. The staging tests need no sister checkout."""
+
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "port" / "tools"))
+import stage_sly2  # noqa: E402
+
+TYPES = "#ifndef T\n#define T\ntypedef s32 sptr;\ntypedef u32 uptr;\n#endif\n"
+
+
+def row(file, name="F"):
+    return {"address": "0X100", "name": name, "size": "4", "file": file, "whole_file": "", "symbol": ""}
+
+
+class SelectionTest(unittest.TestCase):
+    def select(self, classified, sources):
+        return stage_sly2.select_files(classified, lambda file: sources.get(file, ""))
+
+    def test_a_file_of_plain_functions_is_staged_with_its_function_count(self):
+        staged, left_out = self.select([(row("a.cpp"), "plain"), (row("a.cpp"), "plain")], {})
+        self.assertEqual((staged, left_out), ({"a.cpp": 2}, {}))
+
+    def test_a_file_holding_a_helper_user_is_left_out_whole(self):
+        _, left_out = self.select([(row("a.cpp"), "plain"), (row("a.cpp"), "helper-vu")], {})
+        self.assertEqual(left_out, {"a.cpp": stage_sly2.REASON_NOT_PLAIN})
+
+    def test_a_blocker_with_c_is_left_out(self):
+        _, left_out = self.select([(row("a.cpp"), "blocker-with-c")], {})
+        self.assertEqual(left_out, {"a.cpp": stage_sly2.REASON_NOT_PLAIN})
+
+    def test_a_file_with_assembly_of_its_own_is_left_out(self):
+        _, left_out = self.select([(row("a.cpp"), "plain")], {"a.cpp": 'float f() { asm volatile("sqrt.s"); }'})
+        self.assertEqual(left_out, {"a.cpp": stage_sly2.REASON_LOCAL_ASSEMBLY})
+
+    def test_assembly_in_a_comment_does_not_count(self):
+        staged, _ = self.select([(row("a.cpp"), "plain")], {"a.cpp": "/* an asm helper */ int x;\n// asm\n"})
+        self.assertEqual(staged, {"a.cpp": 1})
+
+
+class RewriteTest(unittest.TestCase):
+    def test_address_integers_become_pointer_wide_and_assertion_macros_are_defined(self):
+        text = stage_sly2.widen_address_integers(TYPES)
+        self.assertIn("typedef __INTPTR_TYPE__ sptr;", text)
+        self.assertIn("#define SLY2_OFFSET_CHECK(type, field, offset)", text)
+        self.assertTrue(text.rstrip().endswith("#endif"))
+
+    def test_a_types_header_without_the_expected_text_is_refused(self):
+        with self.assertRaises(RuntimeError):
+            stage_sly2.widen_address_integers("typedef int sptr;\n")
+
+    def test_sizeof_padding_is_dropped(self):
+        text, count = stage_sly2.drop_sizeof_padding("struct A : SO {\n    u8 unknown_0x150[0x184 - sizeof(SO)];\n    s32 x;\n};\n")
+        self.assertEqual(count, 1)
+        self.assertIn("padding unknown_0x150 to 0x184 dropped", text)
+        self.assertIn("s32 x;", text)
+
+    def test_fixed_padding_is_kept(self):
+        text, count = stage_sly2.drop_sizeof_padding("    u8 pad[0x34];\n")
+        self.assertEqual((text, count), ("    u8 pad[0x34];\n", 0))
+
+    def test_layout_assertions_are_dropped_in_both_spellings(self):
+        text, count = stage_sly2.drop_layout_assertions(
+            "typedef char check_A_size[(sizeof(A) == 0x1C) ? 1 : -1];\nint x;\n  typedef char check_B[sizeof(B) == 4 ? 1 : -1];\n")
+        self.assertEqual(count, 2)
+        self.assertIn("int x;", text)
+        self.assertNotIn("check_", text)
+
+
+class StageTest(unittest.TestCase):
+    def make_checkout(self, directory):
+        root = Path(directory) / "decomp"
+        (root / "include").mkdir(parents=True)
+        (root / "include" / "types.h").write_text(TYPES)
+        (root / "include" / "ps2inline.h").write_text("asm\n")
+        (root / "include" / "vu0inline.h").write_text("asm\n")
+        (root / "include" / "thing.h").write_text("struct A { int x; };\ntypedef char check_A[(sizeof(A) == 4) ? 1 : -1];\n")
+        for name, text in (("src/lo/a.cpp", "int a() { return 1; }\n"), ("src/lo/b.cpp", "int b() { return 2; }\n")):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text)
+        return root
+
+    def test_stages_selected_sources_and_rewrites_the_headers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = self.make_checkout(directory)
+            out = Path(directory) / "out"
+            out.mkdir()
+            report = stage_sly2.stage(source, out, [(row("lo/a.cpp"), "plain"), (row("lo/b.cpp"), "helper-vu")])
+            staged = out / "staged"
+            self.assertTrue((staged / "src" / "lo" / "a.cpp").is_file())
+            self.assertFalse((staged / "src" / "lo" / "b.cpp").exists())
+            self.assertIn("__INTPTR_TYPE__", (staged / "include" / "types.h").read_text())
+            self.assertIn("Host stub", (staged / "include" / "ps2inline.h").read_text())
+            self.assertNotIn("check_A", (staged / "include" / "thing.h").read_text())
+        self.assertEqual((report["staged_files"], report["left_out_files"], report["layout_assertions_dropped"]), (1, 1, 1))
+
+    def test_staging_twice_starts_from_a_clean_tree(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = self.make_checkout(directory)
+            out = Path(directory) / "out"
+            out.mkdir()
+            stage_sly2.stage(source, out, [(row("lo/a.cpp"), "plain"), (row("lo/b.cpp"), "plain")])
+            stage_sly2.stage(source, out, [(row("lo/a.cpp"), "plain")])
+            self.assertFalse((out / "staged" / "src" / "lo" / "b.cpp").exists())
+
+    @unittest.skipUnless(shutil.which("clang"), "needs Clang")
+    def test_check_reports_the_units_that_fail_on_a_host(self):
+        with tempfile.TemporaryDirectory() as directory:
+            staged = Path(directory) / "staged"
+            (staged / "include").mkdir(parents=True)
+            (staged / "src" / "lo").mkdir(parents=True)
+            (staged / "src" / "lo" / "good.cpp").write_text("int good() { return 1; }\n")
+            (staged / "src" / "lo" / "bad.cpp").write_text("unsigned bad(void* p) { return (unsigned)p; }\n")
+            result = stage_sly2.check(staged)
+        self.assertEqual((result["units"], result["clean"]), (2, 1))
+        self.assertEqual(list(result["failed"]), ["lo/bad.cpp"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,227 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Stage the host-ready part of sly2-decomp for the native port's 64-bit build.
+
+    python3 port/tools/stage_sly2.py --source DIR --out DIR [--check] [--json]
+
+The decompilation is never edited (docs/port/DESIGN.md). This copies what a host compiler can take
+into <out>/staged/ and rewrites the copy, the way compile_decomp_host32.py does for Sly 1. It is a
+skeleton: it stages only the plain C of `sly2.py hostable` and says what it left out and why.
+
+Selection. A source file is staged when every matched function it holds is plain (it uses no shared
+inline-assembly helper and is not a blocker) and it carries no assembly of its own. Files with
+helper-using functions wait for host versions of include/ps2inline.h and include/vu0inline.h.
+
+Rewrites, each keyed to the text it expects and refusing to run when that text is gone:
+
+    types.h        sptr and uptr become as wide as a pointer (docs/PORTING.md in sly2-decomp)
+    padding        a member that pads to a retail offset from sizeof of its base, `u8 pad[0x184 -
+                   sizeof(SO)];`, is dropped: the host's base is larger, so the array would have a
+                   negative size, and nothing may rely on retail's offsets there
+    assertions     a `typedef char check_X[...]` layout assertion is dropped from the headers: it asserts retail's
+                   layout, which a host does not have (some are behind `__mips__`, some are not), and the
+                   macros SLY2_SIZE_CHECK and SLY2_OFFSET_CHECK, which only lo.h defines and only for the EE,
+                   are defined empty in types.h so the headers that use them still compile
+    helper headers include/ps2inline.h and include/vu0inline.h become empty stubs, since their
+                   inline assembly is for the EE; no staged file uses them
+
+--check compiles every staged unit syntax-only with Clang for x86-64 without `__mips__`, which is the
+condition a real host build has (the layout assertions are behind it), and lists what still fails.
+"""
+
+import argparse
+import collections
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sly2  # noqa: E402
+import width_debt  # noqa: E402
+
+TYPES_HEADER = "include/types.h"
+NARROW_ADDRESS_INTEGERS = "typedef s32 sptr;\ntypedef u32 uptr;\n"
+HOST_ADDRESS_INTEGERS = "typedef __INTPTR_TYPE__ sptr;\ntypedef __UINTPTR_TYPE__ uptr;\n"
+HOST_ASSERTION_MACROS = (
+    "#ifndef SLY2_OFFSET_CHECK\n"
+    "#define SLY2_OFFSET_CHECK(type, field, offset)\n"
+    "#define SLY2_SIZE_CHECK(type, size)\n"
+    "#endif\n"
+)
+LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\[.*\];[ \t]*$", re.MULTILINE)
+HELPER_STUB = "/* SPDX-License-Identifier: GPL-3.0-or-later */\n/* Host stub: the EE helpers are not staged yet. */\n#pragma once\n"
+SIZEOF_PADDING = re.compile(
+    r"^[ \t]*u8[ \t]+(?P<name>\w+)\[[ \t]*(?P<offset>0x[0-9A-Fa-f]+|\d+)[ \t]*-[ \t]*"
+    r"sizeof\([ \t]*(?:struct[ \t]+)?\w+[ \t]*\)[ \t]*\];[ \t]*$",
+    re.MULTILINE,
+)
+LOCAL_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\b")
+
+REASON_NOT_PLAIN = "holds a function that needs a helper, or a blocker"
+REASON_LOCAL_ASSEMBLY = "carries inline assembly of its own"
+
+
+def select_files(classified, read_source):
+    """({file: functions}, {file: reason}) from [(row, class)]: the files to stage and the ones left out."""
+    classes = collections.defaultdict(set)
+    functions = collections.Counter()
+    for row, name in classified:
+        classes[row["file"]].add(name)
+        functions[row["file"]] += 1
+    staged, left_out = {}, {}
+    for file, names in sorted(classes.items()):
+        if names != {sly2.CLASS_PLAIN}:
+            left_out[file] = REASON_NOT_PLAIN
+        elif LOCAL_ASSEMBLY.search(width_debt.without_comments(read_source(file))):
+            left_out[file] = REASON_LOCAL_ASSEMBLY
+        else:
+            staged[file] = functions[file]
+    return staged, left_out
+
+
+def widen_address_integers(text):
+    if NARROW_ADDRESS_INTEGERS not in text:
+        raise RuntimeError("expected sptr and uptr as s32 and u32 in " + TYPES_HEADER)
+    widened = text.replace(NARROW_ADDRESS_INTEGERS, HOST_ADDRESS_INTEGERS, 1)
+    if "#endif" not in widened:
+        raise RuntimeError("expected an include guard in " + TYPES_HEADER)
+    head, guard_end = widened.rsplit("#endif", 1)
+    return head + HOST_ASSERTION_MACROS + "#endif" + guard_end
+
+
+def drop_layout_assertions(text):
+    """(text, number dropped): the `typedef char check_X[...]` assertions, replaced by a comment."""
+    return LAYOUT_ASSERTION_TYPEDEF.subn("/* host: layout assertion dropped */", text)
+
+
+def drop_sizeof_padding(text):
+    """(text, number of members dropped): the sizeof-based padding members, replaced by a comment."""
+    return SIZEOF_PADDING.subn(lambda match: "/* host: padding %s to %s dropped (sizeof-based) */"
+                               % (match.group("name"), match.group("offset")), text)
+
+
+def stage(source, out, classified):
+    """Write <out>/staged and return the report: what was staged, left out and rewritten."""
+    staged_root = out / "staged"
+    if staged_root.exists():
+        shutil.rmtree(staged_root)
+    (staged_root / "include").mkdir(parents=True)
+
+    def read_source(file):
+        return (source / "src" / file).read_text(errors="replace")
+
+    staged_files, left_out = select_files(classified, read_source)
+
+    padding_dropped = collections.Counter()
+    assertions_dropped = collections.Counter()
+    for header in sorted((source / "include").glob("*.h")):
+        relative = "include/" + header.name
+        text = header.read_text(errors="replace")
+        if relative == TYPES_HEADER:
+            text = widen_address_integers(text)
+        elif relative in sly2.HELPER_HEADERS:
+            text = HELPER_STUB
+        else:
+            text, dropped = drop_sizeof_padding(text)
+            if dropped:
+                padding_dropped[relative] = dropped
+            text, dropped = drop_layout_assertions(text)
+            if dropped:
+                assertions_dropped[relative] = dropped
+        (staged_root / relative).write_text(text)
+
+    for file in staged_files:
+        destination = staged_root / "src" / file
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / "src" / file, destination)
+
+    reasons = collections.Counter(left_out.values())
+    return {
+        "staged_files": len(staged_files),
+        "staged_functions": sum(staged_files.values()),
+        "left_out_files": len(left_out),
+        "left_out_reasons": dict(reasons),
+        "left_out": sorted(left_out),
+        "padding_members_dropped": sum(padding_dropped.values()),
+        "padding_headers": dict(padding_dropped),
+        "layout_assertions_dropped": sum(assertions_dropped.values()),
+        "assertion_headers": len(assertions_dropped),
+        "staged_root": str(staged_root),
+    }
+
+
+def host_flags(staged_root):
+    return ["--target=x86_64-linux-gnu", "-fsyntax-only", "-ferror-limit=0", "-fno-color-diagnostics",
+            "-Wno-everything", "-I", str(staged_root / "include"), "-I", str(staged_root / "src")]
+
+
+def check_unit(clang, staged_root, unit):
+    language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
+    result = subprocess.run([clang] + host_flags(staged_root) + language + [str(unit)],
+                            capture_output=True, text=True, cwd=staged_root)
+    return str(unit.relative_to(staged_root / "src")), re.findall(r"^[^\n]*: error: (.*)$", result.stderr, re.MULTILINE)
+
+
+def normalise_message(message):
+    return re.sub(r"'[^']*'", "'X'", re.sub(r"\d+", "N", message))
+
+
+def check(staged_root):
+    """{units, clean, failed: {file: first error}, messages: Counter of the first error per failed unit}."""
+    clang = width_debt.clang_executable()
+    units = sorted(path for path in (staged_root / "src").rglob("*") if path.suffix in (".c", ".cpp"))
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        results = list(pool.map(lambda unit: check_unit(clang, staged_root, unit), units))
+    failed = {file: errors[0] for file, errors in results if errors}
+    return {
+        "units": len(units),
+        "clean": len(units) - len(failed),
+        "failed": failed,
+        "messages": collections.Counter(normalise_message(message) for message in failed.values()).most_common(12),
+    }
+
+
+def print_report(report, check_result):
+    print("staged %d files (%d matched functions) into %s"
+          % (report["staged_files"], report["staged_functions"], report["staged_root"]))
+    for reason, count in report["left_out_reasons"].items():
+        print("  left out %5d files: %s" % (count, reason))
+    print("  %d sizeof-based padding members dropped in %d headers"
+          % (report["padding_members_dropped"], len(report["padding_headers"])))
+    print("  %d layout assertions dropped in %d headers"
+          % (report["layout_assertions_dropped"], report["assertion_headers"]))
+    if check_result:
+        print("x86-64 host syntax check (no __mips__): %d of %d units clean"
+              % (check_result["clean"], check_result["units"]))
+        for message, count in check_result["messages"]:
+            print("  %4d %s" % (count, message[:110]))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--source", help="sly2-decomp checkout (or %s)" % sly2.SOURCE_ENVIRONMENT)
+    parser.add_argument("--out", required=True, type=Path, help="output directory (staged/ is written in it)")
+    parser.add_argument("--check", action="store_true", help="compile every staged unit syntax-only for x86-64")
+    parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    args = parser.parse_args(argv)
+
+    source = Path(args.source or os.environ.get(sly2.SOURCE_ENVIRONMENT) or sly2.DEFAULT_SOURCE).expanduser().resolve()
+    classified = sly2.classify_functions(sly2.read_tsv(source / sly2.MANIFEST),
+                                         sly2.read_tsv(source / sly2.INLINE_FUNCTIONS),
+                                         sly2.read_tsv(source / sly2.BLOCKERS))
+    args.out.mkdir(parents=True, exist_ok=True)
+    report = stage(source, args.out.expanduser().resolve(), classified)
+    check_result = check(Path(report["staged_root"])) if args.check else None
+    if args.json:
+        print(json.dumps({"report": report, "check": check_result}, indent=2))
+    else:
+        print_report(report, check_result)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
