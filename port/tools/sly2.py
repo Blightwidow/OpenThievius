@@ -3,6 +3,7 @@
 
     python3 port/tools/sly2.py status [--version us|eu] [--source DIR] [--json] [--top N]
     python3 port/tools/sly2.py hostable [--source DIR] [--json] [--tsv FILE]
+    python3 port/tools/sly2.py services [--source DIR] [--json] [--top N]
 
 Like port/tools/sly1.py, this reads only what sly2-decomp commits: its ByteMatch reports
 (progress/<version>/report.json, blockers.json, original_data.json) and, when present, the
@@ -32,6 +33,12 @@ and config/us/blockers.tsv:
 --tsv writes the classified list (address, name, size, file, class). It does not follow calls: a
 plain function that calls a blocker still needs that blocker's host version to link.
 
+`services` says how far the port's host kernel services (port/sly2/host/kernel.h) cover the `system`
+blockers of config/us/blockers.tsv, the EE kernel and SDK calls the game makes through 16-byte syscall stubs
+and a few larger glue functions: how many the matched C references (a source file that mentions the name),
+how many of those the host implements, and which are still missing, most used first. A name starting with
+`func_` is a function the decompilation has not named; its semantics have to be read from retail first.
+
 "Matched" is the decompilation's own measure (a function is matched when it reproduces retail
 exactly); it says nothing about being ready for a host. See docs/PORTING.md in sly2-decomp.
 """
@@ -41,6 +48,7 @@ import collections
 import csv
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -208,6 +216,69 @@ def write_classified(path, classified):
             writer.writerow([row["address"], row["name"], row["size"], row["file"], name])
 
 
+KERNEL_HEADER = Path(__file__).resolve().parents[1] / "sly2" / "host" / "kernel.h"
+SERVICE_DECLARATION = re.compile(r"^(?:[A-Za-z_]\w*[ \t*]+)+\**(\w+)\(", re.MULTILINE)
+SERVICE_CONTROLS = "sly2_host_"
+
+
+def host_service_names(header=KERNEL_HEADER):
+    """The EE calls the host kernel services define, from their header (the port's own controls left out)."""
+    names = set(SERVICE_DECLARATION.findall(header.read_text()))
+    return {name for name in names if not name.startswith(SERVICE_CONTROLS)}
+
+
+def service_coverage(source, blockers, implemented):
+    """The `system` blockers with the number of source files that mention each and whether the host has it."""
+    texts = []
+    for path in sorted((source / "src").rglob("*")):
+        if path.suffix in (".c", ".cpp"):
+            texts.append(path.read_text(errors="replace"))
+    rows = []
+    for blocker in blockers:
+        if blocker["kind"] != "system":
+            continue
+        name = blocker["name"]
+        pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+        rows.append({
+            "name": name,
+            "address": blocker["address"],
+            "size": int(blocker["size"]),
+            "files": sum(1 for text in texts if pattern.search(text)),
+            "implemented": name in implemented,
+            "unnamed": name.startswith("func_"),
+        })
+    return rows
+
+
+def summarise_services(rows, top):
+    referenced = [row for row in rows if row["files"] > 0]
+    missing = sorted((row for row in referenced if not row["implemented"]), key=lambda row: (-row["files"], row["name"]))
+    return {
+        "system_blockers": len(rows),
+        "referenced": len(referenced),
+        "implemented": sum(1 for row in rows if row["implemented"]),
+        "implemented_and_referenced": sum(1 for row in referenced if row["implemented"]),
+        "not_referenced": len(rows) - len(referenced),
+        "missing_named": [row for row in missing if not row["unnamed"]][:top],
+        "missing_named_total": sum(1 for row in missing if not row["unnamed"]),
+        "missing_unnamed": [row for row in missing if row["unnamed"]][:top],
+        "missing_unnamed_total": sum(1 for row in missing if row["unnamed"]),
+    }
+
+
+def print_services(summary):
+    print("system blockers: %d; %d are mentioned by matched C, %d are not"
+          % (summary["system_blockers"], summary["referenced"], summary["not_referenced"]))
+    print("host services implement %d of them (%d of the referenced ones)"
+          % (summary["implemented"], summary["implemented_and_referenced"]))
+    print("\nreferenced and still missing, named (%d):" % summary["missing_named_total"])
+    for row in summary["missing_named"]:
+        print("  %3d files  %6d bytes  %s" % (row["files"], row["size"], row["name"]))
+    print("\nreferenced and still missing, not yet named by the decompilation (%d):" % summary["missing_unnamed_total"])
+    for row in summary["missing_unnamed"]:
+        print("  %3d files  %6d bytes  %s" % (row["files"], row["size"], row["name"]))
+
+
 def print_hostable(summary):
     print("matched C: %d functions, %d bytes" % (summary["matched_functions"], summary["matched_bytes"]))
     for name, figures in summary["classes"].items():
@@ -260,9 +331,21 @@ def main(argv=None):
     hostable.add_argument("--source", help="sly2-decomp checkout (or %s)" % SOURCE_ENVIRONMENT)
     hostable.add_argument("--json", action="store_true", help="print machine-readable JSON")
     hostable.add_argument("--tsv", type=Path, help="write the classified list of matched functions here")
+    services = sub.add_parser("services", help="how far the host kernel services cover the system blockers")
+    services.add_argument("--source", help="sly2-decomp checkout (or %s)" % SOURCE_ENVIRONMENT)
+    services.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    services.add_argument("--top", type=int, default=20, help="rows per list (default 20)")
     args = parser.parse_args(argv)
 
     source = Path(args.source or os.environ.get(SOURCE_ENVIRONMENT) or DEFAULT_SOURCE).expanduser().resolve()
+    if args.command == "services":
+        rows = service_coverage(source, read_tsv(source / BLOCKERS), host_service_names())
+        summary = summarise_services(rows, args.top)
+        if args.json:
+            print(json.dumps(summary, indent=2))
+        else:
+            print_services(summary)
+        return 0
     if args.command == "hostable":
         manifest = read_tsv(source / MANIFEST)
         inline_functions = read_tsv(source / INLINE_FUNCTIONS)

@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Host versions of the EE kernel calls Sly 2's matched C makes: threads, semaphores, interrupt handlers, the cycle
+   counter. The retail executable calls them through 16-byte syscall stubs (the `system` blockers of sly2-decomp);
+   on a host those stubs are replaced by these functions, which keep the C names the game declares for them.
+
+   Scheduling is deterministic. One guest thread holds the token and the others wait for it; the token changes hands
+   only inside a kernel call: when the running thread blocks, exits or yields, or when a call makes a thread of higher
+   priority ready (as on the EE a lower number is a higher priority, threads of one priority run in FIFO order). Code
+   that spins without calling the kernel is never preempted. An interrupt raised with sly2_host_raise_* runs its
+   handlers on the guest thread at its next kernel call (at once when raised from a guest thread, or when no guest
+   thread runs); handlers may call the i* functions, which never switch threads.
+
+   The first thread that calls into the kernel becomes the main thread (sly2_host_adopt_main_thread chooses its
+   priority). Return values: an id or 0 on success, a negative number on failure; the numbers are the port's, not
+   retail's, and callers are expected to test the sign only. ExitThread ends the calling host thread (pthread_exit). */
+#ifndef SLY2_HOST_KERNEL_H
+#define SLY2_HOST_KERNEL_H
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The fields every copy of the game's ThreadParam and SemaParam starts with (each source file declares its own
+   copy; the leading members agree). */
+typedef struct Sly2HostThreadParam {
+    int attr;
+    void *entry; /* void (*)(void *argument) */
+    void *stack;
+    int stackSize;
+    void *gp;
+    int initPriority;
+} Sly2HostThreadParam;
+
+typedef struct Sly2HostSemaParam {
+    int attr;
+    int initCount;
+    int maxCount;
+} Sly2HostSemaParam;
+
+enum {
+    SLY2_HOST_INTC_NONE = 0,
+    SLY2_HOST_CAUSES = 32,
+    SLY2_HOST_LOWEST_PRIORITY = 127,
+    SLY2_HOST_DEFAULT_MAIN_PRIORITY = 64
+};
+
+/* the port's own controls */
+int sly2_host_adopt_main_thread(int priority); /* the calling thread becomes the main thread; fails once adopted */
+void sly2_host_raise_intc(int cause);          /* an INTC interrupt (cause 0..31) */
+void sly2_host_raise_dmac(int channel);        /* a DMAC interrupt (channel 0..31) */
+
+/* threads */
+int CreateThread(void *param);
+int DeleteThread(int thread);
+int StartThread(int thread, void *argument);
+void ExitThread(void);
+void ExitDeleteThread(void);
+int TerminateThread(int thread);
+int iTerminateThread(int thread);
+int ChangeThreadPriority(int thread, int priority); /* the old priority; thread 0 is the caller */
+int iChangeThreadPriority(int thread, int priority);
+int RotateThreadReadyQueue(int priority);
+int iRotateThreadReadyQueue(int priority);
+int GetThreadId(void);
+int SleepThread(void);
+int WakeupThread(int thread);
+int iWakeupThread(int thread);
+int SuspendThread(int thread);
+int ResumeThread(int thread);
+int ReleaseWaitThread(int thread);
+int iReleaseWaitThread(int thread);
+
+/* semaphores */
+int CreateSema(void *param);
+int DeleteSema(int semaphore);
+int SignalSema(int semaphore);
+int iSignalSema(int semaphore);
+int WaitSema(int semaphore);
+int PollSema(int semaphore);
+
+/* interrupt handlers */
+int AddIntcHandler(int cause, int (*handler)(int), int next);
+int RemoveIntcHandler(int cause, int handler);
+int EnableIntc(int cause);
+int DisableIntc(int cause);
+int AddDmacHandler(int channel, int (*handler)(int), int next);
+int RemoveDmacHandler(int channel, int handler);
+int EnableDmac(int channel);
+int DisableDmac(int channel);
+
+/* the machine */
+uint64_t TickReadCount(void); /* the CPU cycle counter, 294.912 MHz */
+void FlushCache(int mode);    /* the host has no caches to flush */
+int GetMemorySize(void);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

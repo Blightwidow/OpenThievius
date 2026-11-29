@@ -147,5 +147,40 @@ class HostableTest(unittest.TestCase):
         self.assertEqual(lines[2], "0X200\tF\t8\ta/F.cpp\thelper-vu")
 
 
+class ServicesTest(unittest.TestCase):
+    HEADER = ("extern \"C\" {\nint CreateSema(void *param);\nuint64_t TickReadCount(void);\nvoid FlushCache(int mode);\n"
+              "int sly2_host_adopt_main_thread(int priority);\ntypedef struct X { int a; } X;\n}\n")
+
+    def test_service_names_come_from_the_header_without_the_ports_own_controls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            header = Path(directory) / "kernel.h"
+            header.write_text(self.HEADER)
+            self.assertEqual(sly2.host_service_names(header), {"CreateSema", "TickReadCount", "FlushCache"})
+
+    def test_the_real_kernel_header_names_the_calls_the_game_uses_most(self):
+        names = sly2.host_service_names()
+        self.assertTrue({"SignalSema", "WaitSema", "PollSema", "CreateSema", "CreateThread", "FlushCache"} <= names)
+
+    def test_coverage_counts_mentioning_files_and_marks_what_the_host_has(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "src" / "a").mkdir(parents=True)
+            (source / "src" / "a" / "x.c").write_text("void f(void) { SignalSema(1); WaitSema(2); }\n")
+            (source / "src" / "a" / "y.cpp").write_text("void g() { SignalSema(3); func_00239450(); }\n")
+            blockers = [{"address": "0X1", "name": "SignalSema", "size": "16", "kind": "system"},
+                        {"address": "0X2", "name": "WaitSema", "size": "16", "kind": "system"},
+                        {"address": "0X3", "name": "func_00239450", "size": "80", "kind": "system"},
+                        {"address": "0X4", "name": "Unused", "size": "16", "kind": "system"},
+                        {"address": "0X5", "name": "Elsewhere", "size": "16", "kind": "vu"}]
+            rows = sly2.service_coverage(source, blockers, {"SignalSema"})
+        self.assertEqual([(row["name"], row["files"], row["implemented"]) for row in rows],
+                         [("SignalSema", 2, True), ("WaitSema", 1, False), ("func_00239450", 1, False), ("Unused", 0, False)])
+        summary = sly2.summarise_services(rows, 5)
+        self.assertEqual((summary["system_blockers"], summary["referenced"], summary["implemented"],
+                          summary["not_referenced"]), (4, 3, 1, 1))
+        self.assertEqual([row["name"] for row in summary["missing_named"]], ["WaitSema"])
+        self.assertEqual([row["name"] for row in summary["missing_unnamed"]], ["func_00239450"])
+
+
 if __name__ == "__main__":
     unittest.main()

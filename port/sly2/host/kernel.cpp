@@ -1,0 +1,704 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Host versions of the EE kernel calls Sly 2's matched C makes (kernel.h says what is modelled).
+
+#include "kernel.h"
+
+#include <pthread.h>
+
+#include <array>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <unordered_map>
+#include <vector>
+
+namespace {
+
+constexpr int kErrorInvalid = -1;
+constexpr int kErrorUnknownId = -2;
+constexpr int kErrorWrongState = -3;
+constexpr int kErrorSemaphoreZero = -4;
+constexpr int kErrorSemaphoreOverflow = -5;
+constexpr int kPriorityCount = SLY2_HOST_LOWEST_PRIORITY + 1;
+constexpr uint64_t kTicksPerSecond = 294912000;
+constexpr int kMemorySize = 32 * 1024 * 1024;
+
+enum class State { Dormant, Ready, Running, Waiting, Sleeping, Suspended, WaitingSuspended };
+
+struct Thread {
+    int id = 0;
+    State state = State::Dormant;
+    int priority = SLY2_HOST_DEFAULT_MAIN_PRIORITY;
+    int initial_priority = SLY2_HOST_DEFAULT_MAIN_PRIORITY;
+    void (*entry)(void*) = nullptr;
+    void* argument = nullptr;
+    int wakeup_count = 0;
+    int waiting_semaphore = 0;
+    bool wait_failed = false;
+    unsigned generation = 0;  // changes when the thread starts, ends or is terminated: an older host thread must leave
+    std::condition_variable wake;
+};
+
+struct Semaphore {
+    int id = 0;
+    int count = 0;
+    int max_count = 0;
+    std::deque<Thread*> waiters;
+};
+
+struct Handler {
+    int id = 0;
+    int (*function)(int) = nullptr;
+};
+
+enum class Domain { Intc = 0, Dmac = 1 };
+
+std::mutex g_mutex;
+std::unordered_map<int, std::unique_ptr<Thread>> g_threads;
+std::unordered_map<int, Semaphore> g_semaphores;
+std::array<std::deque<Thread*>, kPriorityCount> g_ready;
+Thread* g_running = nullptr;
+int g_next_thread_id = 1;
+int g_next_semaphore_id = 1;
+int g_next_handler_id = 1;
+int g_main_priority = SLY2_HOST_DEFAULT_MAIN_PRIORITY;
+bool g_main_adopted = false;
+std::array<std::array<std::vector<Handler>, SLY2_HOST_CAUSES>, 2> g_handlers;
+std::array<uint32_t, 2> g_enabled{};
+std::deque<std::pair<Domain, int>> g_pending_interrupts;
+
+thread_local Thread* t_self = nullptr;
+thread_local bool t_in_interrupt = false;
+
+using Lock = std::unique_lock<std::mutex>;
+
+Thread* find_thread(int id) {
+    const auto found = g_threads.find(id);
+    return found == g_threads.end() ? nullptr : found->second.get();
+}
+
+Thread* peek_ready() {
+    for (auto& queue : g_ready) {
+        if (!queue.empty()) {
+            return queue.front();
+        }
+    }
+    return nullptr;
+}
+
+Thread* pick_ready() {
+    for (auto& queue : g_ready) {
+        if (!queue.empty()) {
+            Thread* thread = queue.front();
+            queue.pop_front();
+            return thread;
+        }
+    }
+    return nullptr;
+}
+
+void enqueue_ready(Thread* thread, bool at_front) {
+    thread->state = State::Ready;
+    auto& queue = g_ready[thread->priority];
+    if (at_front) {
+        queue.push_front(thread);
+    } else {
+        queue.push_back(thread);
+    }
+}
+
+void remove_from_ready(Thread* thread) {
+    auto& queue = g_ready[thread->priority];
+    for (auto it = queue.begin(); it != queue.end(); ++it) {
+        if (*it == thread) {
+            queue.erase(it);
+            return;
+        }
+    }
+}
+
+void give_token(Thread* next) {
+    g_running = next;
+    if (next != nullptr) {
+        next->state = State::Running;
+        next->wake.notify_one();
+    }
+}
+
+// Passes the token to the best ready thread, or to nobody.
+void release_token() {
+    give_token(pick_ready());
+}
+
+// Waits for the token. A host thread whose generation moved on (the thread was terminated or ended) leaves.
+void wait_for_token(Lock& lock, Thread* thread) {
+    const unsigned generation = thread->generation;
+    thread->wake.wait(lock, [&] { return g_running == thread || thread->generation != generation; });
+    if (thread->generation != generation) {
+        lock.unlock();
+        pthread_exit(nullptr);
+    }
+}
+
+// The calling host thread's guest thread; a host thread new to the kernel becomes the main thread.
+Thread* current(Lock& lock) {
+    if (t_self != nullptr) {
+        return t_self;
+    }
+    auto thread = std::make_unique<Thread>();
+    thread->id = g_next_thread_id++;
+    thread->priority = thread->initial_priority = g_main_priority;
+    Thread* adopted = thread.get();
+    g_threads[adopted->id] = std::move(thread);
+    g_main_adopted = true;
+    t_self = adopted;
+    if (g_running == nullptr) {
+        give_token(adopted);
+    } else {
+        enqueue_ready(adopted, false);
+        wait_for_token(lock, adopted);
+    }
+    return adopted;
+}
+
+void run_handlers(Lock& lock, Domain domain, int cause) {
+    std::vector<Handler> handlers = g_handlers[static_cast<int>(domain)][cause];
+    const bool was_in_interrupt = t_in_interrupt;
+    t_in_interrupt = true;
+    lock.unlock();
+    for (const Handler& handler : handlers) {
+        handler.function(cause);
+    }
+    lock.lock();
+    t_in_interrupt = was_in_interrupt;
+}
+
+void deliver_pending(Lock& lock) {
+    while (!t_in_interrupt && !g_pending_interrupts.empty()) {
+        const Domain domain = g_pending_interrupts.front().first;
+        const int cause = g_pending_interrupts.front().second;
+        g_pending_interrupts.pop_front();
+        if (g_enabled[static_cast<int>(domain)] & (1u << cause)) {
+            run_handlers(lock, domain, cause);
+        }
+    }
+}
+
+// A ready thread of higher priority takes the token from the running one, which keeps its place at the front of its queue.
+void maybe_preempt(Lock& lock, Thread* self) {
+    if (t_in_interrupt) {
+        return;
+    }
+    const Thread* best = peek_ready();
+    if (best != nullptr && best->priority < self->priority) {
+        enqueue_ready(self, true);
+        release_token();
+        wait_for_token(lock, self);
+    }
+}
+
+// Every call that can switch threads begins here: queued interrupts arrive, and a ready thread of higher priority
+// (made ready by one of them) runs before the call goes on.
+Thread* enter(Lock& lock) {
+    Thread* self = current(lock);
+    deliver_pending(lock);
+    maybe_preempt(lock, self);
+    return self;
+}
+
+void block(Lock& lock, Thread* self, State state) {
+    self->state = state;
+    release_token();
+    wait_for_token(lock, self);
+}
+
+void host_thread_main(Thread* thread, unsigned generation) {
+    t_self = thread;
+    Lock lock(g_mutex);
+    thread->wake.wait(lock, [&] { return g_running == thread || thread->generation != generation; });
+    if (thread->generation != generation) {
+        return;
+    }
+    void (*entry)(void*) = thread->entry;
+    void* argument = thread->argument;
+    lock.unlock();
+    entry(argument);
+    ExitThread();
+}
+
+// Takes a thread out of the queue of the semaphore it waits on.
+void leave_semaphore_queue(Thread* thread) {
+    if (thread->waiting_semaphore == 0) {
+        return;
+    }
+    const auto semaphore = g_semaphores.find(thread->waiting_semaphore);
+    if (semaphore != g_semaphores.end()) {
+        auto& waiters = semaphore->second.waiters;
+        for (auto it = waiters.begin(); it != waiters.end(); ++it) {
+            if (*it == thread) {
+                waiters.erase(it);
+                break;
+            }
+        }
+    }
+    thread->waiting_semaphore = 0;
+}
+
+int ready_for_wakeup(Thread* thread, bool failed) {
+    thread->wait_failed = failed;
+    leave_semaphore_queue(thread);
+    enqueue_ready(thread, false);
+    return 0;
+}
+
+int change_priority(int thread_id, int priority, bool from_interrupt) {
+    Lock lock(g_mutex);
+    Thread* self = from_interrupt ? nullptr : enter(lock);
+    Thread* thread = thread_id == 0 ? self : find_thread(thread_id);
+    if (thread == nullptr) {
+        return kErrorUnknownId;
+    }
+    if (priority < 1 || priority > SLY2_HOST_LOWEST_PRIORITY) {
+        return kErrorInvalid;
+    }
+    const int old_priority = thread->priority;
+    if (thread->state == State::Ready) {
+        remove_from_ready(thread);
+        thread->priority = priority;
+        enqueue_ready(thread, false);
+    } else {
+        thread->priority = priority;
+    }
+    if (self != nullptr) {
+        maybe_preempt(lock, self);
+    }
+    return old_priority;
+}
+
+int rotate_queue(int priority, bool from_interrupt) {
+    Lock lock(g_mutex);
+    Thread* self = from_interrupt ? nullptr : enter(lock);
+    if (priority < 1 || priority > SLY2_HOST_LOWEST_PRIORITY) {
+        return kErrorInvalid;
+    }
+    auto& queue = g_ready[priority];
+    if (self != nullptr && self->priority == priority && !queue.empty()) {
+        // the caller runs at this priority: it goes behind the others, which then run
+        enqueue_ready(self, false);
+        release_token();
+        wait_for_token(lock, self);
+        return 0;
+    }
+    if (queue.size() > 1) {
+        queue.push_back(queue.front());
+        queue.pop_front();
+    }
+    return 0;
+}
+
+int wake(int thread_id, bool from_interrupt) {
+    Lock lock(g_mutex);
+    Thread* self = from_interrupt ? nullptr : enter(lock);
+    Thread* thread = find_thread(thread_id);
+    if (thread == nullptr) {
+        return kErrorUnknownId;
+    }
+    if (thread->state == State::Sleeping) {
+        ready_for_wakeup(thread, false);
+        if (self != nullptr) {
+            maybe_preempt(lock, self);
+        }
+    } else if (thread->state != State::Dormant) {
+        ++thread->wakeup_count;
+    } else {
+        return kErrorWrongState;
+    }
+    return 0;
+}
+
+int release_wait(int thread_id, bool from_interrupt) {
+    Lock lock(g_mutex);
+    Thread* self = from_interrupt ? nullptr : enter(lock);
+    Thread* thread = find_thread(thread_id);
+    if (thread == nullptr) {
+        return kErrorUnknownId;
+    }
+    if (thread->state != State::Waiting && thread->state != State::Sleeping) {
+        return kErrorWrongState;
+    }
+    ready_for_wakeup(thread, true);
+    if (self != nullptr) {
+        maybe_preempt(lock, self);
+    }
+    return 0;
+}
+
+int terminate(int thread_id, bool from_interrupt) {
+    Lock lock(g_mutex);
+    Thread* self = from_interrupt ? nullptr : enter(lock);
+    Thread* thread = find_thread(thread_id);
+    if (thread == nullptr) {
+        return kErrorUnknownId;
+    }
+    if (thread == self) {
+        return kErrorWrongState;  // ExitThread ends the caller
+    }
+    if (thread->state == State::Dormant) {
+        return kErrorWrongState;
+    }
+    if (thread->state == State::Ready) {
+        remove_from_ready(thread);
+    }
+    leave_semaphore_queue(thread);
+    thread->state = State::Dormant;
+    thread->priority = thread->initial_priority;
+    thread->wakeup_count = 0;
+    ++thread->generation;
+    thread->wake.notify_all();
+    return 0;
+}
+
+int signal(int semaphore_id, bool from_interrupt) {
+    Lock lock(g_mutex);
+    Thread* self = from_interrupt ? nullptr : enter(lock);
+    const auto found = g_semaphores.find(semaphore_id);
+    if (found == g_semaphores.end()) {
+        return kErrorUnknownId;
+    }
+    Semaphore& semaphore = found->second;
+    if (!semaphore.waiters.empty()) {
+        Thread* waiter = semaphore.waiters.front();
+        semaphore.waiters.pop_front();
+        waiter->waiting_semaphore = 0;
+        waiter->wait_failed = false;
+        enqueue_ready(waiter, false);
+        if (self != nullptr) {
+            maybe_preempt(lock, self);
+        }
+        return semaphore_id;
+    }
+    if (semaphore.count >= semaphore.max_count) {
+        return kErrorSemaphoreOverflow;
+    }
+    ++semaphore.count;
+    return semaphore_id;
+}
+
+int add_handler(Domain domain, int cause, int (*handler)(int)) {
+    if (cause < 0 || cause >= SLY2_HOST_CAUSES || handler == nullptr) {
+        return kErrorInvalid;
+    }
+    Lock lock(g_mutex);
+    const int id = g_next_handler_id++;
+    g_handlers[static_cast<int>(domain)][cause].push_back({id, handler});
+    return id;
+}
+
+int remove_handler(Domain domain, int cause, int id) {
+    if (cause < 0 || cause >= SLY2_HOST_CAUSES) {
+        return kErrorInvalid;
+    }
+    Lock lock(g_mutex);
+    auto& handlers = g_handlers[static_cast<int>(domain)][cause];
+    for (auto it = handlers.begin(); it != handlers.end(); ++it) {
+        if (it->id == id) {
+            handlers.erase(it);
+            return 0;
+        }
+    }
+    return kErrorUnknownId;
+}
+
+int set_enabled(Domain domain, int cause, bool enabled) {
+    if (cause < 0 || cause >= SLY2_HOST_CAUSES) {
+        return kErrorInvalid;
+    }
+    Lock lock(g_mutex);
+    uint32_t& mask = g_enabled[static_cast<int>(domain)];
+    const bool was_enabled = (mask & (1u << cause)) != 0;
+    mask = enabled ? (mask | (1u << cause)) : (mask & ~(1u << cause));
+    return was_enabled ? 1 : 0;
+}
+
+void raise(Domain domain, int cause) {
+    if (cause < 0 || cause >= SLY2_HOST_CAUSES) {
+        return;
+    }
+    Lock lock(g_mutex);
+    if (!(g_enabled[static_cast<int>(domain)] & (1u << cause))) {
+        return;
+    }
+    if (t_self != nullptr) {
+        run_handlers(lock, domain, cause);  // the interrupt arrives now, in this thread
+        maybe_preempt(lock, t_self);
+    } else if (g_running == nullptr) {
+        run_handlers(lock, domain, cause);  // nothing runs: the handlers run here, then the best ready thread
+        if (g_running == nullptr) {
+            release_token();
+        }
+    } else {
+        g_pending_interrupts.emplace_back(domain, cause);  // delivered at the running thread's next kernel call
+    }
+}
+
+}  // namespace
+
+extern "C" {
+
+int sly2_host_adopt_main_thread(int priority) {
+    Lock lock(g_mutex);
+    if (g_main_adopted || t_self != nullptr || priority < 1 || priority > SLY2_HOST_LOWEST_PRIORITY) {
+        return kErrorInvalid;
+    }
+    g_main_priority = priority;
+    current(lock);
+    return 0;
+}
+
+void sly2_host_raise_intc(int cause) { raise(Domain::Intc, cause); }
+void sly2_host_raise_dmac(int channel) { raise(Domain::Dmac, channel); }
+
+int CreateThread(void* param) {
+    if (param == nullptr) {
+        return kErrorInvalid;
+    }
+    const auto* parameters = static_cast<const Sly2HostThreadParam*>(param);
+    if (parameters->entry == nullptr || parameters->initPriority < 1 ||
+        parameters->initPriority > SLY2_HOST_LOWEST_PRIORITY) {
+        return kErrorInvalid;
+    }
+    Lock lock(g_mutex);
+    enter(lock);
+    auto thread = std::make_unique<Thread>();
+    thread->id = g_next_thread_id++;
+    thread->entry = reinterpret_cast<void (*)(void*)>(parameters->entry);
+    thread->priority = thread->initial_priority = parameters->initPriority;
+    const int id = thread->id;
+    g_threads[id] = std::move(thread);
+    return id;
+}
+
+int DeleteThread(int thread_id) {
+    Lock lock(g_mutex);
+    enter(lock);
+    Thread* thread = find_thread(thread_id);
+    if (thread == nullptr) {
+        return kErrorUnknownId;
+    }
+    if (thread->state != State::Dormant) {
+        return kErrorWrongState;
+    }
+    g_threads.erase(thread_id);
+    return 0;
+}
+
+int StartThread(int thread_id, void* argument) {
+    Lock lock(g_mutex);
+    Thread* self = enter(lock);
+    Thread* thread = find_thread(thread_id);
+    if (thread == nullptr) {
+        return kErrorUnknownId;
+    }
+    if (thread->state != State::Dormant) {
+        return kErrorWrongState;
+    }
+    thread->argument = argument;
+    thread->wait_failed = false;
+    const unsigned generation = ++thread->generation;
+    enqueue_ready(thread, false);
+    std::thread(host_thread_main, thread, generation).detach();
+    maybe_preempt(lock, self);
+    return 0;
+}
+
+void ExitThread(void) {
+    Lock lock(g_mutex);
+    Thread* self = current(lock);
+    self->state = State::Dormant;
+    self->priority = self->initial_priority;
+    self->wakeup_count = 0;
+    ++self->generation;
+    release_token();
+    lock.unlock();
+    pthread_exit(nullptr);
+}
+
+void ExitDeleteThread(void) {
+    Lock lock(g_mutex);
+    Thread* self = current(lock);
+    const int id = self->id;
+    self->state = State::Dormant;
+    ++self->generation;
+    release_token();
+    g_threads.erase(id);  // nothing waits on this thread's condition variable any more
+    lock.unlock();
+    pthread_exit(nullptr);
+}
+
+int TerminateThread(int thread) { return terminate(thread, false); }
+int iTerminateThread(int thread) { return terminate(thread, true); }
+int ChangeThreadPriority(int thread, int priority) { return change_priority(thread, priority, false); }
+int iChangeThreadPriority(int thread, int priority) { return change_priority(thread, priority, true); }
+int RotateThreadReadyQueue(int priority) { return rotate_queue(priority, false); }
+int iRotateThreadReadyQueue(int priority) { return rotate_queue(priority, true); }
+
+int GetThreadId(void) {
+    Lock lock(g_mutex);
+    return current(lock)->id;
+}
+
+int SleepThread(void) {
+    Lock lock(g_mutex);
+    Thread* self = enter(lock);
+    if (self->wakeup_count > 0) {
+        --self->wakeup_count;
+        return 0;
+    }
+    self->wait_failed = false;
+    block(lock, self, State::Sleeping);
+    return self->wait_failed ? kErrorWrongState : 0;
+}
+
+int WakeupThread(int thread) { return wake(thread, false); }
+int iWakeupThread(int thread) { return wake(thread, true); }
+
+int SuspendThread(int thread_id) {
+    Lock lock(g_mutex);
+    Thread* self = enter(lock);
+    Thread* thread = thread_id == 0 ? self : find_thread(thread_id);
+    if (thread == nullptr) {
+        return kErrorUnknownId;
+    }
+    switch (thread->state) {
+        case State::Ready:
+            remove_from_ready(thread);
+            thread->state = State::Suspended;
+            return 0;
+        case State::Running:
+            block(lock, self, State::Suspended);
+            return 0;
+        case State::Waiting:
+        case State::Sleeping:
+            thread->state = State::WaitingSuspended;
+            return 0;
+        default:
+            return kErrorWrongState;
+    }
+}
+
+int ResumeThread(int thread_id) {
+    Lock lock(g_mutex);
+    Thread* self = enter(lock);
+    Thread* thread = find_thread(thread_id);
+    if (thread == nullptr) {
+        return kErrorUnknownId;
+    }
+    if (thread->state == State::Suspended) {
+        enqueue_ready(thread, false);
+        maybe_preempt(lock, self);
+        return 0;
+    }
+    if (thread->state == State::WaitingSuspended) {
+        thread->state = thread->waiting_semaphore != 0 ? State::Waiting : State::Sleeping;
+        return 0;
+    }
+    return kErrorWrongState;
+}
+
+int ReleaseWaitThread(int thread) { return release_wait(thread, false); }
+int iReleaseWaitThread(int thread) { return release_wait(thread, true); }
+
+int CreateSema(void* param) {
+    if (param == nullptr) {
+        return kErrorInvalid;
+    }
+    const auto* parameters = static_cast<const Sly2HostSemaParam*>(param);
+    if (parameters->maxCount < 1 || parameters->initCount < 0 || parameters->initCount > parameters->maxCount) {
+        return kErrorInvalid;
+    }
+    Lock lock(g_mutex);
+    const int id = g_next_semaphore_id++;
+    Semaphore& semaphore = g_semaphores[id];
+    semaphore.id = id;
+    semaphore.count = parameters->initCount;
+    semaphore.max_count = parameters->maxCount;
+    return id;
+}
+
+int DeleteSema(int semaphore_id) {
+    Lock lock(g_mutex);
+    Thread* self = enter(lock);
+    const auto found = g_semaphores.find(semaphore_id);
+    if (found == g_semaphores.end()) {
+        return kErrorUnknownId;
+    }
+    std::deque<Thread*> waiters = std::move(found->second.waiters);
+    g_semaphores.erase(found);
+    for (Thread* waiter : waiters) {
+        waiter->waiting_semaphore = 0;
+        waiter->wait_failed = true;
+        enqueue_ready(waiter, false);
+    }
+    maybe_preempt(lock, self);
+    return 0;
+}
+
+int SignalSema(int semaphore) { return signal(semaphore, false); }
+int iSignalSema(int semaphore) { return signal(semaphore, true); }
+
+int WaitSema(int semaphore_id) {
+    Lock lock(g_mutex);
+    Thread* self = enter(lock);
+    const auto found = g_semaphores.find(semaphore_id);
+    if (found == g_semaphores.end()) {
+        return kErrorUnknownId;
+    }
+    Semaphore& semaphore = found->second;
+    if (semaphore.count > 0) {
+        --semaphore.count;
+        return semaphore_id;
+    }
+    semaphore.waiters.push_back(self);
+    self->waiting_semaphore = semaphore_id;
+    self->wait_failed = false;
+    block(lock, self, State::Waiting);
+    return self->wait_failed ? kErrorUnknownId : semaphore_id;
+}
+
+int PollSema(int semaphore_id) {
+    Lock lock(g_mutex);
+    enter(lock);
+    const auto found = g_semaphores.find(semaphore_id);
+    if (found == g_semaphores.end()) {
+        return kErrorUnknownId;
+    }
+    if (found->second.count > 0) {
+        --found->second.count;
+        return semaphore_id;
+    }
+    return kErrorSemaphoreZero;
+}
+
+int AddIntcHandler(int cause, int (*handler)(int), int) { return add_handler(Domain::Intc, cause, handler); }
+int RemoveIntcHandler(int cause, int handler) { return remove_handler(Domain::Intc, cause, handler); }
+int EnableIntc(int cause) { return set_enabled(Domain::Intc, cause, true); }
+int DisableIntc(int cause) { return set_enabled(Domain::Intc, cause, false); }
+int AddDmacHandler(int channel, int (*handler)(int), int) { return add_handler(Domain::Dmac, channel, handler); }
+int RemoveDmacHandler(int channel, int handler) { return remove_handler(Domain::Dmac, channel, handler); }
+int EnableDmac(int channel) { return set_enabled(Domain::Dmac, channel, true); }
+int DisableDmac(int channel) { return set_enabled(Domain::Dmac, channel, false); }
+
+uint64_t TickReadCount(void) {
+    const auto elapsed = std::chrono::steady_clock::now().time_since_epoch();
+    const uint64_t nanoseconds = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count());
+    return static_cast<uint64_t>((static_cast<unsigned __int128>(nanoseconds) * kTicksPerSecond) / 1000000000ull);
+}
+
+void FlushCache(int) {}
+
+int GetMemorySize(void) { return kMemorySize; }
+
+}  // extern "C"

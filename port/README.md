@@ -46,6 +46,14 @@ Staging puts them where the decompilation's helper headers were, so the files th
 compile on a host; the functions link against `ps2_float_c.cpp`. `tests/test_sly2_host_helpers.py`
 builds and runs them natively.
 
+`port/sly2/host/kernel.{h,cpp}` are host versions of the EE kernel calls Sly 2's matched C makes
+through its syscall stubs (the `system` blockers): threads, semaphores, interrupt handlers, the cycle
+counter. Scheduling is deterministic: one guest thread holds the token and it changes hands only inside
+a kernel call, by priority (lower number first, FIFO within a priority), and an interrupt runs its
+handlers at a kernel-call boundary. `sly2.py services` reports how many of the system blockers the
+matched C references and which of those the host still lacks. `tests/test_sly2_host_kernel.py` runs
+19 scheduling scenarios in separate processes (they also run clean under ThreadSanitizer).
+
 `sly2.py hostable` sorts the matched C by what a host build needs from the port (plain C, C that uses
 the shared inline-assembly helpers, blockers) and `--tsv FILE` writes the classified function list
 for the staging step to read:
