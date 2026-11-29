@@ -9,6 +9,7 @@
     "dir": "../sly1-decomp",
     "env": "OPENTHIEVIUS_SOURCE_SLY1",
     "versions_file": "config/versions.json",
+    "setup_next": "python3 tools/setup_asm.py",
     "license": "AGPL-3.0-or-later"
   },
   "primary": "us",

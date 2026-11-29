@@ -8,8 +8,9 @@ repository follows the structure of OpenRAC: keep it that way.
 
 The umbrella of the OpenThievius project: the game registry (`games/*/game.json`), the tools
 that set up every game from your discs, the policies, and later the native PC port (`port/`).
-The decompilation itself is a sister repository, sly1-decomp, checked out beside this one
-(`../sly1-decomp`, or `OPENTHIEVIUS_SOURCE_SLY1`). Decompilation work happens there, under its
+The decompilations are sister repositories checked out beside this one: sly1-decomp
+(`../sly1-decomp`, or `OPENTHIEVIUS_SOURCE_SLY1`) and sly2-decomp (`../sly2-decomp`, or
+`OPENTHIEVIUS_SOURCE_SLY2`; GPL-3.0-or-later, not AGPL). Decompilation work happens there, under its
 own AGENTS.md.
 
 ## Commands

@@ -130,7 +130,7 @@ def cmd_setup(args):
         done.add(gid)
     for gid in sorted(done):
         link_toolchain(gid, project_dir(table[gid]))
-        print("next: cd %s && python3 tools/setup_asm.py" % project_dir(table[gid]))
+        print("next: cd %s && %s" % (project_dir(table[gid]), table[gid]["project"]["setup_next"]))
     if not done:
         print("no disc for %s found in %s" % (args.target or "any game", ", ".join(map(str, args.discs or [BASEROM]))))
         return 1
@@ -227,6 +227,9 @@ def cmd_check(args):
     errors = []
     for gid, game in games().items():
         root = project_dir(game)
+        if game["project"]["versions_file"] is None:
+            print("skip: %s has no versions file to compare with" % game["project"]["name"])
+            continue
         path = root / game["project"]["versions_file"]
         if not path.exists():
             print("skip: %s not checked out at %s" % (game["project"]["name"], root))

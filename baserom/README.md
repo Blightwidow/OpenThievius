@@ -26,6 +26,8 @@ recognised and skipped ([docs/policy/SOURCING.md](../docs/policy/SOURCING.md#the
 | Sly Cooper and the Thievius Raccoonus | NTSC-U v1.00 | `SCUS_971.98` | primary | 2,802,319,360 | `046bbcec` | `5be8ed86954c4d661567ac62bd32ec39` | `347b54b4a0d8b2c2e6c18cdbde5f1cabcc45b5da` |
 | Sly Raccoon | PAL v1.00 (Sly Raccoon) | `SCES_509.17` | secondary | 2,923,823,104 | `42d42d1f` | `db65a3d03b8e0b036ac7fb0fbc71830b` | `dbd975260a70e87f518fa72a3741d22216559814` |
 | Sly Cooper and the Thievius Raccoonus (E3 build 5-19D, prototype) | E3 build 5-19D, 2002-05-19 (prototype) | `SCUS_971.98` | reference | 303,582,048 | `97f824a2` | `28ccbed61f4694ab514a967f228e6c97` | `4e7994653612f16f03017b4c77804f4b5483a43e` |
+| Sly 2: Band of Thieves | NTSC-U v1.00 | `SCUS_973.16` | primary | 2,884,141,056 | `32dc7bc5` | `aba8d07bbc6f75050733f7abaeb6e8ec` | `7241cd566c9ee94ae1ba294ea31ed8f63fd56999` |
+| Sly 2: Band of Thieves | PAL v2.01 | `SCES_525.29` | secondary | 4,592,238,592 | `4e0c875e` | `e7cc6d969dfddb31238980d39a61d37e` | `3e21f2ce7900b92dfbf3325e303ac772364946d2` |
 <!-- discs:end -->
 
 ## Boot executables inside them
@@ -37,4 +39,6 @@ recognised and skipped ([docs/policy/SOURCING.md](../docs/policy/SOURCING.md#the
 | Sly Cooper and the Thievius Raccoonus | NTSC-U v1.00 | `SCUS_971.98` | 1,712,328 | `57dc305db57932ad3f1122966cdb695d2e62a47a` | `d4ba3ce30047ffb2a825ef13d37a48c4df63aa57977157a194f66bd0b859796c` |
 | Sly Raccoon | PAL v1.00 (Sly Raccoon) | `SCES_509.17` | 1,751,112 | `f23240fc4a3efd463a5b3617b9250da4d5fe842c` | `cfab20b47a0b9ae1c9eb47d278a48704ca8e272505594c6705de1525a7cccb91` |
 | Sly Cooper and the Thievius Raccoonus (E3 build 5-19D, prototype) | E3 build 5-19D, 2002-05-19 (prototype) | `SCUS_971.98` | 12,523,740 | `3e5fdf0c479a0f548e90b05d7fc558cd8e94f5c1` | `5e9445dfc82a9be8ade9dcd01207c67954b4683a16b8c6dae6815731e9181013` |
+| Sly 2: Band of Thieves | NTSC-U v1.00 | `SCUS_973.16` | 2,597,048 | `de2af92a54de71e33edc8a160c31c0337a95e6f5` | `a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73` |
+| Sly 2: Band of Thieves | PAL v2.01 | `SCES_525.29` | 2,626,744 | `532daf70b535216498b026e57e4a42b9f701698f` | `2e975386f3f0ada72fa3cf52879b817e67f84fad413afd5998228861aa0579fe` |
 <!-- boot:end -->

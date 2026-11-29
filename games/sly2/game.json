@@ -1,0 +1,68 @@
+{
+  "id": "sly2",
+  "title": "Sly 2: Band of Thieves",
+  "year": 2004,
+  "developer": "Sucker Punch Productions",
+  "project": {
+    "name": "sly2-decomp",
+    "repository": "https://github.com/OpenThievius/sly2-decomp",
+    "dir": "../sly2-decomp",
+    "env": "OPENTHIEVIUS_SOURCE_SLY2",
+    "versions_file": null,
+    "setup_next": "./setup.sh && make elf",
+    "license": "GPL-3.0-or-later"
+  },
+  "primary": "us",
+  "versions": {
+    "us": {
+      "label": "NTSC-U v1.00",
+      "title": "Sly 2: Band of Thieves",
+      "region": "NTSC-U (North America)",
+      "serial": "SCUS_973.16",
+      "disc_version": "1.00",
+      "role": "primary",
+      "boot": {
+        "name": "SCUS_973.16",
+        "size": 2597048,
+        "crc32": "d67d6e1e",
+        "md5": "9a330ae38cf8bb7e93690385884034ae",
+        "sha1": "de2af92a54de71e33edc8a160c31c0337a95e6f5",
+        "sha256": "a511a94b1dbe8cd9bc9b764c34ffda3f88869713a338e188b4f407732fec6a73"
+      },
+      "disc": {
+        "size": 2884141056,
+        "crc32": "32dc7bc5",
+        "md5": "aba8d07bbc6f75050733f7abaeb6e8ec",
+        "sha1": "7241cd566c9ee94ae1ba294ea31ed8f63fd56999",
+        "sha256": "225ab9d824e15d8f985c8cc16bd6210f1fb174d36b56cd2abbdac2dba1fc1830"
+      },
+      "baserom": "work/elf/SCUS_973.16",
+      "decompiles": "The boot executable SCUS_973.16; work in progress: 5,735 of 6,064 functions matched, 80.14% of code and 98.23% of data at sly2-decomp 88916038 (2026-11-29)."
+    },
+    "eu": {
+      "label": "PAL v2.01",
+      "title": "Sly 2: Band of Thieves",
+      "region": "PAL (Europe; En, Fr, De, Es, It, Nl, Pt, Sv, No, Da, Fi)",
+      "serial": "SCES_525.29",
+      "disc_version": "2.01",
+      "role": "secondary",
+      "boot": {
+        "name": "SCES_525.29",
+        "size": 2626744,
+        "crc32": "61086863",
+        "md5": "e602754c8efadf401e923c5458d4a1f1",
+        "sha1": "532daf70b535216498b026e57e4a42b9f701698f",
+        "sha256": "2e975386f3f0ada72fa3cf52879b817e67f84fad413afd5998228861aa0579fe"
+      },
+      "disc": {
+        "size": 4592238592,
+        "crc32": "4e0c875e",
+        "md5": "e7cc6d969dfddb31238980d39a61d37e",
+        "sha1": "3e21f2ce7900b92dfbf3325e303ac772364946d2",
+        "sha256": "3b1109a3307912dbbdea46c08f926a15d89b673144489cbe2cdd5f5373f62bdc"
+      },
+      "baserom": "work/elf/SCES_525.29",
+      "decompiles": "The boot executable SCES_525.29, checked against the US-matched C (`make pal`): 5,654 of 6,064 functions, 77.78% of code at sly2-decomp 88916038 (2026-11-29)."
+    }
+  }
+}
