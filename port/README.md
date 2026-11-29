@@ -30,6 +30,15 @@ reports: matched C, unmatched C, permanent blockers and original data, by catego
 python3 port/tools/sly2.py status [--version us|eu] [--source /path/to/sly2-decomp]
 ```
 
+`port/tools/stage_sly2.py` is the skeleton of Sly 2's host build: it copies the plain C of
+`sly2.py hostable` into an ignored tree, applies keyed rewrites to the copy (pointer-wide
+`sptr`/`uptr`, no retail layout assertions or `sizeof`-based padding, stubbed EE helper headers)
+and, with `--check`, compiles every staged unit syntax-only for x86-64 without `__mips__`:
+
+```sh
+python3 port/tools/stage_sly2.py --source /path/to/sly2-decomp --out build/port/sly2 --check
+```
+
 `sly2.py hostable` sorts the matched C by what a host build needs from the port (plain C, C that uses
 the shared inline-assembly helpers, blockers) and `--tsv FILE` writes the classified function list
 for the staging step to read:
