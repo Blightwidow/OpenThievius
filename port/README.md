@@ -61,6 +61,10 @@ not named yet are implemented where their meaning is clear: the critical-section
 `pad_services.{h,cpp}` and `pad_source.{h,cpp}` replace Sly 2's SDK pad library (the first IOP client API replaced) with
 one host DualShock 2 fed by the port's `Pad`; `tests/test_sly2_host_pad.py` replays the game's own negotiation against it.
 
+`memcard_services.{h,cpp}` replace Sly 2's memory card library with a card that is a directory on the host;
+`tests/test_sly2_host_memcard.py` runs 15 scenarios (open modes, reads and writes, directory listings and paging, a full
+card, an unformatted card, the handle limit, path safety, and `Format` that only wipes a directory made as a card).
+
 [docs/port/SLY2_HOST_BOUNDARY.md](../docs/port/SLY2_HOST_BOUNDARY.md) records where the Sly 2 host replaces the
 console (the IOP at its clients, the kernel by `kernel.cpp`) and what is left to decide.
 
