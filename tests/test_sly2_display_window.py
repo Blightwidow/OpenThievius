@@ -103,6 +103,7 @@ int main(int, char **argv) {
     auto window = sly2::host::DisplayWindow::open(config, error);
     if (!window) { printf("no window: %s\n", error.c_str()); return 3; }
     window->connect();
+    if (show) window->raise();
 
     std::vector<uint64_t> packet;
     const char *scenario = argv[1];
@@ -133,10 +134,20 @@ int main(int, char **argv) {
     // far edge
     uint8_t inside[4] = {0}, corner[4] = {0};
     bool read = false;
+    std::vector<uint8_t> frame_rgba;
+    int frame_width = 0, frame_height = 0;
     size_t drawn = window->present([&] {
         const int width = window->drawable_width(), height = window->drawable_height();
         read = window->read_pixel(width * 17 / 40, height * 2 / 5, inside) &&
                window->read_pixel(3, 3, corner);
+        if (const char *path = std::getenv("SLY2_FRAME_OUT")) {  // the frame as drawn, for a picture of it
+            if (window->read_frame(frame_rgba, frame_width, frame_height)) {
+                FILE *file = fopen(path, "wb");
+                fprintf(file, "%d %d\n", frame_width, frame_height);
+                fwrite(frame_rgba.data(), 1, frame_rgba.size(), file);
+                fclose(file);
+            }
+        }
     });
     printf("drawn %zu read %d\n", drawn, read);
     printf("draws %zu vertices %zu\n", window->last_draws(), window->last_vertices());

@@ -156,7 +156,8 @@ size and copies it to the window, so a frame can be read back whatever the windo
 swap). `tests/test_sly2_display_window.py` opens a hidden window on this machine's GPU (an Apple M5 Pro, OpenGL 4.1 over Metal),
 sends a triangle from the game's own `DMAS` through the device, the bridge and the renderer, and reads the pixels: the triangle's
 colour inside it and black outside; with no primitive the frame stays black. It skips where there is no window or no SDL3. Run it
-with `SLY2_SHOW=1` for a visible window that draws the same triangle for five seconds. One thing is not explained: a sprite sent the
+with `SLY2_SHOW=1` for a visible window (raised to the front) that draws the same triangle for five seconds, or with
+`SLY2_FRAME_OUT=<file>` to dump the frame as drawn (a line `width height`, then RGBA rows) for a picture of it. One thing is not explained: a sprite sent the
 same way came out as the quarter of the rectangle its corners name, so the test does not use one (the renderer treats sprites
 specially, and the interpreter's own tests pin them).
 

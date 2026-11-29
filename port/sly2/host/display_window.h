@@ -49,6 +49,12 @@ public:
     std::size_t last_draws() const;
     std::size_t last_vertices() const;
 
+    // Bring the window to the front and give it the keyboard (a window opened from a terminal starts behind it).
+    void raise();
+
+    // The whole frame being drawn as RGBA bytes, top row first (call from present()'s callback); false when it cannot be read.
+    bool read_frame(std::vector<std::uint8_t>& rgba, int& width, int& height);
+
     int drawable_width() const;
     int drawable_height() const;
     const std::string& renderer_name() const;

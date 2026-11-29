@@ -3,6 +3,9 @@
 
 #include "display_window.h"
 
+#include <SDL3/SDL.h>
+
+#include <algorithm>
 #include <span>
 #include <utility>
 
@@ -155,6 +158,28 @@ bool DisplayWindow::read_pixel(int x, int y, std::uint8_t rgba[4]) {
 
 std::size_t DisplayWindow::last_draws() const { return m_impl->draws; }
 std::size_t DisplayWindow::last_vertices() const { return m_impl->vertices; }
+
+void DisplayWindow::raise() {
+    SDL_ShowWindow(m_impl->window->sdl());
+    SDL_RaiseWindow(m_impl->window->sdl());
+}
+
+bool DisplayWindow::read_frame(std::vector<std::uint8_t>& rgba, int& width, int& height) {
+    m_impl->window->drawable_size(width, height);
+    rgba.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4, 0);
+    openrac::gl::glBindFramebuffer(openrac::gl::GL_READ_FRAMEBUFFER, m_impl->frame);
+    openrac::gl::glReadPixels(0, 0, width, height, openrac::gl::GL_RGBA, openrac::gl::GL_UNSIGNED_BYTE, rgba.data());
+    if (openrac::gl::glGetError() != 0) return false;
+    // GL's rows start at the bottom
+    const std::size_t row = static_cast<std::size_t>(width) * 4;
+    std::vector<std::uint8_t> swapped(row);
+    for (int top = 0, bottom = height - 1; top < bottom; ++top, --bottom) {
+        std::copy(rgba.begin() + top * row, rgba.begin() + (top + 1) * row, swapped.begin());
+        std::copy(rgba.begin() + bottom * row, rgba.begin() + (bottom + 1) * row, rgba.begin() + top * row);
+        std::copy(swapped.begin(), swapped.end(), rgba.begin() + bottom * row);
+    }
+    return true;
+}
 
 int DisplayWindow::drawable_width() const {
     int width = 0, height = 0;
