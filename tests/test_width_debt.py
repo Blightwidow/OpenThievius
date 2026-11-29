@@ -119,6 +119,19 @@ class LayoutCauseTest(unittest.TestCase):
         self.assertEqual(found, [("Size", 0, "72"), ("Poly", 0, "false"), ("Size", 1, "8"), ("Poly", 1, "true")])
 
 
+class LayoutAssertionTest(unittest.TestCase):
+    def test_offset_and_size_check_macros_are_layout_assertions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "x.h"
+            path.write_text("int a;\nSLY2_OFFSET_CHECK(SW, astring, 0x4644);\n"
+                            "typedef char check_X_size[(sizeof(X) == 4) ? 1 : -1];\nuptr b = (uptr)p;\n")
+            self.assertEqual([width_debt.is_layout_assertion(path, line) for line in (1, 2, 3, 4)],
+                             [False, True, True, False])
+
+    def test_a_missing_file_or_line_is_not_an_assertion(self):
+        self.assertFalse(width_debt.is_layout_assertion(Path("/nonexistent/x.h"), 1))
+
+
 class Sly2ProfileTest(unittest.TestCase):
     def make_checkout(self, directory):
         root = Path(directory)
