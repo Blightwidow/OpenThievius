@@ -157,6 +157,31 @@ int main(int argc, char **argv) {
         semaphore = MakeSemaphore(0, 4);
         StartThread(Make(WaitThenSay, 10), (void *)"waiter released");
         printf("delete %d\n", DeleteSema(semaphore));
+    } else if (!strcmp(scenario, "critical_section")) {
+        semaphore = MakeSemaphore(0, 4);
+        AddIntcHandler(5, Handler, 0);
+        EnableIntc(5);
+        int outer = func_00239450();
+        int inner = func_00239450();
+        printf("outer %d inner %d\n", outer, inner);
+        sly2_host_raise_intc(5);
+        Say("raised while disabled");
+        if (inner) func_002394A0();
+        Say("inner restore skipped");
+        int before = func_002394A0();
+        printf("enable returned %d\n", before);
+    } else if (!strcmp(scenario, "enable_when_enabled")) {
+        printf("enable returned %d\n", func_002394A0());
+    } else if (!strcmp(scenario, "critical_section_preempts_on_enable")) {
+        semaphore = MakeSemaphore(0, 4);
+        AddIntcHandler(5, Handler, 0);
+        EnableIntc(5);
+        StartThread(Make(WaitThenSay, 10), (void *)"woken once interrupts were enabled");
+        func_00239450();
+        sly2_host_raise_intc(5);
+        Say("disabled, handler pending");
+        func_002394A0();
+        Say("after enable");
     } else if (!strcmp(scenario, "clock")) {
         uint64_t first = TickReadCount();
         uint64_t second = TickReadCount();
@@ -188,6 +213,11 @@ SCENARIOS = {
     # the signal makes main (higher priority) ready, so it runs first and the process ends before "signalled"
     "signal_then_run": ["main waits", "low thread starts", "main got it"],
     "delete_sema_releases_waiter": ["waiter released", "delete 0"],
+    "critical_section": ["outer 1 inner 0", "raised while disabled", "inner restore skipped", "handler 5",
+                         "enable returned 0"],
+    "enable_when_enabled": ["enable returned 1"],
+    "critical_section_preempts_on_enable": ["disabled, handler pending", "handler 5",
+                                            "woken once interrupts were enabled", "after enable"],
     "clock": ["monotonic 1", "memory 33554432"],
 }
 

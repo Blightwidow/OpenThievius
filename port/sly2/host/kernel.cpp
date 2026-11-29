@@ -66,6 +66,7 @@ int g_next_semaphore_id = 1;
 int g_next_handler_id = 1;
 int g_main_priority = SLY2_HOST_DEFAULT_MAIN_PRIORITY;
 bool g_main_adopted = false;
+bool g_interrupts_enabled = true;  // the EE's global interrupt-enable bit
 std::array<std::array<std::vector<Handler>, SLY2_HOST_CAUSES>, 2> g_handlers;
 std::array<uint32_t, 2> g_enabled{};
 std::deque<std::pair<Domain, int>> g_pending_interrupts;
@@ -177,7 +178,7 @@ void run_handlers(Lock& lock, Domain domain, int cause) {
 }
 
 void deliver_pending(Lock& lock) {
-    while (!t_in_interrupt && !g_pending_interrupts.empty()) {
+    while (!t_in_interrupt && g_interrupts_enabled && !g_pending_interrupts.empty()) {
         const Domain domain = g_pending_interrupts.front().first;
         const int cause = g_pending_interrupts.front().second;
         g_pending_interrupts.pop_front();
@@ -431,7 +432,9 @@ void raise(Domain domain, int cause) {
     if (!(g_enabled[static_cast<int>(domain)] & (1u << cause))) {
         return;
     }
-    if (t_self != nullptr) {
+    if (!g_interrupts_enabled) {
+        g_pending_interrupts.emplace_back(domain, cause);  // stays pending until interrupts are enabled again
+    } else if (t_self != nullptr) {
         run_handlers(lock, domain, cause);  // the interrupt arrives now, in this thread
         maybe_preempt(lock, t_self);
     } else if (g_running == nullptr) {
@@ -695,6 +698,28 @@ uint64_t TickReadCount(void) {
     const auto elapsed = std::chrono::steady_clock::now().time_since_epoch();
     const uint64_t nanoseconds = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count());
     return static_cast<uint64_t>((static_cast<unsigned __int128>(nanoseconds) * kTicksPerSecond) / 1000000000ull);
+}
+
+// Retail's address-named pair that brackets a critical section: `was = func_00239450(); ...; if (was) func_002394A0();`
+// (26 sources). The first reads the status register's interrupt-enable bit, disables interrupts, and returns 1 when
+// they were enabled; the second reads the bit, enables interrupts and returns 1 when they were enabled. The
+// decompilation names neither yet.
+int func_00239450(void) {
+    Lock lock(g_mutex);
+    current(lock);
+    const bool was_enabled = g_interrupts_enabled;
+    g_interrupts_enabled = false;
+    return was_enabled ? 1 : 0;
+}
+
+int func_002394A0(void) {
+    Lock lock(g_mutex);
+    Thread* self = current(lock);
+    const bool was_enabled = g_interrupts_enabled;
+    g_interrupts_enabled = true;
+    deliver_pending(lock);  // what was raised meanwhile arrives now
+    maybe_preempt(lock, self);
+    return was_enabled ? 1 : 0;
 }
 
 void FlushCache(int) {}
