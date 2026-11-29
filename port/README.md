@@ -52,7 +52,7 @@ counter. Scheduling is deterministic: one guest thread holds the token and it ch
 a kernel call, by priority (lower number first, FIFO within a priority), and an interrupt runs its
 handlers at a kernel-call boundary. `sly2.py services` reports how many of the system blockers the
 matched C references and which of those the host still lacks. `tests/test_sly2_host_kernel.py` runs
-33 scenarios (scheduling, and the SIF, OSD and GS calls of `sdk_services.{h,cpp}`) in separate processes (they also run clean under ThreadSanitizer). The
+35 scenarios (scheduling, the SIF, OSD and GS calls of `sdk_services.{h,cpp}`, and the backfills of `backfills.{h,cpp}`) in separate processes (they also run clean under ThreadSanitizer). The
 kernel also has a timer thread for blocking delays. Retail's address-named SDK functions the decompilation has
 not named yet are implemented where their meaning is clear: the critical-section pair `func_00239450` and
 `func_002394A0` (interrupts off and back on, 26 sources), the timed delay `func_00235518`, the interrupt-guarded

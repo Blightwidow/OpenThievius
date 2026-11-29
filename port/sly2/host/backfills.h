@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Host versions of assembly functions of Sly 2's game and SDK code that touch the EE's hardware, where the matched C
+   cannot stand in. They depend on the decompilation's data (the game clock) or on hardware a host does not have, and
+   are port-only: they are not the decompilation and retire when an equivalent function is decompiled. C and C++. */
+#ifndef SLY2_HOST_BACKFILLS_H
+#define SLY2_HOST_BACKFILLS_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The game clock's start-up (0x14CFE0, in the whole file of InitClock). Retail reads the CPU's cycle counter into the
+   clock at +0x50, reads it again through TickReadCount into +0x48 (the tick count MarkClockTick differences), sets the
+   nine rate factors at +0x18, `rateCopy` at +0xC and `rate` at +0x8 to 1.0, and calls InitClock. The host reads the
+   counter through TickReadCount. The two tick fields are written at retail's offsets because the decompilation's
+   CLOCK type does not hold them yet (MarkClockTick reads +0x48 the same way), so the clock object must be at least
+   0x58 bytes. */
+void StaticInitClock(void);
+
+/* Handlers of hardware nothing raises on a host: the VIF1 DMA interrupt (cause 5: it clears the VIF1 stall and
+   returns -1, so no later handler runs), the MPEG output queue's write into the IPU's DMA channel, and the SIF command
+   callback. The renderer, a host MPEG decoder and the IOP replacement stand in for them, so they do nothing. */
+int Vif1InterruptHandler(int cause);
+void CbWrite__15CQueueOutputIpuiPv(void *queue, unsigned size, void *source);
+void func_00242E48(void *command);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
