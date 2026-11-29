@@ -171,6 +171,33 @@ class TypedUnitTest(unittest.TestCase):
             self.assertTrue((out / "staged" / "src" / file).read_text().endswith("// the team changed it\n"))
 
 
+class HostSoundUnitsTest(unittest.TestCase):
+    def test_the_sound_transport_and_its_data_are_left_out_and_the_wrappers_stay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "decomp"
+            (source / "include").mkdir(parents=True)
+            (source / "include" / "types.h").write_text(TYPES)
+            (source / "src" / "sdk").mkdir(parents=True)
+            (source / "src" / "data").mkdir(parents=True)
+            transport = "sdk/snd_FlushSoundCommands.cpp"
+            wrapper = "sdk/snd_StopSound.cpp"
+            data = "data/sdk.cpp"
+            for file in (transport, wrapper, data):
+                (source / "src" / file).write_text("int x;\n")
+            out = Path(directory) / "out"
+            out.mkdir()
+            report = stage_sly2.stage(source, out, [(row(transport), "plain"), (row(wrapper), "plain")])
+            self.assertEqual(report["left_out_reasons"], {stage_sly2.REASON_HOST_SOUND: 2})
+            self.assertEqual(sorted(report["left_out"]), [data, transport])
+            self.assertTrue((out / "staged" / "src" / wrapper).exists())
+            self.assertFalse((out / "staged" / "src" / transport).exists())
+            self.assertFalse((out / "staged" / "src" / data).exists())
+
+    def test_every_left_out_sound_unit_is_a_file_the_host_module_replaces(self):
+        for file in stage_sly2.HOST_SOUND_UNITS:
+            self.assertTrue(file.startswith(("sdk/", "data/")), file)
+
+
 class HelperDriftTest(unittest.TestCase):
     def test_helper_names_are_the_static_inline_definitions(self):
         text = "static inline float Sqrt(float x)\n{\n}\nstatic inline QW *Pointer(void)\n{\n}\nint other(void);\n"
