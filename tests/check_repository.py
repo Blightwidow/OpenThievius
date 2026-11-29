@@ -26,12 +26,13 @@ SPDX = "SPDX-License-Identifier: AGPL-3.0-or-later"
 OPENRAC_SPDX = "SPDX-License-Identifier: GPL-3.0-or-later"
 NEEDS_SPDX = {".py", ".sh", ".c", ".cpp", ".h", ".hpp", ".s", ".inc", ".ld"}
 LOCAL_RUNTIME = {
-    "port/runtime/disc_image.cpp", "port/runtime/dma.cpp", "port/runtime/gs_dma.cpp",
+    "port/runtime/disc_image.cpp", "port/runtime/disc_reader.cpp", "port/runtime/dma.cpp", "port/runtime/gs_dma.cpp",
     "port/runtime/gs_stream.cpp", "port/runtime/sdl_renderer.cpp",
     "port/runtime/sif.cpp", "port/runtime/sly1_bootstrap.cpp",
     "port/runtime/sly1_format.cpp", "port/runtime/sly1_timer.cpp",
     "port/runtime/vif1_dma.cpp", "port/runtime/vu1_native.cpp",
     "port/runtime/include/openrac/disc_image.h",
+    "port/runtime/include/openrac/disc_reader.h",
     "port/runtime/include/openrac/native_dma.h",
     "port/runtime/include/openrac/native_gs.h",
     "port/runtime/include/openrac/native_sif.h",

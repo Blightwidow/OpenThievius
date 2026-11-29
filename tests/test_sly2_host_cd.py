@@ -10,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 HOST = ROOT / "port" / "sly2" / "host"
+RUNTIME = ROOT / "port" / "runtime"
 
 SECTORS = 40
 VOLUME_DESCRIPTOR = b"\x01CD001\x01"
@@ -133,8 +134,8 @@ class HostCdTest(unittest.TestCase):
         cls.directory = tempfile.TemporaryDirectory()
         build = Path(cls.directory.name)
         (build / "program.cpp").write_text(PROGRAM)
-        command = ["clang++", "-std=c++20", "-Wno-everything", "-I", str(HOST), str(build / "program.cpp"),
-                   str(HOST / "cd_services.cpp"), "-o", str(build / "program")]
+        command = ["clang++", "-std=c++20", "-Wno-everything", "-I", str(HOST), "-I", str(RUNTIME / "include"), str(build / "program.cpp"),
+                   str(HOST / "cd_services.cpp"), str(RUNTIME / "disc_reader.cpp"), "-o", str(build / "program")]
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode:
             raise RuntimeError(result.stderr)
@@ -146,10 +147,12 @@ class HostCdTest(unittest.TestCase):
             "short": build / "short.iso",
             "no_volume": build / "no_volume.iso",
             "odd": build / "odd.iso",
+            "pregap": build / "pregap.bin",
         }
         cls.images["cooked"].write_bytes(cooked_image())
         cls.images["raw1"].write_bytes(raw_image(1))
         cls.images["raw2"].write_bytes(raw_image(2))
+        cls.images["pregap"].write_bytes(bytes(150 * 2352) + raw_image(1))
         cls.images["short"].write_bytes(cooked_image()[: 10 * 2048])
         cls.images["no_volume"].write_bytes(bytes(SECTORS * 2048))
         cls.images["odd"].write_bytes(cooked_image() + b"x")
@@ -174,6 +177,9 @@ class HostCdTest(unittest.TestCase):
 
     def test_reads_the_same_data_from_a_raw_mode_2_image(self):
         self.assertEqual(self.run_scenario("read", "raw2"), self.READ)
+
+    def test_reads_a_raw_image_that_keeps_its_150_sector_pregap(self):
+        self.assertEqual(self.run_scenario("read", "pregap"), self.READ)
 
     def test_a_read_past_the_end_fails_and_says_why(self):
         self.assertEqual(self.run_scenario("past_the_end"), [
