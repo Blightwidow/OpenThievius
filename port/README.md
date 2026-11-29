@@ -58,6 +58,9 @@ not named yet are implemented where their meaning is clear: the critical-section
 `func_002394A0` (interrupts off and back on, 26 sources), the timed delay `func_00235518`, the interrupt-guarded
 `DisableIntc` and `DisableDmac` wrappers, the cache routines and the kernel-patching routines (nothing on a host).
 
+`pad_services.{h,cpp}` and `pad_source.{h,cpp}` replace Sly 2's SDK pad library (the first IOP client API replaced) with
+one host DualShock 2 fed by the port's `Pad`; `tests/test_sly2_host_pad.py` replays the game's own negotiation against it.
+
 [docs/port/SLY2_HOST_BOUNDARY.md](../docs/port/SLY2_HOST_BOUNDARY.md) records where the Sly 2 host replaces the
 console (the IOP at its clients, the kernel by `kernel.cpp`) and what is left to decide.
 
