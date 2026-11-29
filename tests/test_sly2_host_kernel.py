@@ -14,6 +14,7 @@ PROGRAM = r"""
 #include <stdio.h>
 #include <string.h>
 #include "kernel.h"
+#include "sdk_services.h"
 
 static int semaphore;
 static int other_semaphore;
@@ -226,6 +227,56 @@ int main(int argc, char **argv) {
         func_0023B3A8();
         func_00239A40(0xB0001000u, 1);
         Say("returned");
+    } else if (!strcmp(scenario, "sif_without_an_iop")) {
+        char transfer[16] = {0};
+        printf("set_dma %u\n", sceSifSetDma(transfer, 1));
+        printf("dma_stat %d\n", sceSifDmaStat(5));
+        printf("register 4 starts at %d\n", sceSifGetReg(4));
+        sceSifSetReg(4, 0x40000);
+        sceSifSetReg((int)0x80000000, 9);
+        printf("register 4 now %x, software register %d\n", sceSifGetReg(4), sceSifGetReg((int)0x80000000));
+        sceSifStopDma();
+    } else if (!strcmp(scenario, "osd_makes_patch_check_say_no_patch")) {
+        unsigned original, patched;
+        GetOsdConfigParam(&original);
+        patched = (original & 0xFFFF1FFFu) | 0x2000u;
+        SetOsdConfigParam(&patched);
+        GetOsdConfigParam(&patched);
+        SetOsdConfigParam(&original);
+        printf("patch needed %d\n", ((patched >> 13) & 7) == 0);
+        sly2_host_set_osd_language(7);
+        unsigned config;
+        GetOsdConfigParam(&config);
+        printf("language %u revision %u set %d\n", (config >> 16) & 0x1F, (config >> 13) & 7, sly2_host_osd_language());
+    } else if (!strcmp(scenario, "gs_registers")) {
+        printf("imr %x\n", GsGetIMR());
+        printf("previous %x\n", (unsigned)GsPutIMR(0x100));
+        printf("imr now %x\n", GsGetIMR());
+        Sly2HostGsCrt before = sly2_host_gs_crt();
+        SetGsCrt(1, 2, 3);
+        Sly2HostGsCrt after = sly2_host_gs_crt();
+        printf("crt %d -> %d %d %d %d\n", before.valid, after.valid, after.interlace, after.mode, after.frame);
+    } else if (!strcmp(scenario, "refer_sema_status")) {
+        semaphore = MakeSemaphore(0, 4);
+        StartThread(Make(WaitThenSay, 10), (void *)"waiter");
+        int status[6] = {-1, -1, -1, -1, -1, -1};
+        printf("refer %d\n", ReferSemaStatus(semaphore, status) == semaphore);
+        printf("count %d max %d initial %d waiting %d\n", status[0], status[1], status[2], status[3]);
+        other_semaphore = MakeSemaphore(2, 5);
+        PollSema(other_semaphore);
+        ReferSemaStatus(other_semaphore, status);
+        printf("count %d max %d initial %d waiting %d\n", status[0], status[1], status[2], status[3]);
+    } else if (!strcmp(scenario, "kernel_patching_calls_do_nothing")) {
+        RFU116_SetSyscall(1, 2);
+        RFU116_SetSyscall_2(1, 2);
+        RFU116_SetSyscall_3(1, 2);
+        RFU116_SetSyscall_4(1, 2);
+        _InitTLB();
+        printf("handlers %d %d %d, deci2 %d\n", RFU091(3), RFU091_2(3), RFU091_3(3), Deci2Call(0x10, 0));
+    } else if (!strcmp(scenario, "exit")) {
+        Say("leaving");
+        _Exit(7);
+        Say("not reached");
     } else if (!strcmp(scenario, "clock")) {
         uint64_t first = TickReadCount();
         uint64_t second = TickReadCount();
@@ -236,6 +287,8 @@ int main(int argc, char **argv) {
     return 0;
 }
 """
+
+EXIT_CODES = {"exit": 7}
 
 SCENARIOS = {
     "start_preempts": ["before", "higher priority ran", "after"],
@@ -268,6 +321,13 @@ SCENARIOS = {
     "wrappers_disable_what_they_name": ["handler 5", "disable returned 1", "nothing after DisableIntc",
                                         "nothing after DisableDmac", "interrupts were on again 1"],
     "kernel_and_cache_routines_do_nothing": ["returned"],
+    "sif_without_an_iop": ["set_dma 0", "dma_stat -1", "register 4 starts at 0",
+                           "register 4 now 40000, software register 9"],
+    "osd_makes_patch_check_say_no_patch": ["patch needed 0", "language 7 revision 1 set 7"],
+    "gs_registers": ["imr ff00", "previous ff00", "imr now 100", "crt 0 -> 1 1 2 3"],
+    "refer_sema_status": ["refer 1", "count 0 max 4 initial 0 waiting 1", "count 1 max 5 initial 2 waiting 0"],
+    "kernel_patching_calls_do_nothing": ["handlers 0 0 0, deci2 -1"],
+    "exit": ["leaving"],
     "clock": ["monotonic 1", "memory 33554432"],
 }
 
@@ -280,7 +340,7 @@ class HostKernelTest(unittest.TestCase):
         build = Path(cls.directory.name)
         (build / "program.cpp").write_text(PROGRAM)
         command = ["clang++", "-std=c++20", "-Wno-everything", "-I", str(HOST), str(build / "program.cpp"),
-                   str(HOST / "kernel.cpp"), "-o", str(build / "program")]
+                   str(HOST / "kernel.cpp"), str(HOST / "sdk_services.cpp"), "-o", str(build / "program")]
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode:
             raise RuntimeError(result.stderr)
@@ -292,7 +352,7 @@ class HostKernelTest(unittest.TestCase):
 
     def run_scenario(self, name):
         result = subprocess.run([str(self.program), name], capture_output=True, text=True, timeout=20)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.returncode, EXIT_CODES.get(name, 0), result.stderr)
         return result.stdout.splitlines()
 
     def test_scenarios(self):

@@ -8,6 +8,7 @@
 | [decomp/README.md](decomp/README.md) | The decompilations: where they live, how a match is proven |
 | [port/DESIGN.md](port/DESIGN.md) | The proposed native port architecture and open decisions |
 | [port/ROADMAP.md](port/ROADMAP.md) | The staged work toward a playable native port |
+| [port/SLY2_HOST_BOUNDARY.md](port/SLY2_HOST_BOUNDARY.md) | Sly 2: where the host replaces the console |
 | [../port/README.md](../port/README.md) | The native port: its plan |
 
 Per-game knowledge lives with the game, in [sly1-decomp's docs/](https://github.com/OpenThievius/sly1-decomp/tree/master/docs).

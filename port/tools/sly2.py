@@ -33,7 +33,7 @@ and config/us/blockers.tsv:
 --tsv writes the classified list (address, name, size, file, class). It does not follow calls: a
 plain function that calls a blocker still needs that blocker's host version to link.
 
-`services` says how far the port's host kernel services (port/sly2/host/kernel.h) cover the `system`
+`services` says how far the port's host services (port/sly2/host/kernel.h and sdk_services.h) cover the `system`
 blockers of config/us/blockers.tsv, the EE kernel and SDK calls the game makes through 16-byte syscall stubs
 and a few larger glue functions: how many the matched C references (a source file that mentions the name),
 how many of those the host implements, and which are still missing, most used first. A name starting with
@@ -216,14 +216,18 @@ def write_classified(path, classified):
             writer.writerow([row["address"], row["name"], row["size"], row["file"], name])
 
 
-KERNEL_HEADER = Path(__file__).resolve().parents[1] / "sly2" / "host" / "kernel.h"
+HOST_HEADERS = tuple(Path(__file__).resolve().parents[1] / "sly2" / "host" / name for name in ("kernel.h", "sdk_services.h"))
 SERVICE_DECLARATION = re.compile(r"^(?:[A-Za-z_]\w*[ \t*]+)+\**(\w+)\(", re.MULTILINE)
 SERVICE_CONTROLS = "sly2_host_"
 
 
-def host_service_names(header=KERNEL_HEADER):
-    """The EE calls the host kernel services define, from their header (the port's own controls left out)."""
-    names = set(SERVICE_DECLARATION.findall(header.read_text()))
+def host_service_names(headers=HOST_HEADERS):
+    """The EE and SDK calls the host services define, from their headers (the port's own controls left out)."""
+    if isinstance(headers, Path):
+        headers = (headers,)
+    names = set()
+    for header in headers:
+        names |= set(SERVICE_DECLARATION.findall(header.read_text()))
     return {name for name in names if not name.startswith(SERVICE_CONTROLS)}
 
 
