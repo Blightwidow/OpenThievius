@@ -11,6 +11,10 @@ Selection. A source file is staged when every matched function it holds is plain
 shared inline-assembly helpers (`sly2.py hostable`: plain, helper-vu, helper-mmi, helper-system) and it
 carries no assembly of its own. A file holding a function that is also a blocker is left out.
 
+Data. The source files of src/ that hold no matched function (src/data and src/rodata: the globals and
+literals the decompilation defines in C) are staged too, since the code refers to them; a link has nothing to
+resolve those names with otherwise. The same rule about assembly of their own applies.
+
 Rewrites, each keyed to the text it expects and refusing to run when that text is gone:
 
     types.h        sptr and uptr become as wide as a pointer (docs/PORTING.md in sly2-decomp)
@@ -21,6 +25,8 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    layout, which a host does not have (some are behind `__mips__`, some are not), and the
                    macros SLY2_SIZE_CHECK and SLY2_OFFSET_CHECK, which only lo.h defines and only for the EE,
                    are defined empty in types.h so the headers that use them still compile
+    include_asm.h  INCLUDE_ASM(address), which marks a function not matched yet for the decompilation's own build to
+                   fill in with assembly, becomes empty: the function is then a missing symbol, not an assembler error
     helper headers include/ps2inline.h and include/vu0inline.h are replaced by the port's host
                    versions (port/sly2/host/include, with sly2_host_float.h), portable C over the PS2
                    float model; the functions that use them link against port/sly2/host/ps2_float_c.cpp
@@ -56,6 +62,7 @@ HOST_ASSERTION_MACROS = (
 LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\[.*\];[ \t]*$", re.MULTILINE)
 HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
 HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h")
+INCLUDE_ASM_HEADER = "include/include_asm.h"
 STAGEABLE_CLASSES = frozenset({sly2.CLASS_PLAIN, "helper-vu", "helper-mmi", "helper-system"})
 SIZEOF_PADDING = re.compile(
     r"^[ \t]*u8[ \t]+(?P<name>\w+)\[[ \t]*(?P<offset>0x[0-9A-Fa-f]+|\d+)[ \t]*-[ \t]*"
@@ -84,6 +91,17 @@ def select_files(classified, read_source):
         else:
             staged[file] = functions[file]
     return staged, left_out
+
+
+def data_files(source, function_files):
+    """The source files of src/ that hold no matched function (the data and literals), sorted."""
+    found = []
+    for path in sorted((source / "src").rglob("*")):
+        if path.suffix in (".c", ".cpp"):
+            relative = path.relative_to(source / "src").as_posix()
+            if relative not in function_files:
+                found.append(relative)
+    return found
 
 
 def widen_address_integers(text):
@@ -137,6 +155,12 @@ def stage(source, out, classified):
         return (source / "src" / file).read_text(errors="replace")
 
     staged_files, left_out = select_files(classified, read_source)
+    staged_data = []
+    for file in data_files(source, {row["file"] for row, _ in classified}):
+        if LOCAL_ASSEMBLY.search(width_debt.without_comments(read_source(file))):
+            left_out[file] = REASON_LOCAL_ASSEMBLY
+        else:
+            staged_data.append(file)
 
     padding_dropped = collections.Counter()
     assertions_dropped = collections.Counter()
@@ -146,6 +170,8 @@ def stage(source, out, classified):
         if relative == TYPES_HEADER:
             text = widen_address_integers(text)
         elif relative in sly2.HELPER_HEADERS:
+            text = (HOST_HELPERS / header.name).read_text()
+        elif relative == INCLUDE_ASM_HEADER:
             text = (HOST_HELPERS / header.name).read_text()
         else:
             text, dropped = drop_sizeof_padding(text)
@@ -157,7 +183,7 @@ def stage(source, out, classified):
         (staged_root / relative).write_text(text)
 
     shutil.copyfile(HOST_HELPERS / "sly2_host_float.h", staged_root / "include" / "sly2_host_float.h")
-    for file in staged_files:
+    for file in list(staged_files) + staged_data:
         destination = staged_root / "src" / file
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / "src" / file, destination)
@@ -166,6 +192,7 @@ def stage(source, out, classified):
     return {
         "staged_files": len(staged_files),
         "staged_functions": sum(staged_files.values()),
+        "staged_data_files": len(staged_data),
         "left_out_files": len(left_out),
         "left_out_reasons": dict(reasons),
         "left_out": sorted(left_out),
@@ -210,8 +237,8 @@ def check(staged_root):
 
 
 def print_report(report, check_result):
-    print("staged %d files (%d matched functions) into %s"
-          % (report["staged_files"], report["staged_functions"], report["staged_root"]))
+    print("staged %d files (%d matched functions) and %d data files into %s"
+          % (report["staged_files"], report["staged_functions"], report["staged_data_files"], report["staged_root"]))
     for reason, count in report["left_out_reasons"].items():
         print("  left out %5d files: %s" % (count, reason))
     if report["helpers_without_host_version"]:

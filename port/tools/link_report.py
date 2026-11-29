@@ -1,0 +1,339 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Measure how far the staged Sly 2 code is from linking, and say what is missing.
+
+    python3 port/tools/link_report.py --source DIR --out DIR [--json] [--tsv FILE] [--stubs FILE]
+    python3 port/tools/link_report.py --source DIR --staged STAGED_DIR ...
+
+It stages sly2-decomp (port/tools/stage_sly2.py: the plain C and the helper users, the data files, the rewrites),
+compiles every staged unit to an x86-64 object, reads each object's symbols with nm, and counts the symbols a link would
+need that nothing defines. That is the distance to a link-closed build, the number to drive down. Each missing symbol is
+classified with what sly2-decomp itself records, so the number says what to do about it:
+
+    host services           defined by the port's host headers (port/sly2/host): not missing
+    libc, C++ runtime       left to the C library and the compiler's runtime
+    linkage mismatch        called as C++ and defined as C, or the reverse: a declaration without `extern "C"`
+    data                    a global (D_, B_, RO_, g_ and an address) defined in no staged file
+    blocker                 a function that stays assembly for good (config/us/blockers.tsv): a host version is needed
+    in a unit that failed   a matched function in a staged file that did not compile
+    in a file left out      a matched function in a file staging left out
+    no matched C yet        a function the decompilation has not matched (its progress report)
+    unnamed, unknown        a function that no list holds (func_XXXXXXXX and others)
+
+--stubs writes a C file with a trap for every missing function, so a link closes and the first call of a function without
+host code stops the run with its name (sly2_host_trap, port/sly2/host/trap.cpp). Linkage mismatches and data get none: they
+are bugs to fix, not code to fake. --placeholders adds zero-filled arrays for the missing data, which closes a link and
+means nothing else.
+"""
+
+import argparse
+import collections
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sly2  # noqa: E402
+import stage_sly2  # noqa: E402
+
+TARGET = None  # the machine's own: a cross compile has no C library headers to include
+DATA_SYMBOL = re.compile(r"^(?:D|B|RO|SD|g)_[0-9A-Fa-f]{6}")
+IDENTIFIER = re.compile(r"^[A-Za-z_]\w*$")
+LIBC = frozenset("""
+    memcpy memset memmove memcmp memchr strlen strcpy strncpy strcat strncat strcmp strncmp strchr strrchr strstr strtok
+    sprintf snprintf vsprintf printf puts putchar abs labs exit abort atoi atol rand srand qsort bsearch malloc calloc realloc free
+    sqrt sqrtf sin sinf cos cosf tan tanf atan atanf atan2 atan2f asin asinf acos acosf exp expf log logf log10 pow powf
+    fabs fabsf floor floorf ceil ceilf fmod fmodf toupper tolower isdigit isalpha isspace
+    __divdi3 __udivdi3 __moddi3 __umoddi3 __stack_chk_fail __stack_chk_guard
+""".split())
+
+CATEGORY_RUNTIME = "C++ runtime"
+CATEGORY_HOST = "host services"
+CATEGORY_LIBC = "libc"
+CATEGORY_MISMATCH = "linkage mismatch"
+CATEGORY_DATA = "data"
+CATEGORY_BLOCKER = "blocker"
+CATEGORY_FAILED_UNIT = "in a unit that failed"
+CATEGORY_LEFT_OUT = "in a file left out"
+CATEGORY_UNMATCHED = "no matched C yet"
+CATEGORY_UNKNOWN = "unnamed, unknown"
+RESOLVED = (CATEGORY_HOST, CATEGORY_LIBC, CATEGORY_RUNTIME)
+RUNTIME = re.compile(r"^(?:__cxa_|_Unwind_|__gxx_|_ZSt|_ZNSt|_Znw|_Zna|_Zdl|_Zda|__dso_handle|__cxx)")
+GCC2_METHOD = re.compile(r"^(?P<method>[A-Za-z_]\w*?)__(?P<length>\d+)(?P<rest>.*)$")
+FAKEABLE = (CATEGORY_BLOCKER, CATEGORY_FAILED_UNIT, CATEGORY_LEFT_OUT, CATEGORY_UNMATCHED, CATEGORY_UNKNOWN)
+
+
+def nm_executable():
+    for name in (os.environ.get("NM"), "llvm-nm", "/opt/homebrew/opt/llvm/bin/llvm-nm", "nm"):
+        if name and shutil.which(name):
+            return shutil.which(name)
+    raise SystemExit("error: needs llvm-nm (or an nm that reads ELF) on PATH or in $NM")
+
+
+def gcc2_methods(defined):
+    """{(method, class): a defined symbol}: names in the style the retail symbol table has for C++ methods (Decref__4CRef)."""
+    methods = {}
+    for symbol in defined:
+        match = GCC2_METHOD.match(symbol)
+        if match:
+            length = int(match.group("length"))
+            methods.setdefault((match.group("method"), match.group("rest")[:length]), symbol)
+    return methods
+
+
+def nested_name(symbol):
+    """[component, ...] of a nested Itanium name (`_ZN4CRef6DecrefEv` is [CRef, Decref]), else None."""
+    if not symbol.startswith("_ZN"):
+        return None
+    position, parts = 3, []
+    while position < len(symbol) and symbol[position].isdigit():
+        end = position
+        while symbol[end].isdigit():
+            end += 1
+        length = int(symbol[position:end])
+        parts.append(symbol[end:end + length])
+        position = end + length
+    return parts if len(parts) >= 2 else None
+
+
+def mangled_base(symbol):
+    """The function name inside a plain Itanium-mangled symbol (`_Z6McOpenFileiv` is McOpenFile), else None."""
+    match = re.match(r"^_Z(\d+)", symbol)
+    if not match:
+        return None
+    length = int(match.group(1))
+    start = match.end()
+    name = symbol[start:start + length]
+    return name if len(name) == length else None
+
+
+def parse_nm(output):
+    """(defined, undefined) symbol sets from `nm -g` output; weak undefined symbols are not required."""
+    defined, undefined = set(), set()
+    for line in output.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "U":
+            undefined.add(parts[1])
+        elif len(parts) == 3 and parts[1] not in ("U", "w", "v"):
+            defined.add(parts[2])
+    return defined, undefined
+
+
+def compile_unit(clang, staged, out, unit, target):
+    """(unit, object path or None, first error)."""
+    relative = unit.relative_to(staged / "src")
+    obj = out / (relative.as_posix().replace("/", "__") + ".o")
+    language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
+    result = subprocess.run(
+        [clang] + (["--target=" + target] if target else []) + ["-c", "-O0", "-w", "-ferror-limit=0", "-fno-exceptions",
+         "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0", "-I", str(staged / "include"), "-I", str(staged / "src")] + language
+        + [str(unit), "-o", str(obj)],
+        capture_output=True, text=True)
+    if result.returncode:
+        errors = re.findall(r"error: (.*)", result.stderr)
+        return relative.as_posix(), None, errors[0] if errors else result.stderr.strip()[:200]
+    return relative.as_posix(), obj, ""
+
+
+def read_symbols(nm, obj, strip_underscore):
+    output = subprocess.run([nm, "--no-demangle", "-g", str(obj)], capture_output=True, text=True).stdout
+    defined, undefined = parse_nm(output)
+    if strip_underscore:  # Mach-O puts an underscore before every C symbol
+        defined = {symbol[1:] if symbol.startswith("_") else symbol for symbol in defined}
+        undefined = {symbol[1:] if symbol.startswith("_") else symbol for symbol in undefined}
+    return defined, undefined
+
+
+def load_metadata(source):
+    """What sly2-decomp records about its functions: matched name -> file, blocker name -> kind, unmatched names."""
+    metadata = {"matched": {}, "blockers": {}, "unmatched": set()}
+    manifest = source / sly2.MANIFEST
+    if manifest.is_file():
+        metadata["matched"] = {row["name"]: row["file"] for row in sly2.read_tsv(manifest)}
+    blockers = source / sly2.BLOCKERS
+    if blockers.is_file():
+        metadata["blockers"] = {row["name"]: row["kind"] for row in sly2.read_tsv(blockers)}
+    report = source / "progress" / "us" / "report.json"
+    if report.is_file():
+        with open(report, encoding="utf-8") as handle:
+            data = json.load(handle)
+        for unit in data.get("units", []):
+            for function in unit.get("functions", []):
+                if function.get("fuzzy_match_percent", 0) < 100:
+                    metadata["unmatched"].add(function["name"])
+    return metadata
+
+
+def classify(symbol, defined, mangled_defined, host_names, metadata, failed_files, left_out_files, methods=None):
+    """The category of a symbol nothing defines, and a detail."""
+    if symbol in host_names:
+        return CATEGORY_HOST, ""
+    if symbol in LIBC:
+        return CATEGORY_LIBC, ""
+    if RUNTIME.match(symbol):
+        return CATEGORY_RUNTIME, ""
+    parts = nested_name(symbol)
+    if parts is not None and methods is not None:
+        found = methods.get((parts[-1], parts[-2]))
+        if found is not None:
+            return CATEGORY_MISMATCH, "called as a C++ method, defined as " + found
+    base = mangled_base(symbol)
+    if base is not None:
+        if base in defined:
+            return CATEGORY_MISMATCH, "called as C++, defined as C: " + base
+        if base in host_names:
+            return CATEGORY_HOST, ""
+        symbol = base
+    elif symbol in mangled_defined:
+        return CATEGORY_MISMATCH, "called as C, defined as C++: " + mangled_defined[symbol]
+    if DATA_SYMBOL.match(symbol):
+        return CATEGORY_DATA, ""
+    if symbol in metadata["blockers"]:
+        return CATEGORY_BLOCKER, metadata["blockers"][symbol]
+    file = metadata["matched"].get(symbol)
+    if file is not None:
+        if file in failed_files:
+            return CATEGORY_FAILED_UNIT, file
+        if file in left_out_files:
+            return CATEGORY_LEFT_OUT, file
+    if symbol in metadata["unmatched"]:
+        return CATEGORY_UNMATCHED, ""
+    return CATEGORY_UNKNOWN, ""
+
+
+def analyse(source, staged, out, left_out_files, target=TARGET):
+    clang = stage_sly2.width_debt.clang_executable()
+    nm = nm_executable()
+    out.mkdir(parents=True, exist_ok=True)
+    units = sorted(path for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp"))
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        compiled = list(pool.map(lambda unit: compile_unit(clang, staged, out, unit, target), units))
+    failed = {relative: error for relative, obj, error in compiled if obj is None}
+    objects = [obj for _, obj, _ in compiled if obj is not None]
+    defined, referenced_by = set(), collections.defaultdict(int)
+    undefined = set()
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        strip = target is None and sys.platform == "darwin"
+        for object_defined, object_undefined in pool.map(lambda obj: read_symbols(nm, obj, strip), objects):
+            defined |= object_defined
+            undefined |= object_undefined
+            for symbol in object_undefined:
+                referenced_by[symbol] += 1
+    mangled_defined = {}
+    for symbol in defined:
+        base = mangled_base(symbol)
+        if base is not None:
+            mangled_defined[base] = symbol
+    host_names = sly2.host_service_names()
+    methods = gcc2_methods(defined)
+    metadata = load_metadata(source)
+    missing = []
+    for symbol in sorted(undefined - defined):
+        category, detail = classify(symbol, defined, mangled_defined, host_names, metadata, set(failed), left_out_files, methods)
+        missing.append({"symbol": symbol, "category": category, "detail": detail, "units": referenced_by[symbol]})
+    return {"units": len(units), "objects": len(objects), "failed": failed, "defined": len(defined), "missing": missing}
+
+
+def summarise(result, top):
+    counts = collections.Counter(row["category"] for row in result["missing"])
+    needing = [row for row in result["missing"] if row["category"] not in RESOLVED]
+    by_category = {}
+    for category in [CATEGORY_MISMATCH, CATEGORY_DATA, CATEGORY_BLOCKER, CATEGORY_FAILED_UNIT, CATEGORY_LEFT_OUT,
+                     CATEGORY_UNMATCHED, CATEGORY_UNKNOWN, CATEGORY_HOST, CATEGORY_LIBC, CATEGORY_RUNTIME]:
+        rows = sorted((row for row in result["missing"] if row["category"] == category),
+                      key=lambda row: (-row["units"], row["symbol"]))
+        by_category[category] = {"symbols": counts[category], "most_referenced": rows[:top]}
+    return {
+        "units": result["units"],
+        "objects": result["objects"],
+        "units_failed": len(result["failed"]),
+        "defined_symbols": result["defined"],
+        "undefined_symbols": len(result["missing"]),
+        "still_missing": len(needing),
+        "categories": by_category,
+        "failures": collections.Counter(re.sub(r"'[^']*'", "'X'", error) for error in result["failed"].values()).most_common(8),
+    }
+
+
+def write_stubs(path, result, placeholders):
+    lines = ["/* Generated by port/tools/link_report.py: traps for functions the port has no code for. */",
+             "extern void sly2_host_trap(const char *name);", ""]
+    functions = [row["symbol"] for row in result["missing"] if row["category"] in FAKEABLE and IDENTIFIER.match(row["symbol"])]
+    for symbol in functions:
+        lines.append('void %s(void) { sly2_host_trap("%s"); }' % (symbol, symbol))
+    data = []
+    if placeholders:
+        lines += ["", "/* Zero-filled stand-ins for data the decompilation has not defined in C: they close a link and are not the game's data. */"]
+        data = [row["symbol"] for row in result["missing"] if row["category"] == CATEGORY_DATA and IDENTIFIER.match(row["symbol"])]
+        for symbol in data:
+            lines.append("unsigned char %s[0x1000] __attribute__((aligned(16)));" % symbol)
+    Path(path).write_text("\n".join(lines) + "\n")
+    return len(functions), len(data)
+
+
+def write_tsv(path, result):
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        handle.write("symbol\tcategory\tdetail\tunits\n")
+        for row in result["missing"]:
+            handle.write("%s\t%s\t%s\t%d\n" % (row["symbol"], row["category"], row["detail"], row["units"]))
+
+
+def print_report(summary):
+    print("%d units staged, %d compiled to objects, %d failed" % (summary["units"], summary["objects"], summary["units_failed"]))
+    for message, count in summary["failures"]:
+        print("  %4d  %s" % (count, message[:100]))
+    print("%d symbols defined; %d referenced and defined nowhere, %d of them still missing" % (
+        summary["defined_symbols"], summary["undefined_symbols"], summary["still_missing"]))
+    for category, data in summary["categories"].items():
+        if data["symbols"]:
+            print("  %6d  %s" % (data["symbols"], category))
+            for row in data["most_referenced"][:4]:
+                print("          %-44s %4d units %s" % (row["symbol"], row["units"], row["detail"]))
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--source", help="sly2-decomp checkout (or %s)" % sly2.SOURCE_ENVIRONMENT)
+    parser.add_argument("--out", required=True, type=Path, help="where the staged tree and the objects go")
+    parser.add_argument("--staged", type=Path, help="an existing staged/ directory, instead of staging again")
+    parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
+    parser.add_argument("--tsv", type=Path, help="write every missing symbol with its category here")
+    parser.add_argument("--stubs", type=Path, help="write a C file of traps for the missing functions")
+    parser.add_argument("--placeholders", action="store_true", help="with --stubs, add zero-filled arrays for missing data")
+    parser.add_argument("--top", type=int, default=8, help="symbols to list per category (default 8)")
+    parser.add_argument("--target", default=TARGET, help="a clang target; the default is the machine's own")
+    args = parser.parse_args(argv)
+
+    source = Path(args.source or os.environ.get(sly2.SOURCE_ENVIRONMENT) or sly2.DEFAULT_SOURCE).expanduser().resolve()
+    out = args.out.expanduser().resolve()
+    left_out = set()
+    if args.staged:
+        staged = args.staged.expanduser().resolve()
+    else:
+        classified = sly2.classify_functions(sly2.read_tsv(source / sly2.MANIFEST), sly2.read_tsv(source / sly2.INLINE_FUNCTIONS),
+                                             sly2.read_tsv(source / sly2.BLOCKERS))
+        report = stage_sly2.stage(source, out, classified)
+        staged = Path(report["staged_root"])
+        left_out = set(report["left_out"])
+    result = analyse(source, staged, out / "objects", left_out, args.target)
+    summary = summarise(result, args.top)
+    if args.tsv:
+        write_tsv(args.tsv, result)
+    if args.stubs:
+        functions, data = write_stubs(args.stubs, result, args.placeholders)
+        summary["stubs"] = {"functions": functions, "data_placeholders": data}
+    if args.json:
+        print(json.dumps(summary, indent=2))
+    else:
+        print_report(summary)
+        if args.stubs:
+            print("wrote %d traps and %d data placeholders to %s" % (summary["stubs"]["functions"], summary["stubs"]["data_placeholders"], args.stubs))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

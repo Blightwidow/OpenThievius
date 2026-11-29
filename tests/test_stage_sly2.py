@@ -104,7 +104,9 @@ class StageTest(unittest.TestCase):
         (root / "include" / "ps2inline.h").write_text("asm\n")
         (root / "include" / "vu0inline.h").write_text("asm\n")
         (root / "include" / "thing.h").write_text("struct A { int x; };\ntypedef char check_A[(sizeof(A) == 4) ? 1 : -1];\n")
-        for name, text in (("src/lo/a.cpp", "int a() { return 1; }\n"), ("src/lo/b.cpp", "int b() { return 2; }\n")):
+        for name, text in (("src/lo/a.cpp", "int a() { return 1; }\n"), ("src/lo/b.cpp", "int b() { return 2; }\n"),
+                           ("src/data/d.cpp", "int g_table[4] = {1, 2, 3, 4};\n"),
+                           ("src/rodata/own_asm.cpp", 'void f() { asm("nop"); }\n')):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text)
         return root
@@ -122,7 +124,10 @@ class StageTest(unittest.TestCase):
             self.assertIn("Host versions of Sly 2's shared EE helpers", (staged / "include" / "ps2inline.h").read_text())
             self.assertTrue((staged / "include" / "sly2_host_float.h").is_file())
             self.assertNotIn("check_A", (staged / "include" / "thing.h").read_text())
-        self.assertEqual((report["staged_files"], report["left_out_files"], report["layout_assertions_dropped"]), (1, 1, 1))
+            self.assertTrue((staged / "src" / "data" / "d.cpp").is_file())
+            self.assertFalse((staged / "src" / "rodata" / "own_asm.cpp").exists())
+        self.assertEqual((report["staged_files"], report["left_out_files"], report["layout_assertions_dropped"]), (1, 2, 1))
+        self.assertEqual(report["staged_data_files"], 1)
 
     def test_staging_twice_starts_from_a_clean_tree(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -130,7 +135,7 @@ class StageTest(unittest.TestCase):
             out = Path(directory) / "out"
             out.mkdir()
             stage_sly2.stage(source, out, [(row("lo/a.cpp"), "plain"), (row("lo/b.cpp"), "plain")])
-            stage_sly2.stage(source, out, [(row("lo/a.cpp"), "plain")])
+            stage_sly2.stage(source, out, [(row("lo/a.cpp"), "plain"), (row("lo/b.cpp"), "blocker-with-c")])
             self.assertFalse((out / "staged" / "src" / "lo" / "b.cpp").exists())
 
     @unittest.skipUnless(shutil.which("clang"), "needs Clang")

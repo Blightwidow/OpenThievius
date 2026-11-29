@@ -26,6 +26,7 @@ own AGENTS.md.
 | `python3 port/tools/sly2.py hostable [--source DIR] [--tsv FILE]` | matched Sly 2 C by what a host build needs: plain, shared asm helpers, blockers |
 | `python3 port/tools/stage_sly2.py --source DIR --out DIR [--check]` | stage the plain C of sly2-decomp for a 64-bit host build and syntax-check it for x86-64 (decomp untouched) |
 | `python3 port/tools/sly2.py services [--source DIR]` | how far the host kernel services (port/sly2/host/kernel.h) cover the system blockers the matched C references |
+| `python3 port/tools/link_report.py --source DIR --out DIR [--stubs FILE]` | symbols a link of the staged Sly 2 code would still lack, by category; traps for the missing functions |
 | `python3 port/tools/width_debt.py [--game sly1\|sly2] [--source DIR]` | 64-bit pointer debt of a decompilation: sites by kind and file (needs Clang) |
 | `python3 tools/proprietary.py` | scans what git would commit for game data and proprietary material |
 | `python3 tests/check_repository.py` | `proprietary.py`, licence headers, tables current (CI) |

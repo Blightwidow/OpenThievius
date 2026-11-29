@@ -71,6 +71,16 @@ card, an unformatted card, the handle limit, path safety, and `Format` that only
 [docs/port/SLY2_HOST_BOUNDARY.md](../docs/port/SLY2_HOST_BOUNDARY.md) records where the Sly 2 host replaces the
 console (the IOP at its clients, the kernel by `kernel.cpp`) and what is left to decide.
 
+`port/tools/link_report.py` is the measure of how far Sly 2's staged code is from linking: it stages (data files
+included), compiles every unit to an object, and counts the symbols a link would need that nothing defines, each classified
+by what sly2-decomp records (linkage mismatch, data, blocker, a unit that failed, no matched C yet, unknown). `--stubs`
+writes traps for the missing functions (`port/sly2/host/trap.cpp` stops the run naming the first one called), so a link can
+close before every function exists:
+
+```sh
+python3 port/tools/link_report.py --source /path/to/sly2-decomp --out build/port/sly2-link [--tsv missing.tsv] [--stubs traps.c]
+```
+
 `sly2.py hostable` sorts the matched C by what a host build needs from the port (plain C, C that uses
 the shared inline-assembly helpers, blockers) and `--tsv FILE` writes the classified function list
 for the staging step to read:
