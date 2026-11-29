@@ -22,7 +22,7 @@ own AGENTS.md.
 | `python3 tools/openthievius.py tables [--check]` | regenerates the README tables from `games/*/game.json` |
 | `python3 tools/openthievius.py check` | `game.json` against each project's `config/versions.json`, and the shared files |
 | `python3 -m unittest discover -s tests` | the tools' tests (CI) |
-| `python3 port/tools/width_debt.py [--source DIR]` | 64-bit pointer debt of sly1-decomp: sites by kind and file (needs Clang) |
+| `python3 port/tools/width_debt.py [--game sly1\|sly2] [--source DIR]` | 64-bit pointer debt of a decompilation: sites by kind and file (needs Clang) |
 | `python3 tools/proprietary.py` | scans what git would commit for game data and proprietary material |
 | `python3 tests/check_repository.py` | `proprietary.py`, licence headers, tables current (CI) |
 

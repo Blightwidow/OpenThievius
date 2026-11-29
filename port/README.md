@@ -31,8 +31,10 @@ assertions and raw-offset reads, with `sptr`/`uptr` as they are and widened.
 It writes nothing into the checkout:
 
 ```sh
-python3 port/tools/width_debt.py [--source /path/to/sly1-decomp] [--json]
+python3 port/tools/width_debt.py [--game sly1|sly2] [--source /path/to/the-decomp] [--json]
 ```
+
+`--game sly2` reads a sly2-decomp checkout (about 100 seconds for its 4,697 units).
 
 The port compiles its own staged copy of the decomposition, not the checkout. To measure
 what its rewrites still leave (with `host_abi64.h`, the 64-bit twin of `host_abi.h`):
