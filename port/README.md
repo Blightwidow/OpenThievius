@@ -69,6 +69,9 @@ card, an unformatted card, the handle limit, path safety, and `Format` that only
 `cd_services.{h,cpp}` replace Sly 2's CD library with reads from the disc image (cooked or raw, through `runtime/disc_reader.cpp`, which Sly 1 shares);
 `tests/test_sly2_host_cd.py` builds synthetic images and replays the game's read loop and its disc check.
 
+`tests/test_sly2_frame_loop.py` runs the game's DMAS and SwapGsBuffers on a guest thread with the driver, the device, the bridge and the window,
+showing a moving triangle frame by frame (`SLY2_SHOW=1` to watch).
+
 `display_driver.{h,cpp}` are the GS's vertical blank (field bit, INTC cause 2) and the frame flip (the DISPFB registers changed); the
 game's own `SwapGsBuffers` runs against it in `tests/test_sly2_display_driver.py`. `gs_services.{h,cpp}` are the GS path calls.
 
