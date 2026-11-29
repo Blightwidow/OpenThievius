@@ -200,6 +200,15 @@ class DmaAddressTest(unittest.TestCase):
         self.assertNotIn("DMA tag addresses", counts)
 
 
+class StageableHandlerTest(unittest.TestCase):
+    def test_the_interrupt_handlers_listed_as_blockers_are_counted_as_plain(self):
+        rows = [({"name": "VBlankS_Interrupt__Fi", "file": "gs/x.cpp"}, "blocker-with-c"),
+                ({"name": "ResetGs__Fv", "file": "gs/x.cpp"}, "blocker-with-c"),
+                ({"name": "Other__Fv", "file": "gs/y.cpp"}, "blocker-with-c"),
+                ({"name": "Plain__Fv", "file": "gs/x.cpp"}, "plain")]
+        self.assertEqual([name for _, name in stage_sly2.with_stageable_handlers(rows)], ["plain", "plain", "blocker-with-c", "plain"])
+
+
 class TypedUnitTest(unittest.TestCase):
     def test_each_typed_unit_names_a_file_and_replaces_it_with_something_different(self):
         for file, (original, replacement) in stage_sly2.TYPED_UNITS.items():
