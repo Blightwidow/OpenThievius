@@ -43,6 +43,17 @@ mode supported, and a state of 6 when a pad is present. `pad_source.{h,cpp}` con
 `openrac::platform::Pad`, which fills the 32-byte read buffer and takes the rumble back; the platform layer installs it
 with `sly2::host::use_platform_pad`.
 
+`memcard_services.{h,cpp}` replaces the memory card calls (`sceMcGetInfo` through `sceMcSync`) with a card that is a
+directory on the host, one per port and slot. The game's own save code (`src/memcard`) fixes the protocol: a call starts a
+command and returns 0 when it is queued, and `sceMcSync` reports the command number and its result, which
+`McErrorFromResult` maps to the game's error codes; the host's results are the numbers that map to the right ones (0 or a
+count or a handle, -2 not formatted, -3 full, -4 not found, -5 refused or no card, -6 directory not empty, -7 too many files
+open). A card holds directories and files in 1 KiB clusters (8192 by default; the game wants about 100 KB free), a file is
+reported with the attributes the game's slot check accepts, and a marker file means `sceMcFormat` can only wipe a
+directory the port made as a card. The port inserts a card with `sly2_host_memcard_insert`. Note that the game's `McRead.cpp`
+and `McWrite.cpp` declare the buffer parameter of `sceMcRead` and `sceMcWrite` as `s32`, which truncates a 64-bit pointer: one
+of the cast sites of the width report that has to be fixed before these run in a 64-bit build.
+
 `backfills.{h,cpp}` holds the port-only versions of assembly functions in the game's and SDK's code that touch the
 hardware: the game clock's start-up (`StaticInitClock`, which reads the cycle counter and calls `InitClock`) and the
 handlers of hardware nothing raises on a host (the VIF1 interrupt, the MPEG output queue's write into the IPU, the SIF
