@@ -142,13 +142,21 @@ is three, a sprite two triangles) and hands the packet on to a renderer, a hook 
 interrupt (cause 0) is raised in the kernel model. `tests/test_sly2_gs_bridge.py` sends a triangle and a sprite through the
 game's own `DMAS`, `func_00241728`, the device and the parser and checks the vertices.
 
+`direct_display.{h,cpp}` is the first renderer on that hook: it feeds the packets to `renderer/direct`'s `GifInterpreter`, the part
+of OpenRAC's direct renderer that reads GIF tags and register writes and makes draws (vertices in normalised device coordinates, one
+GPU state per draw, the texture pool for image uploads) without any GL call. `tests/test_sly2_direct_renderer.py` builds the renderer
+sources and the game's own `DMAS`, `func_00241728` and the device, sends a triangle and a sprite, and checks the draw: a triangle at
+the packet's coordinates is one draw of three vertices with the colour the packet set, a sprite one draw of two triangles. Drawing
+them is the interpreter's `DirectRenderer` with a window and a GL context (`platform/window`, `runtime/sdl_renderer.cpp`'s setup),
+which is the next step.
+
 What is still open:
 
 - **The game's heap.** Its allocator (`func_001AE168`, `PvAllocSwImpl__Fi`, the stack allocator) is a bump allocator over the range
   from the end of the image to `0x02000000`, written in 32-bit integers that return `s32`: it has to be typed (route A) and given
   a host region, which is then registered. Until then the regions are registered by hand, as the tests do.
-- **Drawing.** The packets are decoded; nothing draws them yet. `sdl_renderer.cpp` (SDL3, OpenGL) and `renderer/direct` are the
-  renderers to connect to the hook, with a window, which needs `platform/window` and an SDL build this repository has not wired for Sly 2.
+- **Drawing.** The packets become draws; nothing puts them on screen yet. That is `DirectRenderer` with a window and a GL
+  context (`platform/window`, SDL3, which is installed here), a launcher for Sly 2 that this repository does not have.
 - **The game's GIFS builder.** `gifs/__4GIFS_file.cpp` reads its object through a padded struct that assumes 4-byte pointers (its
   cursor at `0xC`) while the DMAS beside it keeps 8-byte pointers: the two disagree on a 64-bit host until the layout is typed
   (route A), so the test builds the packet by hand and the game's DMAS carries it.
