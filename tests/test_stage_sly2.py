@@ -179,6 +179,27 @@ class RegisterAddressTest(unittest.TestCase):
         self.assertEqual(counts["DMA channel handles"], 2)
 
 
+class DmaAddressTest(unittest.TestCase):
+    def adapt(self, text):
+        return stage_sly2.adapt_unit(text, "dmas/example.cpp")
+
+    def test_a_pointer_written_into_a_tag_becomes_its_dma_address(self):
+        text, counts = self.adapt("void f(u64 *tag, QW *pqw, int cqw) { tag[0] = ((u64)(s64)cqw | 0x40000000UL) | ((s64)(sptr)pqw << 32); }\n")
+        self.assertIn("((s64)SLY2_DMA_ADDRESS(pqw) << 32)", text)
+        self.assertTrue(text.startswith('#include "sly2_host_dma.h"\n'))
+        self.assertEqual(counts["DMA tag addresses"], 1)
+
+    def test_the_start_of_a_detached_buffer_in_an_unsigned_becomes_its_dma_address(self):
+        text, counts = self.adapt("void DMAS_DetachCopy(DMAS *dmas, unsigned *ppqw) { if (ppqw) *ppqw = (unsigned)dmas->pbBase; }\n")
+        self.assertIn("*ppqw = (unsigned)SLY2_DMA_ADDRESS(dmas->pbBase);", text)
+        self.assertEqual(counts["DMA tag addresses"], 1)
+
+    def test_that_cast_elsewhere_and_a_shift_of_a_plain_value_are_left_alone(self):
+        text, counts = self.adapt("unsigned g(DMAS *dmas, u64 x) { return (unsigned)dmas->pbBase + (x << 32); }\n")
+        self.assertNotIn("SLY2_DMA_ADDRESS", text)
+        self.assertNotIn("DMA tag addresses", counts)
+
+
 class TypedUnitTest(unittest.TestCase):
     def test_each_typed_unit_names_a_file_and_replaces_it_with_something_different(self):
         for file, (original, replacement) in stage_sly2.TYPED_UNITS.items():
