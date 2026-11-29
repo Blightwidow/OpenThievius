@@ -151,6 +151,9 @@ class CardGameCodeTest(unittest.TestCase):
         result = link_report.analyse(empty, mini, objects_directory, set())
         assert not result["failed"], result["failed"]
         link_report.write_aliases(str(cls.build / "aliases.c"), result)
+        # the program calls FindMemcardFile as C (its callers declare it so) and the game defines it as C++: the one alias the report cannot see
+        with open(cls.build / "aliases.c", "a") as handle:
+            handle.write('SLY2_ALIAS("FindMemcardFile", "_Z15FindMemcardFileP4SAVEPKcP10MCFILEINFO");\n')
         program = cls.build / "program.cpp"
         program.write_text(PROGRAM)
         include = ["-I", str(staged / "include"), "-I", str(mini / "src"), "-I", str(HOST)]

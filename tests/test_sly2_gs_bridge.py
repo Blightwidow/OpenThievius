@@ -27,6 +27,8 @@ UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.
          "sdk/fun_00241830.c"]
 
 PROGRAM = r"""
+#include <new>
+#include "dmas.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -54,7 +56,6 @@ void *sceDmaGetChan(unsigned index);
 }
 void *PvAllocStackImpl__Fi(void *, int) { return nullptr; }
 extern "C" {
-void *__4DMAS(void *);
 void AllocStatic__4DMASiP2QW(void *, int, void *);
 void AddDmaCnt__4DMAS(void *);
 void AddDmaBulk__4DMASiP2QW(void *, int, void *);
@@ -93,7 +94,7 @@ int main(int, char **argv) {
     } else if (!strcmp(scenario, "sprite")) {
         Packet(packet, {{6, 0x00}, {0xFF000000u | 0x10, 0x01}, {Xyz(0, 0), 0x05}, {Xyz(1600, 800), 0x05}});
     }
-    __4DMAS(g_dmas);
+    new (g_dmas) DMAS;  // the compiler-made constructor (retail's __4DMAS)
     AllocStatic__4DMASiP2QW(g_dmas, 64, g_buffer);
     AddDmaCnt__4DMAS(g_dmas);
     AddDmaBulk__4DMASiP2QW(g_dmas, int(packet.size() / 2), packet.data());
@@ -125,9 +126,9 @@ def source_checkout():
 
 def channel_table_unit(staged):
     for path in sorted((staged / "src" / "data").glob("*.cpp")):
-        lines = [line for line in path.read_text().splitlines() if line.startswith("void *D_002C6710[")]
+        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *D_002C6710[")]
         if lines:
-            return '#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
+            return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
     return None
 
 
@@ -159,14 +160,14 @@ class GsBridgeTest(unittest.TestCase):
                    "-I", str(ROOT / "port" / "common"), "-I", str(ROOT / "port")]
         steps = [["clang", "-c", "-w", "-x", "c", str(cls.build / "aliases.c"), "-o", str(cls.build / "aliases.o")],
                  ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")]]
-        for name, path in (("mmio", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_stream", RUNTIME)):
+        for name, path in (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_stream", RUNTIME)):
             steps.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
         for step in steps:
             done = subprocess.run(step, capture_output=True, text=True)
             assert done.returncode == 0, done.stderr[:2000]
         objects = sorted(str(path) for path in (cls.build / "objects").rglob("*.o"))
         done = subprocess.run(["clang++", *objects, *(str(cls.build / name) for name in (
-            "aliases.o", "program.o", "mmio.o", "kernel.o", "dma_address.o", "trap.o", "gs_bridge.o", "gs_stream.o")),
+            "aliases.o", "program.o", "mmio.o", "dmas_virtual.o", "kernel.o", "dma_address.o", "trap.o", "gs_bridge.o", "gs_stream.o")),
             "-o", str(cls.build / "game_gs")], capture_output=True, text=True)
         assert done.returncode == 0, done.stderr[:3000]
 

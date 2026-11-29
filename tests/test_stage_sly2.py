@@ -163,13 +163,11 @@ class RegisterAddressTest(unittest.TestCase):
         self.assertNotIn("SLY2_MMIO", text)
         self.assertNotIn("register addresses", counts)
 
-    def test_the_dma_channel_table_keeps_its_string_words_as_a_symbol_of_their_own(self):
-        table = ("unsigned int D_002C6710[16] = {0x10008000, 0x10009000, 0x1000a000, 0x1000b000, 0x1000b400, 0x1000c000, "
-                 "0x1000c400, 0x1000c800, 0x1000d000, 0x1000d400, 0, 0, 0x49497350, 0x6362696c, 0x20647664, 0x30303033};\n")
+    def test_the_dma_channel_table_of_typed_pointers_points_into_the_host_block(self):
+        table = "DMACHANNEL *D_002C6710[12] = {(DMACHANNEL *)0x10008000, (DMACHANNEL *)0x10009000, 0, 0};\n"
         text, counts = self.adapt(table, "data/sdk.cpp")
-        self.assertIn("void *D_002C6710[10] = {SLY2_MMIO(0x10008000),", text)
-        self.assertIn("unsigned int D_002C6738[6] = {0, 0, 0x49497350, 0x6362696c, 0x20647664, 0x30303033};", text)
-        self.assertEqual(counts["DMA channel table"], 1)
+        self.assertIn("{(DMACHANNEL *)SLY2_MMIO(0x10008000), (DMACHANNEL *)SLY2_MMIO(0x10009000), 0, 0}", text)
+        self.assertEqual(counts["register addresses"], 2)
 
     def test_the_dma_channel_handles_become_pointers(self):
         text, counts = self.adapt("s32 sceDmaGetChan(s32);\nextern s32 g_2de59c;\nextern s32 other;\n")
@@ -179,25 +177,19 @@ class RegisterAddressTest(unittest.TestCase):
         self.assertEqual(counts["DMA channel handles"], 2)
 
 
-class DmaAddressTest(unittest.TestCase):
-    def adapt(self, text):
-        return stage_sly2.adapt_unit(text, "dmas/example.cpp")
+class HostMacroTest(unittest.TestCase):
+    def test_the_staged_types_header_includes_the_hosts_definitions_of_the_decompilations_address_macros(self):
+        widened = stage_sly2.widen_address_integers("#ifndef X\ntypedef s32 sptr;\ntypedef u32 uptr;\n#endif\n")
+        self.assertIn('#include "sly2_host_ee.h"', widened)
+        self.assertLess(widened.index("__INTPTR_TYPE__"), widened.index("sly2_host_ee.h"))
 
-    def test_a_pointer_written_into_a_tag_becomes_its_dma_address(self):
-        text, counts = self.adapt("void f(u64 *tag, QW *pqw, int cqw) { tag[0] = ((u64)(s64)cqw | 0x40000000UL) | ((s64)(sptr)pqw << 32); }\n")
-        self.assertIn("((s64)SLY2_DMA_ADDRESS(pqw) << 32)", text)
-        self.assertTrue(text.startswith('#include "sly2_host_dma.h"\n'))
-        self.assertEqual(counts["DMA tag addresses"], 1)
+    def test_the_host_header_defines_every_macro_the_decompilation_lets_a_host_replace(self):
+        header = (stage_sly2.HOST_HELPERS / "sly2_host_ee.h").read_text()
+        for macro in ("EE_REGISTER", "DMA_ADDRESS", "EE_UNCACHED", "EE_MEMORY_END"):
+            self.assertIn("#define %s(" % macro if macro != "EE_MEMORY_END" else "#define EE_MEMORY_END", header)
 
-    def test_the_start_of_a_detached_buffer_in_an_unsigned_becomes_its_dma_address(self):
-        text, counts = self.adapt("void DMAS_DetachCopy(DMAS *dmas, unsigned *ppqw) { if (ppqw) *ppqw = (unsigned)dmas->pbBase; }\n")
-        self.assertIn("*ppqw = (unsigned)SLY2_DMA_ADDRESS(dmas->pbBase);", text)
-        self.assertEqual(counts["DMA tag addresses"], 1)
-
-    def test_that_cast_elsewhere_and_a_shift_of_a_plain_value_are_left_alone(self):
-        text, counts = self.adapt("unsigned g(DMAS *dmas, u64 x) { return (unsigned)dmas->pbBase + (x << 32); }\n")
-        self.assertNotIn("SLY2_DMA_ADDRESS", text)
-        self.assertNotIn("DMA tag addresses", counts)
+    def test_the_host_header_is_copied_into_the_staged_include_directory(self):
+        self.assertIn("sly2_host_ee.h", stage_sly2.HOST_HELPER_FILES)
 
 
 class StageableHandlerTest(unittest.TestCase):
@@ -211,20 +203,20 @@ class StageableHandlerTest(unittest.TestCase):
 
 class TypedEditsTest(unittest.TestCase):
     def test_the_allocators_edits_apply_to_the_text_they_know(self):
-        text = ('extern "C" {\nextern s32 g_2f6384;\n\nextern s32 g_2f6388;\n\ns32 func_001AE150(void) {\n    return g_2f6388 - g_2f6384;\n}\n}\n'
-                'extern "C" int B_002F638C;\nextern "C" int g_2f6380;\nextern "C" s32 g_2f6384;\nextern "C" s32 g_2f6388;\n'
-                'extern "C" int g_2f6384_1AE168;\nextern "C" int g_2f6388_1AE168;\n'
-                'extern "C" {\ns32 malloc(void) {\n    return 0;\n}\n}\n')
-        edits = [edit for edit in stage_sly2.TYPED_EDITS[stage_sly2.ALLOCATOR_FILE]
-                 if edit[0].startswith(("\\b(" + stage_sly2.ALLOCATOR_VARIABLES, "\\b(?:s32|int) (g_2f6380", "\\bs32 func_001AE150"))]
-        self.assertEqual(len(edits), 3)
-        for pattern, replacement, minimum in edits:
-            import re
-            text, count = re.subn(pattern, replacement, text)
-            self.assertGreaterEqual(count, min(minimum, 1), pattern)
-        self.assertIn("extern sptr g_2f6384;", text)
-        self.assertIn("sptr func_001AE150(void)", text)
-        self.assertNotIn("_1AE168", text)
+        text = ('extern "C" char D_0047220F;\n'
+                'extern "C" char *g_2f6384_1AE168;\nextern "C" char *g_2f6388_1AE168;\nextern "C" char *g_2f6380_1AE300;\n'
+                'extern "C" int g_2f639c_1AE3D8;\n'
+                'extern "C" void func_001AE168(void) {\n    char *base = (char *)((sptr)&D_0047220F & ~0xF);\n}\n'
+                'extern "C" {\ns32 malloc(void) {\n    return 0;\n}\n}\n'
+                'extern "C" {\nvoid free(void) {\n\n}\n}\n')
+        edited, applied = stage_sly2.apply_typed_edits(text, stage_sly2.ALLOCATOR_FILE)
+        self.assertEqual(applied, len(stage_sly2.TYPED_EDITS[stage_sly2.ALLOCATOR_FILE]))
+        self.assertIn("(sptr)sly2_host_heap_begin() & ~0xF", edited)
+        self.assertIn("extern \"C\" char *g_2f6384;", edited)
+        self.assertNotIn("_1AE168", edited)
+        self.assertNotIn("malloc", edited)
+        self.assertNotIn("free", edited)
+        self.assertTrue(edited.startswith('extern "C" void *sly2_host_heap_begin(void);'))
 
     def test_a_file_that_changed_is_left_alone_and_counted(self):
         text, applied = stage_sly2.apply_typed_edits("int nothing_like_the_allocator;\n", stage_sly2.ALLOCATOR_FILE)
@@ -232,34 +224,6 @@ class TypedEditsTest(unittest.TestCase):
 
     def test_a_file_with_no_edits_is_untouched(self):
         self.assertEqual(stage_sly2.apply_typed_edits("int x;\n", "other/file.cpp"), ("int x;\n", 0))
-
-
-class TypedUnitTest(unittest.TestCase):
-    def test_each_typed_unit_names_a_file_and_replaces_it_with_something_different(self):
-        for file, (original, replacement) in stage_sly2.TYPED_UNITS.items():
-            self.assertTrue(file.startswith(("memcard/", "sdk/")), file)
-            self.assertNotEqual(original, replacement, file)
-            self.assertIn("Host: typed", replacement, file)
-
-    def test_a_typed_unit_replaces_only_the_exact_text(self):
-        with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory) / "decomp"
-            (source / "include").mkdir(parents=True)
-            (source / "include" / "types.h").write_text(TYPES)
-            file = "memcard/McRead.cpp"
-            original, replacement = stage_sly2.TYPED_UNITS[file]
-            (source / "src" / "memcard").mkdir(parents=True)
-            (source / "src" / file).write_text(original)
-            out = Path(directory) / "out"
-            out.mkdir()
-            classified = [(row(file), "plain")]
-            report = stage_sly2.stage(source, out, classified)
-            self.assertEqual(report["unit_rewrites"].get("typed unit"), 1)
-            self.assertEqual((out / "staged" / "src" / file).read_text(), replacement)
-            (source / "src" / file).write_text(original + "// the team changed it\n")
-            report = stage_sly2.stage(source, out, classified)
-            self.assertNotIn("typed unit", report["unit_rewrites"])
-            self.assertTrue((out / "staged" / "src" / file).read_text().endswith("// the team changed it\n"))
 
 
 class HostSoundUnitsTest(unittest.TestCase):
