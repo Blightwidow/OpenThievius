@@ -37,15 +37,21 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    gives its behaviour: a 64-bit macOS host cannot map those addresses. The table of the DMA channels'
                    register blocks holds pointers into it, and sceDmaGetChan and the variables that keep its result are
                    pointers
+    DMA addresses  a pointer the game writes into the address field of a DMA tag (`(s64)(sptr)pqw << 32`: AddDmaRefs,
+                   AddDmaCall) and the start of a buffer that DMAS_DetachCopy keeps in an unsigned (which the display-list
+                   records hold as the chain addresses dmas-dzg writes into tags) become SLY2_DMA_ADDRESS(...), the
+                   synthetic 31-bit address of port/sly2/host/dma_address.h; the transfer call that takes a tag address
+                   (func_00241728) takes the pointer. Known sites left as they are: SaveSprBuf's argument list (the
+                   pointers pass through ints) and the uncached alias `| 0x20000000` (SaveSprBuf, CMpeg_Start)
     sound library  989snd's client (the transport that batches commands to the IOP and reads their results, and the data it keeps
                    them in) is left out: port/sly2/host/sound_services.cpp answers the commands, and the game's own
                    wrappers that only pack a command (snd_PlaySoundVolPanPMPB, snd_SetMasterVolume, ...) stay
-    typed units    six functions the decompilation declares with ints for pointers are replaced by typed versions of the
+    typed units    seven functions the decompilation declares with ints for pointers are replaced by typed versions of the
                    same few lines, only when the file is exactly the text this knows: three of the memory card (McRead,
                    McWrite, FindMemcardFile: the buffer, the result and the path pass through s32, which truncates a 64-bit
                    pointer; McWrite is `void` and relies on the EE leaving McSync's result in $v0) and two sound wrappers
-                   (snd_SoundIsStillPlaying_CB and snd_SendIOPCommand21, whose callback and its argument were ints) and sceDmaGetChan (a channel
-                   is a pointer to its register block)
+                   (snd_SoundIsStillPlaying_CB and snd_SendIOPCommand21, whose callback and its argument were ints) sceDmaGetChan (a channel
+                   is a pointer to its register block) and func_00241728 (the first tag of a transfer)
     varargs        a variadic function's `__builtin_next_arg(last) - N` (a char * to the first 8-byte slot of the EE's register
                    save area, which the printf core, the save path builder and the splice list read) becomes the slots built
                    from the host's own va_list (port/sly2/host/varargs.cpp): by parsing the format string where a format
@@ -84,7 +90,7 @@ HOST_ASSERTION_MACROS = (
 )
 LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\[.*\];[ \t]*$", re.MULTILINE)
 HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
-HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h")
+HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h")
 INCLUDE_ASM_HEADER = "include/include_asm.h"
 # headers the port replaces whole: the decompilation's inline assembly and its INCLUDE_ASM marker
 REPLACED_HEADERS = ("include/ps2inline.h", "include/vu0inline.h", "include/vu0class.h", INCLUDE_ASM_HEADER)
@@ -175,6 +181,19 @@ TYPED_UNITS = {
         '/* Host: typed. A DMA channel is a pointer to its register block, which the table holds as a pointer (retail: an int). */\n'
         'extern "C" {\nextern void *D_002C6710[];\n'
         'void *sceDmaGetChan(unsigned int index) {\n    if (index < 10U) {\n        return D_002C6710[index];\n    }\n    return 0;\n}\n}\n'),
+    "sdk/fun_00241728.cpp": (
+        '/* SPDX-License-Identifier: GPL-3.0-or-later */\n#include "types.h"\n#include "dmachannel.h"\nextern "C" {\n'
+        'void func_00241368(DMACHANNEL *);\ns32 func_002413E0(s32);\nvoid func_00241728(DMACHANNEL *channel, s32 tagAddress) {\n'
+        '    s32 translated;\n    translated = func_002413E0(tagAddress);\n    func_00241368(channel);\n'
+        '    if (channel->tagAddress != 0xFFFFFFFF) {\n        channel->tagAddress = translated;\n    }\n'
+        '    channel->quadwords = 0;\n    channel->control = (channel->control & ~0xC) | 0x105;\n}\n}\n',
+        '/* Host: typed. Retail takes the first tag as an s32 and its callers hand over a pointer to it; the DMA sees it as the\n'
+        '   synthetic address of port/sly2/host/dma_address.h. */\n'
+        '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_dma.h"\nextern "C" {\n'
+        'void func_00241368(DMACHANNEL *);\ns32 func_002413E0(s32);\nvoid func_00241728(DMACHANNEL *channel, void *tag) {\n'
+        '    s32 translated;\n    translated = func_002413E0((s32)SLY2_DMA_ADDRESS(tag));\n    func_00241368(channel);\n'
+        '    if (channel->tagAddress != 0xFFFFFFFF) {\n        channel->tagAddress = translated;\n    }\n'
+        '    channel->quadwords = 0;\n    channel->control = (channel->control & ~0xC) | 0x105;\n}\n}\n'),
     "sdk/fun_00232520.cpp": (
         'extern "C" {\nint snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, int, int);\n'
         'void snd_SendIOPCommand21(int a0, int a1, int a2, int a3, int a4, int a5, int a6, int a7) {\n    int buf[6];\n'
@@ -214,6 +233,10 @@ def mmio_address(match):
 DMA_CHANNEL_TABLE = re.compile(r"unsigned int (D_002C6710)\[16\] = \{((?:0x1000[0-9a-fA-F]{4}, ){9}0x1000[0-9a-fA-F]{4}), (0, 0, [^}]*)\};")
 DMA_CHANNEL_HANDLE = re.compile(r"\bs32 sceDmaGetChan\(s32\);")
 DMA_CHANNEL_VARIABLE = re.compile(r"\bextern s32 (B_002DE590|g_2de594|g_2de598|g_2de59c|g_2de5a0);")
+# a pointer the game writes into the address field of a DMA tag (`(s64)(sptr)pqw << 32`)
+DMA_TAG_POINTER = re.compile(r"\(s64\)\(sptr\)(\w+) << 32")
+# the start of a detached buffer the game keeps in an unsigned (DMAS_DetachCopy): the number a tag will hold
+DMA_BUFFER_START = re.compile(r"\(unsigned\)(dmas->pbBase)")
 NEXT_ARGUMENT = re.compile(r"__builtin_next_arg\(\s*(\w+)\s*\)\s*-\s*(?:0[xX][0-9a-fA-F]+|\d+)")
 FORMAT_CONSUMER = re.compile(r"func_00235B08|vprintf_|vsprintf_")
 FORMAT_WINDOW = 400
@@ -252,6 +275,12 @@ def adapt_unit(text, relative):
     text, variables = DMA_CHANNEL_VARIABLE.subn(r"extern void *\1;", text)
     if count or variables:
         counts["DMA channel handles"] = count + variables
+    text, count = DMA_TAG_POINTER.subn(r"(s64)SLY2_DMA_ADDRESS(\1) << 32", text)
+    text, buffers = DMA_BUFFER_START.subn(r"(unsigned)SLY2_DMA_ADDRESS(\1)", text) if "DMAS_DetachCopy" in text else (text, 0)
+    count += buffers
+    if count:
+        counts["DMA tag addresses"] = count
+        text = '#include "sly2_host_dma.h"\n' + text
     text, count = NEXT_ARGUMENT.subn(lambda match: host_arguments(match, text), text)
     if count:
         counts["variable arguments"] = count
@@ -364,7 +393,7 @@ def stage(source, out, classified):
                 assertions_dropped[relative] = dropped
         (staged_root / relative).write_text(text)
 
-    for name in ("sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h"):
+    for name in ("sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h"):
         shutil.copyfile(HOST_HELPERS / name, staged_root / "include" / name)
     unit_rewrites = collections.Counter()
     for file in list(staged_files) + staged_data:

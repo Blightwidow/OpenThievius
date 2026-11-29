@@ -111,10 +111,37 @@ GS display registers the game writes are read back for the display. `tests/test_
 `sceDmaReset`, `sceDmaPutEnv`, `sceDmaGetChan` and `sceGsPutDispEnv` against it, and `tests/test_sly2_host_mmio.py` tests the
 device alone.
 
-What this does not solve: the DMA tags the game builds hold buffer addresses in a 31-bit field (`AddDmaRefs`: `cqw | 0x40000000
-| (sptr)pqw << 32`), the functions that start a transfer take the tag address as an `s32`, and the DMA-visible memory (tag
-buffers, GIF data, textures) is allocated by the game. Walking those tags needs the arena the next step builds: one host region
-for everything the DMA and the GS see, whose offsets are the addresses the tags hold.
+### DMA addresses
+
+A DMA tag holds its buffer's address in 31 bits and the transfer call takes the first tag as an `s32`, so a host pointer cannot
+go in. The port keeps the tags in the console's format (a tag's second doubleword can carry VIF codes, so there is no room for a
+wider address, and the renderer keeps reading what Sly 1's reads) and translates at the boundary (`dma_address.{h,cpp}`):
+
+- every region of host memory a transfer may read is **registered once** (the game's heap, the program's data and bss, which
+  registers itself on first use, and the host's 16 KB scratchpad, which answers at `0x70000000` as on the console) and gets a
+  range of synthetic 31-bit addresses below `0x70000000`, in registration order, 64 KB aligned;
+- `SLY2_DMA_ADDRESS(pointer)` gives the address and `sly2_host_dma_pointer(address)` the way back; a pointer in no region is a
+  **trap that names it**, not a wrong address; a region is contiguous, so there is no edge to cross;
+- staging rewrites the sites that write a pointer into a tag (`AddDmaRefs`, `AddDmaCall`), the start of a detached buffer that
+  `DMAS_DetachCopy` keeps in an unsigned (the display-list records hold it as the chain address `dmas-dzg` writes into tags), and
+  the transfer start `func_00241728`, which takes the pointer. The decompilation can adopt the macro (the identity on the console)
+  and the rewrites go away;
+- the GIF channel's handler (`sly2_host_gif_attach`) walks a chain from `TADR` in these addresses (cnt, next, ref, refs, call, ret,
+  refe, end, the scratchpad flag in bit 63, the two-deep call stack) or a normal-mode run, and hands each run of quadwords to a
+  sink: where `renderer/direct` connects.
+
+`tests/test_sly2_host_dma.py` tests the translation and the walk, and `tests/test_sly2_dma_game_code.py` builds the game's own
+`DMAS` (`AddDmaCnt`, `AddDmaRefs`, `AddDmaCall`, `AddDmaEnd`, `Detach`) and its `func_00241728` and runs the chain through the device
+into a sink.
+
+What is still open:
+
+- **The game's heap.** Its allocator (`func_001AE168`, `PvAllocSwImpl__Fi`, the stack allocator) is a bump allocator over the range
+  from the end of the image to `0x02000000`, written in 32-bit integers that return `s32`: it has to be typed (route A) and given
+  a host region, which is then registered. Until then the regions are registered by hand, as the tests do.
+- **Sites left as they are:** `SaveSprBuf`'s argument list (the pointers pass through ints) and the uncached alias `| 0x20000000`
+  (`SaveSprBuf`, `CMpeg_Start`).
+- **The sink is not the renderer yet.** The packets reach it; decoding them into `renderer/direct` is the next step.
 
 ## How far from linking
 

@@ -69,6 +69,9 @@ card, an unformatted card, the handle limit, path safety, and `Format` that only
 `cd_services.{h,cpp}` replace Sly 2's CD library with reads from the disc image (cooked or raw, through `runtime/disc_reader.cpp`, which Sly 1 shares);
 `tests/test_sly2_host_cd.py` builds synthetic images and replays the game's read loop and its disc check.
 
+`dma_address.{h,cpp}` give the DMA its view of memory (registered regions, synthetic 31-bit addresses, a trap for a pointer in none) and walk
+the GIF channel's chains into a sink; `tests/test_sly2_host_dma.py` tests it and `tests/test_sly2_dma_game_code.py` runs the game's own `DMAS` through it.
+
 `mmio.{h,cpp}` and `include/sly2_host_mmio.h` are the register model: the SDK's fixed-address hardware accesses (DMA, interrupt
 controller, GS) go to a block of host memory that a device thread drives; `tests/test_sly2_host_mmio.py` tests it and
 `tests/test_sly2_mmio_game_code.py` runs the game's own DMA and GS setup against it.
