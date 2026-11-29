@@ -65,6 +65,9 @@ CATEGORY_UNMATCHED = "no matched C yet"
 CATEGORY_UNKNOWN = "unnamed, unknown"
 RESOLVED = (CATEGORY_HOST, CATEGORY_LIBC, CATEGORY_RUNTIME)
 RUNTIME = re.compile(r"^(?:__cxa_|_Unwind_|__gxx_|_ZSt|_ZNSt|_Znw|_Zna|_Zdl|_Zda|__dso_handle|__cxx)")
+# a file that calls a function another file defines declares it under the function's name and the address of that call's file
+# (`EndDmaCnt__4DMAS_157348`): the decompilation's own link resolves it by address, a host link by the name without it
+ADDRESS_SUFFIX = re.compile(r"^(?P<base>[A-Za-z_]\w*?)_[0-9A-F]{6}$")
 GCC2_METHOD = re.compile(r"^(?P<method>[A-Za-z_]\w*?)__(?P<length>\d+)(?P<rest>.*)$")
 FAKEABLE = (CATEGORY_BLOCKER, CATEGORY_FAILED_UNIT, CATEGORY_LEFT_OUT, CATEGORY_UNMATCHED, CATEGORY_UNKNOWN)
 
@@ -171,6 +174,14 @@ def load_metadata(source):
     return metadata
 
 
+def suffix_target(base, defined, mangled_defined):
+    """The one definition of the function an address-suffixed name stands for, or None."""
+    if base in defined:
+        return base
+    found = mangled_defined.get(base)
+    return found[0] if found and len(found) == 1 else None
+
+
 def alias_target(symbol, defined, mangled_defined, methods):
     """The one symbol a linkage mismatch should be an alias of, or None when it is ambiguous or not a mismatch.
 
@@ -181,6 +192,11 @@ def alias_target(symbol, defined, mangled_defined, methods):
     if parts is not None:
         found = methods.get((parts[-1], parts[-2])) if methods else None
         return found[0] if found and len(found) == 1 else None
+    suffixed = ADDRESS_SUFFIX.match(symbol)
+    if suffixed is not None:
+        found = suffix_target(suffixed.group("base"), defined, mangled_defined)
+        if found is not None:
+            return found
     base = mangled_base(symbol)
     if base is not None:
         return base if base in defined else None
@@ -201,6 +217,11 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
         found = methods.get((parts[-1], parts[-2]))
         if found:
             return CATEGORY_MISMATCH, "called as a C++ method, defined as " + (found[0] if len(found) == 1 else "%d overloads" % len(found))
+    suffixed = ADDRESS_SUFFIX.match(symbol)
+    if suffixed is not None:
+        found = suffix_target(suffixed.group("base"), defined, mangled_defined)
+        if found is not None:
+            return CATEGORY_MISMATCH, "declared with the address of its caller's file, defined as " + found
     base = mangled_base(symbol)
     if base is not None:
         if base in defined:
