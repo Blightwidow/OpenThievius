@@ -143,6 +143,42 @@ class VariableArgumentsTest(unittest.TestCase):
         self.assertNotIn("variable arguments", counts)
 
 
+class RegisterAddressTest(unittest.TestCase):
+    def adapt(self, text, relative="sdk/example.cpp"):
+        return stage_sly2.adapt_unit(text, relative)
+
+    def test_a_cast_of_a_register_constant_becomes_the_same_place_in_the_host_block(self):
+        text, counts = self.adapt("void f(void) { *(volatile u32 *)0x1000F590 = *(volatile unsigned *)0x1000F520 | 1; }\n")
+        self.assertIn("*(volatile u32 *)SLY2_MMIO(0x1000F590) = *(volatile unsigned *)SLY2_MMIO(0x1000F520) | 1;", text)
+        self.assertTrue(text.startswith('#include "sly2_host_mmio.h"\n'))
+        self.assertEqual(counts["register addresses"], 2)
+
+    def test_the_gs_registers_and_the_end_of_the_range(self):
+        text, _ = self.adapt("void f(void) { *(volatile u64 *)0x12001000 = 0x200; *(s64 *)0x12002000 = 1; }\n")
+        self.assertIn("(volatile u64 *)SLY2_MMIO(0x12001000)", text)
+        self.assertIn("(s64 *)0x12002000", text)
+
+    def test_a_constant_that_is_a_value_and_not_cast_to_a_pointer_is_left_alone(self):
+        text, counts = self.adapt("void f(s64 *tag) { *(s64 *)tag = 0x10000000; *tag |= 0x11000000; }\n")
+        self.assertNotIn("SLY2_MMIO", text)
+        self.assertNotIn("register addresses", counts)
+
+    def test_the_dma_channel_table_keeps_its_string_words_as_a_symbol_of_their_own(self):
+        table = ("unsigned int D_002C6710[16] = {0x10008000, 0x10009000, 0x1000a000, 0x1000b000, 0x1000b400, 0x1000c000, "
+                 "0x1000c400, 0x1000c800, 0x1000d000, 0x1000d400, 0, 0, 0x49497350, 0x6362696c, 0x20647664, 0x30303033};\n")
+        text, counts = self.adapt(table, "data/sdk.cpp")
+        self.assertIn("void *D_002C6710[10] = {SLY2_MMIO(0x10008000),", text)
+        self.assertIn("unsigned int D_002C6738[6] = {0, 0, 0x49497350, 0x6362696c, 0x20647664, 0x30303033};", text)
+        self.assertEqual(counts["DMA channel table"], 1)
+
+    def test_the_dma_channel_handles_become_pointers(self):
+        text, counts = self.adapt("s32 sceDmaGetChan(s32);\nextern s32 g_2de59c;\nextern s32 other;\n")
+        self.assertIn("void *sceDmaGetChan(s32);", text)
+        self.assertIn("extern void *g_2de59c;", text)
+        self.assertIn("extern s32 other;", text)
+        self.assertEqual(counts["DMA channel handles"], 2)
+
+
 class TypedUnitTest(unittest.TestCase):
     def test_each_typed_unit_names_a_file_and_replaces_it_with_something_different(self):
         for file, (original, replacement) in stage_sly2.TYPED_UNITS.items():

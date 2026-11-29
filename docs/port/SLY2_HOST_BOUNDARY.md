@@ -96,9 +96,25 @@ Left on purpose, to be replaced as modules rather than function by function:
   interrupt handler directly), whose job `SetAlarm` and the kernel's timer thread do on a host;
 - the **IOP reboot** (`func_00239198`), which has nothing to reboot.
 
-The SDK also reads and writes hardware registers directly in matched C (for example the timer registers at `0x10001010`
-and the GS at `0x12001000`). A host build needs those either behind a device model or inside a replaced module; which is
-the open design decision of the Sly 2 port.
+The SDK also reads and writes hardware registers directly in matched C: the DMA channels and controller (`0x10008000` to
+`0x1000E0FF`), the interrupt controller (`0x1000F5xx`), the IPU (`0x10002000`), the timers and the GS (`0x12000000`,
+`0x12001000`), in 50 source files. A 64-bit macOS host cannot map those addresses, so the decision is taken: a device model.
+Staging rewrites every cast of a constant in that space, `(volatile u32 *)0x1000F590`, to the same place in one block of host
+memory (`SLY2_MMIO(0x1000F590)`, `include/sly2_host_mmio.h`; the block is a zero-filled global, so the data tables that hold
+register addresses can hold it too), 175 sites in all, and `mmio.cpp` gives the block its behaviour. The table of the DMA
+channels' register blocks holds pointers into it, and `sceDmaGetChan` and the variables that keep its result are pointers.
+
+The device is a thread that watches the ten channels. When the game sets `STR` in a channel's `CHCR`, it runs the channel's
+handler (`sly2_host_dma_set_handler`: where the GIF channel will feed the renderer), clears `STR`, sets the channel's bit in
+`D_STAT` and raises its DMAC interrupt in the kernel model; a channel with no handler finishes at once and moves nothing. The
+GS display registers the game writes are read back for the display. `tests/test_sly2_mmio_game_code.py` builds the game's own
+`sceDmaReset`, `sceDmaPutEnv`, `sceDmaGetChan` and `sceGsPutDispEnv` against it, and `tests/test_sly2_host_mmio.py` tests the
+device alone.
+
+What this does not solve: the DMA tags the game builds hold buffer addresses in a 31-bit field (`AddDmaRefs`: `cqw | 0x40000000
+| (sptr)pqw << 32`), the functions that start a transfer take the tag address as an `s32`, and the DMA-visible memory (tag
+buffers, GIF data, textures) is allocated by the game. Walking those tags needs the arena the next step builds: one host region
+for everything the DMA and the GS see, whose offsets are the addresses the tags hold.
 
 ## How far from linking
 
