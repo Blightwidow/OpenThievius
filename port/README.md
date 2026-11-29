@@ -71,6 +71,8 @@ card, an unformatted card, the handle limit, path safety, and `Format` that only
 
 `varargs.cpp` and `include/sly2_host_varargs.h` give the game's variadic functions the EE's 8-byte argument slots from the
 host's own `va_list`; `tests/test_sly2_host_varargs.py` covers formats, `*` widths, `long long`, doubles and pointer lists.
+`tests/test_sly2_printf_game_code.py` runs the game's own printf core (`sdk/fun_00235b08.c`) on those slots and compares 12
+formats with the host's snprintf (the float formatter is not matched yet, so no `%f`).
 
 [docs/port/SLY2_HOST_BOUNDARY.md](../docs/port/SLY2_HOST_BOUNDARY.md) records where the Sly 2 host replaces the
 console (the IOP at its clients, the kernel by `kernel.cpp`) and what is left to decide.
