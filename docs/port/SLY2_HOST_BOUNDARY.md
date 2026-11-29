@@ -179,6 +179,15 @@ It also found a bug in the kernel model: the game's `NewSema` and the kernel's o
 initial count at +8 of the parameter block (the EE's layout), the decompilation's SDK files name those two words the other way round,
 and the kernel model had followed the names, so a semaphore the game made empty started full.
 
+`tests/test_sly2_frame_loop.py` puts the pieces together as far as they go. A guest thread of the kernel model runs what the game's frame
+loop does each frame with the game's own code: its `DMAS` builds the chain, `func_00241728` starts it, `SwapGsBuffers` waits for the
+vertical blank, swaps the display environments and waits for the GIF path. The main thread owns the window and pumps the driver. A
+triangle moves four pixels a frame for forty frames: the driver shows 39 of them, one each tick, the leftmost lit column goes from 220 to
+376 and never moves left (a late tick may show two steps at once, so the test asks for monotonic motion over more than 100 pixels,
+not for every step). The game's `StartupGs` is not run: its clear packets and draw environments are built with `GIFS`, whose layout
+and virtual call do not work on a 64-bit host until the decompilation types them, so the test sets up what `StartupGs` leaves (the
+display environments, the semaphore, the handler) itself and puts its own packet where the game's draw lists would go.
+
 What is still open:
 
 - **The game's heap.** Its allocator (`func_001AE168`, `PvAllocSwImpl__Fi`, the stack allocator) is a bump allocator over the range
