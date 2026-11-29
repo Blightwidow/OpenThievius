@@ -54,6 +54,14 @@ directory the port made as a card. The port inserts a card with `sly2_host_memca
 and `McWrite.cpp` declare the buffer parameter of `sceMcRead` and `sceMcWrite` as `s32`, which truncates a 64-bit pointer: one
 of the cast sites of the width report that has to be fixed before these run in a 64-bit build.
 
+`cd_services.{h,cpp}` replaces the CD calls (`sceCdRead`, `sceCdSync`, `sceCdGetError`, `sceCdBreak`, `sceCdMmode`,
+`sceCdGetDiskType`, `sceCdDiskReady`, `sceCdGetReadPos`, and the address-named aliases the retail symbol table gives them at
+their call sites) with reads from the player's disc image, cooked (2048-byte sectors) or raw (2352, Mode 1 or Mode 2).
+The game's own code fixes the conventions: `sceCdRead` returns 1 when a read is accepted and 0 when not (the game syncs, reads
+the error and tries again, so with no disc it retries until one is opened), `sceCdSync(0)` waits and returns 0 and any other
+mode returns 1 while a read runs (reads finish at once here), and `sceCdGetDiskType` must return `0x14`, a PS2 DVD. Reading
+the real image also makes the game's disc check (`UpdateCd` reads one sector and compares a sum over it) pass.
+
 `backfills.{h,cpp}` holds the port-only versions of assembly functions in the game's and SDK's code that touch the
 hardware: the game clock's start-up (`StaticInitClock`, which reads the cycle counter and calls `InitClock`) and the
 handlers of hardware nothing raises on a host (the VIF1 interrupt, the MPEG output queue's write into the IPU, the SIF
