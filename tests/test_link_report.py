@@ -27,8 +27,10 @@ class SymbolNamesTest(unittest.TestCase):
 
     def test_gcc2_method_names_are_indexed_by_method_and_class(self):
         methods = link_report.gcc2_methods({"Decref__4CRef", "AddIntcHandler", "Update__FP3JOY", "Load__6SpriteP3Fnt"})
-        self.assertEqual(methods[("Decref", "CRef")], "Decref__4CRef")
-        self.assertEqual(methods[("Load", "Sprite")], "Load__6SpriteP3Fnt")
+        self.assertEqual(methods[("Decref", "CRef")], ["Decref__4CRef"])
+        self.assertEqual(methods[("Load", "Sprite")], ["Load__6SpriteP3Fnt"])
+        overloads = link_report.gcc2_methods({"Set__4CRefi", "Set__4CRefPc"})
+        self.assertEqual(overloads[("Set", "CRef")], ["Set__4CRefPc", "Set__4CRefi"])
         self.assertNotIn(("AddIntcHandler", ""), methods)
 
     def test_nm_output_gives_defined_and_undefined_symbols(self):
@@ -60,7 +62,7 @@ class ClassifyTest(unittest.TestCase):
         self.assertIn("McOpen", detail)
 
     def test_a_call_as_c_of_a_c_plus_plus_function_is_a_linkage_mismatch(self):
-        self.assertEqual(self.classify("McOpen", mangled={"McOpen": "_Z6McOpeni"})[0], link_report.CATEGORY_MISMATCH)
+        self.assertEqual(self.classify("McOpen", mangled={"McOpen": ["_Z6McOpeni"]})[0], link_report.CATEGORY_MISMATCH)
 
     def test_a_method_called_by_its_clang_name_but_defined_gcc2_style_is_a_linkage_mismatch(self):
         methods = link_report.gcc2_methods({"Decref__4CRef"})
@@ -69,6 +71,20 @@ class ClassifyTest(unittest.TestCase):
 
     def test_a_method_nothing_defines_is_not_a_mismatch(self):
         self.assertEqual(self.classify("_ZN4CRef6DecrefEv", methods={})[0], link_report.CATEGORY_UNKNOWN)
+
+    def test_a_unique_candidate_gives_an_alias(self):
+        target = link_report.alias_target
+        self.assertEqual(target("_Z6McOpeni", {"McOpen"}, {}, {}), "McOpen")
+        self.assertEqual(target("McOpen", set(), {"McOpen": ["_Z6McOpeni"]}, {}), "_Z6McOpeni")
+        self.assertEqual(target("_ZN4CRef6DecrefEv", set(), {}, {("Decref", "CRef"): ["Decref__4CRef"]}), "Decref__4CRef")
+
+    def test_overloads_and_missing_definitions_give_no_alias(self):
+        target = link_report.alias_target
+        self.assertIsNone(target("McOpen", set(), {"McOpen": ["_Z6McOpeni", "_Z6McOpenf"]}, {}))
+        self.assertIsNone(target("_ZN4CRef3SetEi", set(), {}, {("Set", "CRef"): ["Set__4CRefi", "Set__4CRefPc"]}))
+        self.assertIsNone(target("_Z6McOpeni", set(), {}, {}))
+        self.assertIsNone(target("_ZN4CRef6DecrefEv", set(), {}, {}))
+        self.assertIsNone(target("SomethingPlain", {"x"}, {}, {}))
 
     def test_only_functions_get_trap_stubs(self):
         for category in (link_report.CATEGORY_BLOCKER, link_report.CATEGORY_UNMATCHED, link_report.CATEGORY_UNKNOWN):
@@ -130,6 +146,46 @@ int f(void) { return func_00001000() + Unmatched() + InBad() + NoWhere() + D_000
         self.assertNotIn("Defined", categories)
         summary = link_report.summarise(result, 3)
         self.assertEqual(summary["still_missing"], len(result["missing"]) - 1)
+
+    def test_aliases_make_the_two_linkages_meet_and_the_program_runs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            staged = root / "staged"
+            (staged / "include").mkdir(parents=True)
+            (staged / "src").mkdir()
+            (staged / "src" / "callee.cpp").write_text("int McOpen(int x) { return x + 1; }\n")      # C++ linkage
+            (staged / "src" / "caller.c").write_text("extern int McOpen(int);\nint run(void) { return McOpen(41); }\n")
+            (staged / "src" / "cdef.c").write_text("int CFunc(int x) { return x * 2; }\n")            # C linkage
+            (staged / "src" / "ccaller.cpp").write_text("int CFunc(int);\nextern \"C\" int run2() { return CFunc(21); }\n")
+            source = root / "decomp"
+            (source / "src").mkdir(parents=True)
+            result = link_report.analyse(source, staged, root / "objects", set())
+            self.assertEqual(sorted(row["symbol"] for row in result["missing"]), ["McOpen", "_Z5CFunci"])
+            aliases = root / "aliases.c"
+            self.assertEqual(link_report.write_aliases(aliases, result), 2)
+            (root / "main.c").write_text('#include <stdio.h>\nint run(void);\nint run2(void);\n'
+                                         'int main(void) { printf("%d %d\\n", run(), run2()); return 0; }\n')
+            built = [str(path) for path in sorted((root / "objects").glob("*.o"))]
+            for name in ("aliases", "main"):
+                compiled = subprocess.run(["clang", "-w", "-c", str(root / (name + ".c")), "-o", str(root / (name + ".o"))],
+                                          capture_output=True, text=True)
+                self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            linked = subprocess.run(["clang++", *built, str(root / "aliases.o"), str(root / "main.o"), "-o", str(root / "program")],
+                                    capture_output=True, text=True)
+            self.assertEqual(linked.returncode, 0, linked.stderr)
+            ran = subprocess.run([str(root / "program")], capture_output=True, text=True)
+        self.assertEqual(ran.stdout.strip(), "42 42")
+
+    def test_the_summary_counts_what_aliases_would_settle(self):
+        rows = [
+            {"symbol": "a", "category": link_report.CATEGORY_MISMATCH, "detail": "", "units": 1, "alias": "x"},
+            {"symbol": "b", "category": link_report.CATEGORY_MISMATCH, "detail": "", "units": 1, "alias": ""},
+            {"symbol": "c", "category": link_report.CATEGORY_DATA, "detail": "", "units": 1, "alias": ""},
+            {"symbol": "d", "category": link_report.CATEGORY_HOST, "detail": "", "units": 1, "alias": ""},
+        ]
+        summary = link_report.summarise({"units": 1, "objects": 1, "failed": {}, "defined": 0, "missing": rows}, 3)
+        self.assertEqual((summary["still_missing"], summary["aliasable"], summary["ambiguous_mismatches"],
+                          summary["still_missing_with_aliases"]), (3, 1, 1, 2))
 
     def test_stubs_trap_the_missing_functions_and_name_them(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -75,10 +75,12 @@ console (the IOP at its clients, the kernel by `kernel.cpp`) and what is left to
 included), compiles every unit to an object, and counts the symbols a link would need that nothing defines, each classified
 by what sly2-decomp records (linkage mismatch, data, blocker, a unit that failed, no matched C yet, unknown). `--stubs`
 writes traps for the missing functions (`port/sly2/host/trap.cpp` stops the run naming the first one called), so a link can
-close before every function exists:
+close before every function exists. `--aliases` writes tail-jump aliases that settle the linkage mismatches (where the
+code calls a function by its C name and the definition was compiled as C++, or the reverse), made only where there is
+one candidate:
 
 ```sh
-python3 port/tools/link_report.py --source /path/to/sly2-decomp --out build/port/sly2-link [--tsv missing.tsv] [--stubs traps.c]
+python3 port/tools/link_report.py --source /path/to/sly2-decomp --out build/port/sly2-link [--tsv missing.tsv] [--stubs traps.c] [--aliases aliases.c]
 ```
 
 `sly2.py hostable` sorts the matched C by what a host build needs from the port (plain C, C that uses
