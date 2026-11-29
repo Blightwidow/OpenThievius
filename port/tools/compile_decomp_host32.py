@@ -2751,6 +2751,8 @@ def main(argv=None):
     parser.add_argument("--out", required=True, type=Path, help="staged source and object output directory")
     parser.add_argument("--port", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--cxx", default="c++")
+    parser.add_argument("--stage-only", action="store_true",
+                        help="write the staged sources and stop: compile nothing (for measuring them)")
     parser.add_argument("--trace-functions", action="store_true",
                         help="add targeted startup state traces without instrumenting game calls")
     parser.add_argument("--trace-notifier", action="store_true",
@@ -6022,6 +6024,8 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
             adapted = ('extern "C" void openrac_native_window_frame_complete();\n' +
                        adapted)
         staged.write_text(adapted, encoding="utf-8")
+        if args.stage_only:
+            continue
         unit_flags = flags.copy()
         if rel.as_posix() == "main/0016C000.cpp":
             # Avoid depending on the host's optional 32-bit libc headers.
@@ -6034,6 +6038,11 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
             warnings += proc.stderr.count("warning:")
             if proc.stderr:
                 print(proc.stderr, file=sys.stderr, end="")
+
+    if args.stage_only:
+        print(f"Staged {len(sources)} Sly host C++ units without compiling them")
+        print(f"staged sources: {staged_root}")
+        return 0
 
     backfill_objects = objects_root / "port_native"
     if backfill_objects.exists():

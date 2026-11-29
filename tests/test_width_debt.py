@@ -136,6 +136,24 @@ class WidenTest(unittest.TestCase):
             self.widen("typedef int sptr;\n")
 
 
+@unittest.skipUnless(shutil.which("clang"), "needs Clang")
+class StagedMeasurementTest(unittest.TestCase):
+    def test_reports_a_pointer_cast_that_only_fails_on_64_bit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "decomp"
+            (source / "include").mkdir(parents=True)
+            (source / "src" / "main").mkdir(parents=True)
+            staged = root / "staged"
+            (staged / "include").mkdir(parents=True)
+            (staged / "main").mkdir()
+            (staged / "main" / "thing.cpp").write_text("u32 Narrow(void* pointer) { return (u32)pointer; }\n"
+                                                        "uptr Wide(void* pointer) { return (uptr)pointer; }\n")
+            sites, unit_count = width_debt.staged_width_debt(staged, source, ROOT / "port")
+        self.assertEqual(unit_count, 1)
+        self.assertEqual(sites, [("main/thing.cpp", 1, width_debt.KIND_POINTER_TO_INT)])
+
+
 @unittest.skipUnless(shutil.which("clang") and (ROOT.parent / "sly1-decomp" / "tools" / "modern_check.py").exists(),
                      "needs Clang and a sly1-decomp checkout beside this one")
 class MeasurementTest(unittest.TestCase):

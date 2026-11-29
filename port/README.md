@@ -34,6 +34,14 @@ It writes nothing into the checkout:
 python3 port/tools/width_debt.py [--source /path/to/sly1-decomp] [--json]
 ```
 
+The port compiles its own staged copy of the decomposition, not the checkout. To measure
+what its rewrites still leave (with `host_abi64.h`, the 64-bit twin of `host_abi.h`):
+
+```sh
+python3 port/tools/compile_decomp_host32.py --source /path/to/sly1-decomp --out build/port/host32 --stage-only
+python3 port/tools/width_debt.py --staged build/port/host32/staged
+```
+
 It is a planning/status tool, not a host build. The host build and its current
 limits are described in [the port roadmap](../docs/port/ROADMAP.md).
 

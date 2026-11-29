@@ -277,6 +277,61 @@ def layout_causes(modern_check, clang, mirror):
     return {cause: sorted(rows, key=lambda row: row["type"]) for cause, rows in causes.items()}
 
 
+def staged_flags(source, port, staged_root, abi_header):
+    """Clang flags for a staged unit, as port/tools/compile_decomp_host32.py compiles it."""
+    flags = ["-fsyntax-only", "-ferror-limit=0", "-fno-color-diagnostics", "-fno-spell-checking",
+             "-std=gnu++20", "-fno-exceptions", "-fno-rtti", "-flax-vector-conversions",
+             "-Wno-everything", "-include", str(abi_header)]
+    names_header = source / "include" / "names.h"
+    if names_header.is_file():
+        flags += ["-include", str(names_header)]
+    return flags + ["-I", str(port / "sly1" / "host32" / "include"), "-I", str(staged_root / "include"),
+                    "-I", str(source / "include")]
+
+
+def compile_staged_unit(clang, staged_unit, staged_root, source, port, target, abi_header):
+    """{(file, line, kind): ''} for one staged unit, with files named relative to the staged tree."""
+    relative = staged_unit.relative_to(staged_root)
+    command = ([clang, "--target=" + target] + staged_flags(source, port, staged_root, abi_header)
+               + WIDTH_WARNINGS
+               + ["-I", str(source / "src" / relative.parent), "-x", "c++", str(staged_unit)])
+    result = subprocess.run(command, capture_output=True, text=True)
+    sites = {}
+    for path, line, kind, _ in parse_diagnostics(result.stderr):
+        absolute = Path(path)
+        for base in (staged_root, source):
+            try:
+                path = str(absolute.relative_to(base))
+                break
+            except ValueError:
+                continue
+        sites[(path, line, kind)] = ""
+    return sites
+
+
+def staged_width_debt(staged_root, source, port):
+    """The sites that fail only on x86-64 in the staged sources: [(file, line, kind)] and the unit count.
+
+    Each unit is compiled twice, syntax only: for i386 with host_abi.h (the control) and for
+    x86-64 with host_abi64.h. The staged sources are what the port compiles, so this is what its
+    own rewrites have not yet fixed."""
+    clang = clang_executable()
+    units = sorted(path for path in staged_root.rglob("*") if path.suffix in (".c", ".cpp")
+                   and path.relative_to(staged_root).parts[0] != "include")
+
+    def both(unit):
+        control = compile_staged_unit(clang, unit, staged_root, source, port, CONTROL_TARGET, port / "sly1" / "host_abi.h")
+        host = compile_staged_unit(clang, unit, staged_root, source, port, HOST_TARGET, port / "sly1" / "host_abi64.h")
+        return control, host
+
+    control, host = {}, {}
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        for unit_control, unit_host in pool.map(both, units):
+            control.update(unit_control)
+            host.update(unit_host)
+    return sorted(site for site in host if site not in control), len(units)
+
+
 def widen_address_integers(mirror):
     """Make sptr and uptr as wide as a pointer in the mirrored copy, whatever the header says."""
     header = Path(mirror) / "include" / "common.h"
@@ -388,15 +443,37 @@ def print_report(report, top):
         print("    %s: expected %#x, i386 %#x, x86-64 %#x" % (row["type"], row["expected"], row["control"], row["host"]))
 
 
+def print_staged_report(sites, unit_count, top):
+    by_kind = collections.Counter(kind for (_, _, kind) in sites)
+    by_file = collections.Counter(path for (path, _, _) in sites)
+    print("staged units compiled: %d; sites that fail only on x86-64: %d in %d files"
+          % (unit_count, len(sites), len(by_file)))
+    for kind in KINDS:
+        print("  %-24s %d" % (kind, by_kind[kind]))
+    print("files with most sites:")
+    for path, count in by_file.most_common(top):
+        print("  %4d %s" % (count, path))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--source", help="sly1-decomp checkout (or OPENTHIEVIUS_SOURCE_SLY1)")
+    parser.add_argument("--staged", type=Path, metavar="DIR",
+                        help="measure the staged sources instead (the <out>/staged directory that "
+                             "compile_decomp_host32.py --stage-only wrote)")
     parser.add_argument("--json", action="store_true", help="print machine-readable JSON")
     parser.add_argument("--top", type=int, default=15, help="files to list (default 15)")
     args = parser.parse_args(argv)
     source = Path(args.source or os.environ.get("OPENTHIEVIUS_SOURCE_SLY1") or DEFAULT_SOURCE).expanduser().resolve()
     if not source.is_dir():
         raise SystemExit("error: %s is not a directory" % source)
+    if args.staged:
+        sites, unit_count = staged_width_debt(args.staged.expanduser().resolve(), source, ROOT / "port")
+        if args.json:
+            print(json.dumps({"units": unit_count, "sites": sites}, indent=2))
+        else:
+            print_staged_report(sites, unit_count, args.top)
+        return 0
     measurement = width_debt(source)
     text_totals, text_files = text_survey(source, load_modern_check(source))
     report = summarise(measurement, text_totals, text_files)
