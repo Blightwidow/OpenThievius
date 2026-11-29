@@ -72,6 +72,45 @@ class TextSearchTest(unittest.TestCase):
         self.assertEqual(width_debt.directory_of("include/player.h"), "include")
 
 
+class LayoutCauseTest(unittest.TestCase):
+    def test_a_right_size_is_not_a_failure(self):
+        self.assertIsNone(width_debt.layout_cause(0x40, 0x40, 0x40, False))
+
+    def test_a_class_with_virtuals_is_polymorphic_first(self):
+        self.assertEqual(width_debt.layout_cause(0x40, 0x40, 0x48, True), width_debt.CAUSE_POLYMORPHIC)
+
+    def test_right_on_i386_and_wrong_on_x86_64_is_pointer_width(self):
+        self.assertEqual(width_debt.layout_cause(0x40, 0x40, 0x48, False), width_debt.CAUSE_POINTER_WIDTH)
+
+    def test_wrong_on_i386_too_is_other(self):
+        self.assertEqual(width_debt.layout_cause(0x40, 0x3C, 0x48, False), width_debt.CAUSE_OTHER)
+
+    def test_a_header_that_needs_its_includer_is_not_reliable(self):
+        broken = "include/x.h:24:5: error: unknown type name 'PlacedObject'\n"
+        failing_check = "include/x.h:30:35: error: 'check_X' declared as an array with a negative size\n"
+        probe = "p.cpp:3:1: error: implicit instantiation of undefined template 'Size<8>'\n"
+        self.assertTrue(width_debt.probe_is_reliable(failing_check + probe))
+        self.assertFalse(width_debt.probe_is_reliable(broken + probe))
+
+    def test_size_checks_are_read_from_a_header(self):
+        with tempfile.TemporaryDirectory() as mirror:
+            header = Path(mirror) / "include" / "thing.h"
+            header.parent.mkdir()
+            header.write_text("typedef char check_Thing[sizeof(Thing) == 0x20 ? 1 : -1];\n"
+                              "typedef char check_Other[sizeof(Ns::Other) == 12 ? 1 : -1];\n")
+            self.assertEqual(width_debt.layout_checks(mirror),
+                             [("include/thing.h", [("Thing", 0x20), ("Ns::Other", 12)])])
+
+    def test_probe_results_are_read_from_clang_errors(self):
+        stderr = ("p.cpp:3:1: error: implicit instantiation of undefined template 'Size<72>'\n"
+                  "p.cpp:4:1: error: implicit instantiation of undefined template 'Poly<false>'\n"
+                  "p.cpp:5:1: error: implicit instantiation of undefined template 'Size<8>'\n"
+                  "p.cpp:6:1: error: implicit instantiation of undefined template 'Poly<true>'\n")
+        found = [(m.group("probe"), (int(m.group("line")) - width_debt.PROBE_FIRST_LINE) // 2, m.group("value"))
+                 for m in width_debt.PROBE_RESULT.finditer(stderr)]
+        self.assertEqual(found, [("Size", 0, "72"), ("Poly", 0, "false"), ("Size", 1, "8"), ("Poly", 1, "true")])
+
+
 class WidenTest(unittest.TestCase):
     NARROW = "typedef s32 sptr;\ntypedef u32 uptr;\n"
     CHOOSING = ("#if defined(__SIZEOF_POINTER__) && __SIZEOF_POINTER__ > 4\n"
@@ -101,9 +140,10 @@ class WidenTest(unittest.TestCase):
                      "needs Clang and a sly1-decomp checkout beside this one")
 class MeasurementTest(unittest.TestCase):
     def test_widening_the_address_integers_never_adds_sites(self):
-        debt, unit_count, _ = width_debt.width_debt(ROOT.parent / "sly1-decomp")
-        self.assertGreater(unit_count, 0)
-        self.assertLessEqual(len(debt["pointer-wide"]), len(debt["as is"]))
+        measurement = width_debt.width_debt(ROOT.parent / "sly1-decomp")
+        self.assertGreater(measurement["units"], 0)
+        self.assertLessEqual(len(measurement["debt"]["pointer-wide"]), len(measurement["debt"]["as is"]))
+        self.assertIn(width_debt.CAUSE_POINTER_WIDTH, measurement["layout_causes"])
 
 
 if __name__ == "__main__":
