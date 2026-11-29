@@ -15,6 +15,17 @@ PROGRAM = r"""
 #include <string.h>
 #include "kernel.h"
 #include "sdk_services.h"
+#include "backfills.h"
+
+unsigned char g_2dded0[0x60];
+static int init_clock_calls;
+extern "C" void InitClock(int *clock) {
+    float f[0x60 / 4];
+    memcpy(f, g_2dded0, sizeof f);
+    printf("InitClock called with the clock %d: rate %.1f copy %.1f factors %.1f %.1f\n", (void *)clock == (void *)g_2dded0,
+           f[2], f[3], f[6], f[14]);
+    ++init_clock_calls;
+}
 
 static int semaphore;
 static int other_semaphore;
@@ -273,6 +284,19 @@ int main(int argc, char **argv) {
         RFU116_SetSyscall_4(1, 2);
         _InitTLB();
         printf("handlers %d %d %d, deci2 %d\n", RFU091(3), RFU091_2(3), RFU091_3(3), Deci2Call(0x10, 0));
+    } else if (!strcmp(scenario, "static_init_clock")) {
+        memset(g_2dded0, 0xAA, sizeof g_2dded0);
+        StaticInitClock();
+        uint64_t ticks, start;
+        memcpy(&ticks, g_2dded0 + 0x48, 8);
+        memcpy(&start, g_2dded0 + 0x50, 8);
+        printf("calls %d, ticks written %d, start at or before ticks %d\n", init_clock_calls, ticks != 0, start <= ticks);
+        printf("untouched byte %02x, byte after the ticks %02x\n", g_2dded0[0x44], g_2dded0[0x58]);
+    } else if (!strcmp(scenario, "hardware_handlers_do_nothing")) {
+        printf("vif1 %d\n", Vif1InterruptHandler(5));
+        CbWrite__15CQueueOutputIpuiPv(0, 4096, 0);
+        func_00242E48(0);
+        Say("returned");
     } else if (!strcmp(scenario, "exit")) {
         Say("leaving");
         _Exit(7);
@@ -327,6 +351,10 @@ SCENARIOS = {
     "gs_registers": ["imr ff00", "previous ff00", "imr now 100", "crt 0 -> 1 1 2 3"],
     "refer_sema_status": ["refer 1", "count 0 max 4 initial 0 waiting 1", "count 1 max 5 initial 2 waiting 0"],
     "kernel_patching_calls_do_nothing": ["handlers 0 0 0, deci2 -1"],
+    "static_init_clock": ["InitClock called with the clock 1: rate 1.0 copy 1.0 factors 1.0 1.0",
+                          "calls 1, ticks written 1, start at or before ticks 1",
+                          "untouched byte aa, byte after the ticks aa"],
+    "hardware_handlers_do_nothing": ["vif1 -1", "returned"],
     "exit": ["leaving"],
     "clock": ["monotonic 1", "memory 33554432"],
 }
@@ -340,7 +368,7 @@ class HostKernelTest(unittest.TestCase):
         build = Path(cls.directory.name)
         (build / "program.cpp").write_text(PROGRAM)
         command = ["clang++", "-std=c++20", "-Wno-everything", "-I", str(HOST), str(build / "program.cpp"),
-                   str(HOST / "kernel.cpp"), str(HOST / "sdk_services.cpp"), "-o", str(build / "program")]
+                   str(HOST / "kernel.cpp"), str(HOST / "sdk_services.cpp"), str(HOST / "backfills.cpp"), "-o", str(build / "program")]
         result = subprocess.run(command, capture_output=True, text=True)
         if result.returncode:
             raise RuntimeError(result.stderr)

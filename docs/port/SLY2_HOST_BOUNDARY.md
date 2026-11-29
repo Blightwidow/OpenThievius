@@ -34,6 +34,16 @@ queued, none is pending, and the two handshake registers are storage.
 counter, a timer for delays) with a deterministic scheduler, and `sdk_services.{h,cpp}` the small SDK calls for the
 OSD configuration, the GS interrupt mask, the video mode and the SIF registers. `sly2.py services` reports what is left.
 
+`backfills.{h,cpp}` holds the port-only versions of assembly functions in the game's and SDK's code that touch the
+hardware: the game clock's start-up (`StaticInitClock`, which reads the cycle counter and calls `InitClock`) and the
+handlers of hardware nothing raises on a host (the VIF1 interrupt, the MPEG output queue's write into the IPU, the SIF
+command callback).
+
+Five referenced blockers are still open, each for a reason: `func_00239598` (searches kernel memory; its caller loops
+until two searches agree), `func_00235478` (the SDK's interrupt-context completion notifier over its own ring buffer and
+semaphore, to go with the IOP replacement), `func_00239F28` and `AddIntcHandler2` (the alarm and timer module), and
+`sceGsSetDefClear` (builds a GS clear packet, which belongs with the renderer's packet design).
+
 Left on purpose, to be replaced as modules rather than function by function:
 
 - the SDK's **kernel patching** (`InitExecPS2`, `InitAlarm` and their kin copy code into kernel memory and install syscall

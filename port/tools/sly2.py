@@ -216,7 +216,7 @@ def write_classified(path, classified):
             writer.writerow([row["address"], row["name"], row["size"], row["file"], name])
 
 
-HOST_HEADERS = tuple(Path(__file__).resolve().parents[1] / "sly2" / "host" / name for name in ("kernel.h", "sdk_services.h"))
+HOST_HEADERS = tuple(Path(__file__).resolve().parents[1] / "sly2" / "host" / name for name in ("kernel.h", "sdk_services.h", "backfills.h"))
 SERVICE_DECLARATION = re.compile(r"^(?:[A-Za-z_]\w*[ \t*]+)+\**(\w+)\(", re.MULTILINE)
 SERVICE_CONTROLS = "sly2_host_"
 
