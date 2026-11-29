@@ -69,6 +69,9 @@ card, an unformatted card, the handle limit, path safety, and `Format` that only
 `cd_services.{h,cpp}` replace Sly 2's CD library with reads from the disc image (cooked or raw, through `runtime/disc_reader.cpp`, which Sly 1 shares);
 `tests/test_sly2_host_cd.py` builds synthetic images and replays the game's read loop and its disc check.
 
+`direct_display.{h,cpp}` connect that hook to `renderer/direct`'s GIF interpreter, which turns the packets into draws (no GL call);
+`tests/test_sly2_direct_renderer.py` builds the renderer sources and checks a triangle and a sprite from the game's own DMAS.
+
 `gs_bridge.{h,cpp}` feed the GIF channel's packets to the Sly 1 runtime's GIF parser, which decodes them into vertices and offers
 them to a renderer hook; `tests/test_sly2_gs_bridge.py` runs a triangle and a sprite from the game's own DMAS through it.
 
