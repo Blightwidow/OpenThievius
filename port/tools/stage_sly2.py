@@ -7,9 +7,9 @@ The decompilation is never edited (docs/port/DESIGN.md). This copies what a host
 into <out>/staged/ and rewrites the copy, the way compile_decomp_host32.py does for Sly 1. It is a
 skeleton: it stages only the plain C of `sly2.py hostable` and says what it left out and why.
 
-Selection. A source file is staged when every matched function it holds is plain (it uses no shared
-inline-assembly helper and is not a blocker) and it carries no assembly of its own. Files with
-helper-using functions wait for host versions of include/ps2inline.h and include/vu0inline.h.
+Selection. A source file is staged when every matched function it holds is plain or uses only the
+shared inline-assembly helpers (`sly2.py hostable`: plain, helper-vu, helper-mmi, helper-system) and it
+carries no assembly of its own. A file holding a function that is also a blocker is left out.
 
 Rewrites, each keyed to the text it expects and refusing to run when that text is gone:
 
@@ -21,8 +21,9 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    layout, which a host does not have (some are behind `__mips__`, some are not), and the
                    macros SLY2_SIZE_CHECK and SLY2_OFFSET_CHECK, which only lo.h defines and only for the EE,
                    are defined empty in types.h so the headers that use them still compile
-    helper headers include/ps2inline.h and include/vu0inline.h become empty stubs, since their
-                   inline assembly is for the EE; no staged file uses them
+    helper headers include/ps2inline.h and include/vu0inline.h are replaced by the port's host
+                   versions (port/sly2/host/include, with sly2_host_float.h), portable C over the PS2
+                   float model; the functions that use them link against port/sly2/host/ps2_float_c.cpp
 
 --check compiles every staged unit syntax-only with Clang for x86-64 without `__mips__`, which is the
 condition a real host build has (the layout assertions are behind it), and lists what still fails.
@@ -53,7 +54,9 @@ HOST_ASSERTION_MACROS = (
     "#endif\n"
 )
 LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\[.*\];[ \t]*$", re.MULTILINE)
-HELPER_STUB = "/* SPDX-License-Identifier: GPL-3.0-or-later */\n/* Host stub: the EE helpers are not staged yet. */\n#pragma once\n"
+HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
+HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h")
+STAGEABLE_CLASSES = frozenset({sly2.CLASS_PLAIN, "helper-vu", "helper-mmi", "helper-system"})
 SIZEOF_PADDING = re.compile(
     r"^[ \t]*u8[ \t]+(?P<name>\w+)\[[ \t]*(?P<offset>0x[0-9A-Fa-f]+|\d+)[ \t]*-[ \t]*"
     r"sizeof\([ \t]*(?:struct[ \t]+)?\w+[ \t]*\)[ \t]*\];[ \t]*$",
@@ -61,7 +64,7 @@ SIZEOF_PADDING = re.compile(
 )
 LOCAL_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\b")
 
-REASON_NOT_PLAIN = "holds a function that needs a helper, or a blocker"
+REASON_NOT_STAGEABLE = "holds a function that is also a blocker"
 REASON_LOCAL_ASSEMBLY = "carries inline assembly of its own"
 
 
@@ -74,8 +77,8 @@ def select_files(classified, read_source):
         functions[row["file"]] += 1
     staged, left_out = {}, {}
     for file, names in sorted(classes.items()):
-        if names != {sly2.CLASS_PLAIN}:
-            left_out[file] = REASON_NOT_PLAIN
+        if not names <= STAGEABLE_CLASSES:
+            left_out[file] = REASON_NOT_STAGEABLE
         elif LOCAL_ASSEMBLY.search(width_debt.without_comments(read_source(file))):
             left_out[file] = REASON_LOCAL_ASSEMBLY
         else:
@@ -124,7 +127,7 @@ def stage(source, out, classified):
         if relative == TYPES_HEADER:
             text = widen_address_integers(text)
         elif relative in sly2.HELPER_HEADERS:
-            text = HELPER_STUB
+            text = (HOST_HELPERS / header.name).read_text()
         else:
             text, dropped = drop_sizeof_padding(text)
             if dropped:
@@ -134,6 +137,7 @@ def stage(source, out, classified):
                 assertions_dropped[relative] = dropped
         (staged_root / relative).write_text(text)
 
+    shutil.copyfile(HOST_HELPERS / "sly2_host_float.h", staged_root / "include" / "sly2_host_float.h")
     for file in staged_files:
         destination = staged_root / "src" / file
         destination.parent.mkdir(parents=True, exist_ok=True)
