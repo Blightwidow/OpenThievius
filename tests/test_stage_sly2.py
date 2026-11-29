@@ -117,6 +117,32 @@ class UnitRewriteTest(unittest.TestCase):
         self.assertEqual(counts, {"operator new size": 1, "game main renamed": 1})
 
 
+class VariableArgumentsTest(unittest.TestCase):
+    def adapt(self, text):
+        return stage_sly2.adapt_unit(text, "sdk/example.c")
+
+    def test_a_format_variadic_asks_for_format_slots(self):
+        text, counts = self.adapt("int f(const char *format, ...) {\n    char *args = (char *)__builtin_next_arg(format) - 56;\n"
+                                  "    return func_00235B08(0, 0, 0, format, args);\n}\n")
+        self.assertIn("(char *)SLY2_FORMAT_ARGUMENTS(format);", text)
+        self.assertNotIn("__builtin_next_arg", text)
+        self.assertTrue(text.startswith('#include "sly2_host_varargs.h"\n'))
+        self.assertEqual(counts["variable arguments"], 1)
+
+    def test_a_consumer_before_the_call_still_makes_it_a_format(self):
+        text, _ = self.adapt("void f(int format, ...) {\n    func_00235B08(0, 0, 0, format, (char *)__builtin_next_arg(format) - 56);\n}\n")
+        self.assertIn("SLY2_FORMAT_ARGUMENTS(format)", text)
+
+    def test_any_other_variadic_reads_pointer_slots(self):
+        text, _ = self.adapt("void f(void *a, ...) {\n    char *ap = (char *)__builtin_next_arg(a) - 32;\n    g(ap);\n}\n")
+        self.assertIn("(char *)SLY2_POINTER_ARGUMENTS(a);", text)
+
+    def test_a_source_without_variable_arguments_is_left_alone(self):
+        text, counts = self.adapt("int f(void) { return 1; }\n")
+        self.assertEqual(text, "int f(void) { return 1; }\n")
+        self.assertNotIn("variable arguments", counts)
+
+
 class TypedUnitTest(unittest.TestCase):
     def test_each_typed_unit_names_a_file_and_replaces_it_with_something_different(self):
         for file, (original, replacement) in stage_sly2.TYPED_UNITS.items():

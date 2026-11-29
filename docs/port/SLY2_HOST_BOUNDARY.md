@@ -96,7 +96,7 @@ units compiling means more symbols referenced, so the total moved up while the s
 | data (`D_`, `RO_`, `B_`, `g_` globals) | 2,421 | the team's data-in-C work |
 | linkage mismatches (called as C++, defined as C, or the reverse, and gcc2-style method names) | 920 | `link_report.py --aliases`: tail-jump aliases between the names, one candidate each; with them 4,284 are still missing |
 | unnamed or unknown | 727 | read from retail, or the decompilation names them |
-| in a unit that failed to compile | 560 | the 82 units below |
+| in a unit that failed to compile | 560 | the 71 units below |
 | blockers (VU0 and the rest) | 318 | a host version each |
 | no matched C yet | 220 | the team's matching, or a trap |
 | in a file left out | 38 | the 8 left-out files |
@@ -104,19 +104,23 @@ units compiling means more symbols referenced, so the total moved up while the s
 The host services cover 64 more and libc and the runtime 10. Trap stubs close the function categories and fail by name on
 the first call; the data and the linkage mismatches are fixes, not code to fake.
 
-### The 82 units that do not compile
+### The 71 units that do not compile
 
 114 of the 196 that failed before are fixed. 113 were the port's own helper header including `<string.h>` after the
 decompilation had declared `memset` with a 32-bit size (the helpers use the compiler's builtin now), and 14 more by small
 staging rewrites: GCC's `<?` and `>?` on plain operands, `fabsf` and `strcpy` called with no declaration, `operator new` taking
 a 32-bit size, the game's `main` renamed so it cannot clash with the port's, and a host `vu0class.h` for `PlaneDistance`.
-What is left, and why it is left:
+What is left, and why it is left (the vararg units are fixed, which is the drop from 82 to 71):
 
 - **64 units turn a pointer into an `int`** (124 sites: `(s32)pslotso->aslot[3].paseg`, `(int)apv`). The result lands in 32-bit
   fields and arrays, so rewriting the cast would make the code compile and truncate addresses at run time, which is worse than
   failing. They need the fields typed in the decompilation (route A), and are counted in `width_debt.py`.
-- **10 use gcc 2.95's variable-argument builtin** (`__builtin_next_arg`, with the EE's 8-byte slots): the printf family needs a
-  host vararg model, not a rewrite.
+- **The 10 that used gcc 2.95's variable-argument builtin** (`__builtin_next_arg`, which gives the EE's register save area of
+  8-byte slots) are fixed with a host vararg model (`varargs.cpp`): staging replaces `__builtin_next_arg(last) - N` with the slots
+  built from the host's own `va_list`, by parsing the format string where a format follows (the printf core, `printf`,
+  `sprintf`, the SDK formatters), otherwise as pointer-sized slots (the save path builder, the splice list, `SaveSprBuf`).
+  Two limits: pointer slots read a fixed 24 slots, so the callers must stop at their own count or end marker, as retail's do;
+  and an argument that retail passes as an `int` holding a pointer is still a width-debt site in the decompilation.
 - **2 are gcc 2.95's setjmp-based exception runtime** (`__builtin_setjmp`), which the host's C++ runtime replaces.
 - The rest are single cases: a `return` named value, a function declared with two linkages, two calls through pointers whose
   types disagree.
