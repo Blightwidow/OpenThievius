@@ -13,8 +13,9 @@ never edited (docs/port/DESIGN.md).
 Two configurations are measured, because sly1-decomp's include/common.h says a port
 to 64-bit pointers changes only the two typedefs `sptr` and `uptr`:
 
-    as is        sptr and uptr are retail's 32-bit integers
-    pointer-wide sptr and uptr are as wide as a pointer (applied to a copy)
+    as is        the checkout's include/common.h: retail's 32-bit integers, or as wide
+                 as the compiler's pointer once the header chooses by pointer size
+    pointer-wide sptr and uptr are as wide as a pointer (forced on a copy)
 
 The report counts, by unique (file, line):
 
@@ -178,14 +179,21 @@ def compile_all(modern_check, clang, mirror, target):
     return merged
 
 
+# include/common.h as it was before it chose by pointer size, and as it is since.
+ADDRESS_INTEGERS = re.compile(
+    r"#if defined\(__SIZEOF_POINTER__\)[^\n]*\n.*?typedef s32 sptr;\ntypedef u32 uptr;\n#endif\n"
+    r"|typedef s32 sptr;\ntypedef u32 uptr;\n",
+    re.DOTALL,
+)
+
+
 def widen_address_integers(mirror):
-    """Make sptr and uptr as wide as a pointer in the mirrored copy (the two lines a port changes)."""
+    """Make sptr and uptr as wide as a pointer in the mirrored copy, whatever the header says."""
     header = Path(mirror) / "include" / "common.h"
-    text = header.read_text()
-    narrow = ("typedef s32 sptr;", "typedef u32 uptr;")
-    if not all(line in text for line in narrow):
-        raise SystemExit("error: include/common.h no longer defines sptr and uptr as s32 and u32")
-    header.write_text(text.replace(narrow[0], "typedef long sptr;").replace(narrow[1], "typedef unsigned long uptr;"))
+    widened, count = ADDRESS_INTEGERS.subn("typedef long sptr;\ntypedef unsigned long uptr;\n", header.read_text())
+    if count != 1:
+        raise SystemExit("error: include/common.h does not define sptr and uptr in a form this tool knows")
+    header.write_text(widened)
 
 
 def width_debt(source):
