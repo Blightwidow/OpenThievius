@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A window for the game's picture: SDL's window and its OpenGL context (platform/window), the renderer's texture pool and the
+// direct renderer (renderer/direct), fed by the GIF channel. The device thread queues the packets the game's DMA chains carry;
+// present(), on the thread that opened the window, draws them and swaps. The picture is the console's 640 x 448 frame.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace sly2::host {
+
+struct DisplayWindowConfig {
+    std::string title = "OpenThievius - Sly 2";
+    int width = 640;   // the window's client area
+    int height = 448;
+    int picture_width = 640;  // the console's frame
+    int picture_height = 448;
+    bool hidden = false;  // never shown: checks
+    bool vsync = true;
+    bool repeat_last_frame = false;  // a present() with no new packets draws the last frame again (a demo; the game sends one each frame)
+};
+
+class DisplayWindow {
+public:
+    // Opens the window and makes its context current on this thread; null, and why in `error`, when it cannot.
+    static std::unique_ptr<DisplayWindow> open(const DisplayWindowConfig& config, std::string& error);
+    ~DisplayWindow();
+    DisplayWindow(const DisplayWindow&) = delete;
+    DisplayWindow& operator=(const DisplayWindow&) = delete;
+
+    // The GIF channel's packets are queued for the next present(); disconnect stops that.
+    void connect();
+    void disconnect();
+
+    // Draw the packets queued since the last call into a cleared frame and show it. `after_draw` runs once the frame is drawn and
+    // before it is shown, which is when read_pixel can read it (a frame that has been swapped is undefined). Returns how many bytes
+    // of packets it drew.
+    std::size_t present(const std::function<void()>& after_draw = {});
+
+    // The colour of a pixel of the frame being drawn, counted from the top left of the drawable; false when it cannot be read.
+    bool read_pixel(int x, int y, std::uint8_t rgba[4]);
+
+    // The draws and vertices the interpreter made from the packets of the last present().
+    std::size_t last_draws() const;
+    std::size_t last_vertices() const;
+
+    int drawable_width() const;
+    int drawable_height() const;
+    const std::string& renderer_name() const;
+
+private:
+    DisplayWindow();
+    struct Impl;
+    std::unique_ptr<Impl> m_impl;
+};
+
+}  // namespace sly2::host

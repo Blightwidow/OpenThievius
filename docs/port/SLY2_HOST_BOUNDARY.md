@@ -150,13 +150,23 @@ the packet's coordinates is one draw of three vertices with the colour the packe
 them is the interpreter's `DirectRenderer` with a window and a GL context (`platform/window`, `runtime/sdl_renderer.cpp`'s setup),
 which is the next step.
 
+`display_window.{h,cpp}` is the window: SDL's window and OpenGL context (`platform/window`), the texture pool and the direct renderer.
+The device thread queues the packets the game's chains carry; `present()` on the GL thread draws them into a frame of the window's
+size and copies it to the window, so a frame can be read back whatever the window's state (`read_pixel`, between the draw and the
+swap). `tests/test_sly2_display_window.py` opens a hidden window on this machine's GPU (an Apple M5 Pro, OpenGL 4.1 over Metal),
+sends a triangle from the game's own `DMAS` through the device, the bridge and the renderer, and reads the pixels: the triangle's
+colour inside it and black outside; with no primitive the frame stays black. It skips where there is no window or no SDL3. Run it
+with `SLY2_SHOW=1` for a visible window that draws the same triangle for five seconds. One thing is not explained: a sprite sent the
+same way came out as the quarter of the rectangle its corners name, so the test does not use one (the renderer treats sprites
+specially, and the interpreter's own tests pin them).
+
 What is still open:
 
 - **The game's heap.** Its allocator (`func_001AE168`, `PvAllocSwImpl__Fi`, the stack allocator) is a bump allocator over the range
   from the end of the image to `0x02000000`, written in 32-bit integers that return `s32`: it has to be typed (route A) and given
   a host region, which is then registered. Until then the regions are registered by hand, as the tests do.
-- **Drawing.** The packets become draws; nothing puts them on screen yet. That is `DirectRenderer` with a window and a GL
-  context (`platform/window`, SDL3, which is installed here), a launcher for Sly 2 that this repository does not have.
+- **A launcher.** The window draws what the chains carry; nothing runs the game to produce a frame (no heap, no `GIFS`), and the
+  display setup (`sceGsPutDispEnv`, the buffer swap) does not yet drive `present()`.
 - **The game's GIFS builder.** `gifs/__4GIFS_file.cpp` reads its object through a padded struct that assumes 4-byte pointers (its
   cursor at `0xC`) while the DMAS beside it keeps 8-byte pointers: the two disagree on a 64-bit host until the layout is typed
   (route A), so the test builds the packet by hand and the game's DMAS carries it.

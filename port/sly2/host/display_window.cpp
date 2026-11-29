@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// A window for the game's picture: see display_window.h.
+
+#include "display_window.h"
+
+#include <span>
+#include <utility>
+
+#include "gs_bridge.h"
+#include "platform/window.h"
+#include "renderer/direct.h"
+#include "renderer/gl.h"
+#include "renderer/renderer.h"
+#include "renderer/texture_pool.h"
+
+namespace sly2::host {
+
+struct DisplayWindow::Impl {
+    std::unique_ptr<openrac::platform::Platform> platform;
+    std::unique_ptr<openrac::platform::Window> window;
+    std::unique_ptr<openrac::renderer::TexturePool> textures;
+    std::unique_ptr<openrac::renderer::DirectRenderer> direct;
+    std::mutex mutex;
+    std::vector<std::uint8_t> queued;
+    std::vector<std::uint8_t> last;
+    bool repeat = false;
+    std::size_t draws = 0;
+    std::size_t vertices = 0;
+    // the frame is drawn into a target of the window's size and then copied to the window, so it can be read back whatever the
+    // window's state (a hidden window's buffer is not drawn on every system)
+    unsigned frame = 0, frame_colour = 0, frame_depth = 0;
+    int frame_width = 0, frame_height = 0;
+
+    void ensure_frame(int width, int height) {
+        using namespace openrac::gl;
+        if (frame != 0 && frame_width == width && frame_height == height) return;
+        if (frame != 0) {
+            glDeleteFramebuffers(1, &frame);
+            glDeleteRenderbuffers(1, &frame_colour);
+            glDeleteRenderbuffers(1, &frame_depth);
+        }
+        glGenFramebuffers(1, &frame);
+        glGenRenderbuffers(1, &frame_colour);
+        glGenRenderbuffers(1, &frame_depth);
+        glBindRenderbuffer(GL_RENDERBUFFER, frame_colour);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+        glBindRenderbuffer(GL_RENDERBUFFER, frame_depth);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, width, height);
+        glBindFramebuffer(GL_FRAMEBUFFER, frame);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, frame_colour);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, frame_depth);
+        frame_width = width;
+        frame_height = height;
+    }
+};
+
+DisplayWindow::DisplayWindow() : m_impl(std::make_unique<Impl>()) {}
+
+DisplayWindow::~DisplayWindow() {
+    disconnect();
+    if (m_impl->direct) m_impl->direct->release();
+}
+
+std::unique_ptr<DisplayWindow> DisplayWindow::open(const DisplayWindowConfig& config, std::string& error) {
+    std::unique_ptr<DisplayWindow> display(new DisplayWindow());
+    Impl& impl = *display->m_impl;
+    openrac::platform::set_app_metadata("OpenThievius - Sly 2", "open-thievius-sly2");
+    impl.platform = std::make_unique<openrac::platform::Platform>(openrac::platform::kVideo);
+    if (!impl.platform->ok()) {
+        error = impl.platform->error();
+        return nullptr;
+    }
+    openrac::platform::WindowConfig window_config;
+    window_config.title = config.title;
+    window_config.width = config.width;
+    window_config.height = config.height;
+    window_config.vsync = config.vsync;
+    window_config.hidden = config.hidden;
+    window_config.software = openrac::platform::SoftwareRenderer::Allow;
+    impl.window = openrac::platform::Window::open(window_config, error);
+    if (!impl.window) return nullptr;
+    if (!openrac::gl::load(openrac::platform::Window::gl_loader(), error)) return nullptr;
+    impl.textures = std::make_unique<openrac::renderer::TexturePool>();
+    int width = 0, height = 0;
+    impl.repeat = config.repeat_last_frame;
+    impl.window->drawable_size(width, height);
+    openrac::renderer::RenderState state{*impl.textures, {0, width, height}};
+    impl.direct = std::make_unique<openrac::renderer::DirectRenderer>(
+        "sly2-direct", openrac::renderer::Bucket::Hud,
+        openrac::renderer::DirectConfig{config.picture_width, config.picture_height, 0}, openrac::renderer::DirectRenderer::Input::Gif);
+    if (!impl.direct->init(state, error)) return nullptr;
+    return display;
+}
+
+void DisplayWindow::connect() {
+    sly2_host_gs_set_renderer(
+        [](void* context, const void* data, size_t bytes, const char*) {
+            auto* impl = static_cast<Impl*>(context);
+            std::lock_guard<std::mutex> lock(impl->mutex);
+            const auto* begin = static_cast<const std::uint8_t*>(data);
+            impl->queued.insert(impl->queued.end(), begin, begin + bytes);
+        },
+        m_impl.get());
+}
+
+void DisplayWindow::disconnect() { sly2_host_gs_set_renderer(nullptr, nullptr); }
+
+std::size_t DisplayWindow::present(const std::function<void()>& after_draw) {
+    using namespace openrac::gl;
+    std::vector<std::uint8_t> packets;
+    {
+        std::lock_guard<std::mutex> lock(m_impl->mutex);
+        packets.swap(m_impl->queued);
+        if (packets.empty() && m_impl->repeat) packets = m_impl->last;
+        else if (m_impl->repeat) m_impl->last = packets;
+    }
+    int width = 0, height = 0;
+    m_impl->window->drawable_size(width, height);
+    m_impl->ensure_frame(width, height);
+    glBindFramebuffer(GL_FRAMEBUFFER, m_impl->frame);
+    glViewport(0, 0, width, height);
+    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    glClearDepth(0.0);  // the chip's depth is reversed: bigger is nearer, and the frame starts at 0
+    glDepthMask(1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (!packets.empty()) {
+        openrac::renderer::RenderState state{*m_impl->textures, {m_impl->frame, width, height}};
+        openrac::renderer::FrameInput input;
+        input.packets[static_cast<std::size_t>(openrac::renderer::Bucket::Hud)] = std::span<const std::uint8_t>(packets);
+        m_impl->direct->set_frame_input(&input);
+        const bool accepted = m_impl->direct->submit(packets);
+        m_impl->draws = m_impl->direct->interpreter().draws().size();
+        m_impl->vertices = m_impl->direct->interpreter().vertices().size();
+        if (accepted) m_impl->direct->flush(state);
+        m_impl->direct->set_frame_input(nullptr);
+    }
+
+    if (after_draw) after_draw();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_impl->frame);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    m_impl->window->swap();
+    return packets.size();
+}
+
+bool DisplayWindow::read_pixel(int x, int y, std::uint8_t rgba[4]) {
+    int width = 0, height = 0;
+    m_impl->window->drawable_size(width, height);
+    if (x < 0 || y < 0 || x >= width || y >= height) return false;
+    openrac::gl::glBindFramebuffer(openrac::gl::GL_READ_FRAMEBUFFER, m_impl->frame);
+    openrac::gl::glReadPixels(x, height - 1 - y, 1, 1, openrac::gl::GL_RGBA, openrac::gl::GL_UNSIGNED_BYTE, rgba);
+    return openrac::gl::glGetError() == 0;
+}
+
+std::size_t DisplayWindow::last_draws() const { return m_impl->draws; }
+std::size_t DisplayWindow::last_vertices() const { return m_impl->vertices; }
+
+int DisplayWindow::drawable_width() const {
+    int width = 0, height = 0;
+    m_impl->window->drawable_size(width, height);
+    return width;
+}
+
+int DisplayWindow::drawable_height() const {
+    int width = 0, height = 0;
+    m_impl->window->drawable_size(width, height);
+    return height;
+}
+
+const std::string& DisplayWindow::renderer_name() const { return m_impl->window->gl_renderer(); }
+
+}  // namespace sly2::host
