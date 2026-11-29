@@ -10,6 +10,7 @@
 | [port/ROADMAP.md](port/ROADMAP.md) | The staged work toward a playable native port |
 | [port/SLY2_HOST_BOUNDARY.md](port/SLY2_HOST_BOUNDARY.md) | Sly 2: where the host replaces the console |
 | [port/SLY2_REUSE.md](port/SLY2_REUSE.md) | Sly 2: what is shared with the Sly 1 port, what cannot be |
+| [port/SLY2_DECOMP_REQUESTS.md](port/SLY2_DECOMP_REQUESTS.md) | Sly 2: what the port would like typed in sly2-decomp |
 | [../port/README.md](../port/README.md) | The native port: its plan |
 
 Per-game knowledge lives with the game, in [sly1-decomp's docs/](https://github.com/OpenThievius/sly1-decomp/tree/master/docs).
