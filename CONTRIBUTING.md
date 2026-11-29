@@ -3,7 +3,8 @@
 Thanks for helping. This guide follows
 [OpenRAC's](https://github.com/OpenRAC/OpenRAC/blob/master/CONTRIBUTING.md), the sister project
 of the same maintainers. Decompilation work happens in
-[sly1-decomp](https://github.com/OpenThievius/sly1-decomp) (its CONTRIBUTING.md applies there);
+[sly1-decomp](https://github.com/OpenThievius/sly1-decomp) and
+[sly2-decomp](https://github.com/OpenThievius/sly2-decomp) (their CONTRIBUTING.md files apply there);
 this repository holds the tools, the policies and, later, the native port.
 
 ## Before you start
@@ -41,7 +42,7 @@ What changed and why, wrapped at 72 columns, and what you verified.
 
 - **Types**: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`
   (regenerated files, imports), `style` (formatting only), `revert`.
-- **Scopes**: a part (`port`, `tools`, `docs`, `policy`, `shared`) or a game (`sly1`). Narrower
+- **Scopes**: a part (`port`, `tools`, `docs`, `policy`, `shared`) or a game (`sly1`, `sly2`). Narrower
   is fine (`port/renderer`).
 - **The summary** says what the change does or what is now true, in lower case, without a full
   stop.
@@ -67,10 +68,10 @@ docs(policy): what may come from OpenRAC
 ```sh
 python3 -m unittest discover -s tests      # the repository's tools
 python3 tests/check_repository.py          # no proprietary material, licence headers, tables
-python3 tools/openthievius.py check        # game.json and sly1-decomp agree, shared files
+python3 tools/openthievius.py check        # game.json and each decompilation agree, shared files
 ```
 
-sly1-decomp has its own checks; its README names them.
+Each decompilation has its own checks; its README names them.
 
 ## Working with other people
 

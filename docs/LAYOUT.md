@@ -22,20 +22,21 @@ Beside it, as a sister checkout:
 
 ```
 sly1-decomp/                the matching decompilation of Sly Cooper (its own repository)
+sly2-decomp/                the decompilation of Sly 2: Band of Thieves (its own repository)
 ```
 
 ## The rules that keep it organised
 
-**Each decompilation is its own repository.** sly1-decomp has its own README,
-license file, tools, checks and docs, and its build never reaches into
-OpenThievius. `games/sly1/game.json` names it (`project.dir`, `../sly1-decomp`
-relative to this repository); `OPENTHIEVIUS_SOURCE_SLY1` points elsewhere.
+**Each decompilation is its own repository.** sly1-decomp and sly2-decomp each have their own README,
+license file, tools, checks and docs, and their builds never reach into
+OpenThievius. `games/<game>/game.json` names it (`project.dir`, e.g. `../sly1-decomp`
+relative to this repository); `OPENTHIEVIUS_SOURCE_SLY1` (or `_SLY2`) points elsewhere.
 
 **Only shared things live here**: the port, the tools that serve every game,
 the policies, and the cross-game knowledge.
 
 **Facts are kept once and checked.** A game's versions and checksums are in
-its project's `config/versions.json` and in `game.json`;
+its project's `config/versions.json` (sly2-decomp has none yet) and in `game.json`;
 `python3 tools/openthievius.py check` fails when they differ. A file copied
 into a project is listed in `shared/files.json`, and the same check fails
 when the copy drifts.
@@ -57,11 +58,11 @@ they are what readers see.
 
 ## Names
 
-- Games: `sly1` (*Sly Cooper and the Thievius Raccoonus*, 2002). Later games
-  would be `sly2`, `sly3`.
+- Games: `sly1` (*Sly Cooper and the Thievius Raccoonus*, 2002). `sly2` (*Sly 2: Band of
+  Thieves*, 2004). A later game would be `sly3`.
 - Versions: `us` (NTSC-U), `eu` (PAL), and prerelease builds by date
   (`may19`).
-- Commit scopes: `sly1`, `port`, `tools`, `docs`, `policy`.
+- Commit scopes: `sly1`, `sly2`, `port`, `tools`, `docs`, `policy`.
 
 ## The branch
 

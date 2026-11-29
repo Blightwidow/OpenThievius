@@ -11,11 +11,14 @@ own repository beside OpenThievius ([docs/LAYOUT.md](../docs/LAYOUT.md)).
 | Sly Cooper and the Thievius Raccoonus (2002) | NTSC-U v1.00 `SCUS_971.98` | [sly1-decomp](https://github.com/OpenThievius/sly1-decomp) | primary | The boot executable SCUS_971.98; all 4,807 functions matched (4,498 exact C, 311 original assembly), 100.00% of code and 99.97% of data at sly1-decomp 91de6fc6 (2026-11-25). |
 | Sly Cooper and the Thievius Raccoonus (2002) | PAL v1.00 (Sly Raccoon) `SCES_509.17` | [sly1-decomp](https://github.com/OpenThievius/sly1-decomp) | secondary | The boot executable SCES_509.17; all 4,831 functions matched (4,520 exact C, 311 original assembly), 100.00% of code; PAL data is partly still built from disassembly at sly1-decomp 91de6fc6 (2026-11-25). |
 | Sly Cooper and the Thievius Raccoonus (2002) | E3 build 5-19D, 2002-05-19 (prototype) `SCUS_971.98` | [sly1-decomp](https://github.com/OpenThievius/sly1-decomp) | reference | Nothing: recognised so it is never mistaken for retail; nothing is taken from it. |
+| Sly 2: Band of Thieves (2004) | NTSC-U v1.00 `SCUS_973.16` | [sly2-decomp](https://github.com/OpenThievius/sly2-decomp) | primary | The boot executable SCUS_973.16; work in progress: 5,735 of 6,064 functions matched, 80.14% of code and 98.23% of data at sly2-decomp 88916038 (2026-11-29). |
+| Sly 2: Band of Thieves (2004) | PAL v2.01 `SCES_525.29` | [sly2-decomp](https://github.com/OpenThievius/sly2-decomp) | secondary | The boot executable SCES_525.29, checked against the US-matched C (`make pal`): 5,654 of 6,064 functions, 77.78% of code at sly2-decomp 88916038 (2026-11-29). |
 <!-- games:end -->
 
 | Game | Page |
 |---|---|
 | Sly Cooper and the Thievius Raccoonus (2002) | [sly1/README.md](sly1/README.md) |
+| Sly 2: Band of Thieves (2004) | [sly2/README.md](sly2/README.md) |
 
 ## Adding a version
 

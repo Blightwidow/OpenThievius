@@ -3,6 +3,7 @@
 | Game | Project | Primary target | Compiler |
 |---|---|---|---|
 | Sly Cooper and the Thievius Raccoonus | [sly1-decomp](https://github.com/OpenThievius/sly1-decomp) | NTSC-U `SCUS_971.98` | Sony GNU EE GCC 2.9-ee-991111b (C++) |
+| Sly 2: Band of Thieves | [sly2-decomp](https://github.com/OpenThievius/sly2-decomp) | NTSC-U `SCUS_973.16` | SN ProDG EE-GCC 2.95.3 build 1.36 (C++), run through wibo |
 
 Each project's own docs decide how a match is proven there. The rules every project shares:
 
