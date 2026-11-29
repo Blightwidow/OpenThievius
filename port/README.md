@@ -69,6 +69,9 @@ card, an unformatted card, the handle limit, path safety, and `Format` that only
 `cd_services.{h,cpp}` replace Sly 2's CD library with reads from the disc image (cooked or raw, through `runtime/disc_reader.cpp`, which Sly 1 shares);
 `tests/test_sly2_host_cd.py` builds synthetic images and replays the game's read loop and its disc check.
 
+`display_driver.{h,cpp}` are the GS's vertical blank (field bit, INTC cause 2) and the frame flip (the DISPFB registers changed); the
+game's own `SwapGsBuffers` runs against it in `tests/test_sly2_display_driver.py`. `gs_services.{h,cpp}` are the GS path calls.
+
 `display_window.{h,cpp}` open a window with the direct renderer behind the GIF channel; `tests/test_sly2_display_window.py` draws a triangle
 from the game's own DMAS into a hidden window on the GPU and reads the pixels back (`SLY2_SHOW=1` shows it).
 `macos_app.cpp` gives `platform/window.cpp` the two macOS functions this repository does not carry.

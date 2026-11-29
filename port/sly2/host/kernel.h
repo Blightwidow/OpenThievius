@@ -32,10 +32,14 @@ typedef struct Sly2HostThreadParam {
     int initPriority;
 } Sly2HostThreadParam;
 
+/* The EE's semaphore parameter block (public kernel documentation: count, max count, initial count, waiting threads, attribute,
+   option). The decompilation's SDK files name the second and third words the other way round (initCount, maxCount), but the
+   game's own NewSema(initial, maximum) writes the maximum at +4 and the initial count at +8, and so do the kernel's own
+   semaphores (the bind semaphore of sceSifBindRpc starts empty with room for one). */
 typedef struct Sly2HostSemaParam {
-    int attr;
-    int initCount;
+    int count;
     int maxCount;
+    int initCount;
 } Sly2HostSemaParam;
 
 enum {

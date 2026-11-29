@@ -161,13 +161,32 @@ with `SLY2_SHOW=1` for a visible window (raised to the front) that draws the sam
 same way came out as the quarter of the rectangle its corners name, so the test does not use one (the renderer treats sprites
 specially, and the interpreter's own tests pin them).
 
+### The display driver
+
+`display_driver.{h,cpp}` is the GS's timing and the game's frame flip. A thread ticks at the display rate and does what the GS does
+each vertical blank: it toggles the field bit of the status register (CSR bit 13, which the game reads to pick the field it draws),
+sets the vertical-blank flag (bit 3), notes whether the DISPFB registers changed since the last tick (the game swapped buffers: a frame
+is finished) and raises INTC cause 2 in the kernel model. The game's own handler (`VBlankS_Interrupt`) then signals the semaphore
+`SyncVBlank` waits on. `pump()`, on the thread that owns the window, waits for a tick and calls the presenter
+(`DisplayWindow::present`) when a frame finished. `gs_services.{h,cpp}` give the two GS path calls (`sceGsResetPath`, and
+`sceGsSyncPath`, which waits for the GIF channel's transfer and times out).
+
+Staging counts the two handlers (`VBlankS_Interrupt`, `ResetGs`) as plain, so the game's whole GS and frame file is staged now
+(`StartupGs`, `SwapGsBuffers`, `SyncVBlank`, `GS_Interrupt`, `ClearFrameBuffers` ...). `tests/test_sly2_display_driver.py` runs the game's
+own `SwapGsBuffers`: four swaps take at least three ticks (each waits in `SyncVBlank` for the vertical blank), the frame counter reaches
+four, the driver sees the DISPFB change and `pump` shows a frame; with no swap no frame is shown, and the field bit toggles each tick.
+It also found a bug in the kernel model: the game's `NewSema` and the kernel's own semaphores put the maximum count at +4 and the
+initial count at +8 of the parameter block (the EE's layout), the decompilation's SDK files name those two words the other way round,
+and the kernel model had followed the names, so a semaphore the game made empty started full.
+
 What is still open:
 
 - **The game's heap.** Its allocator (`func_001AE168`, `PvAllocSwImpl__Fi`, the stack allocator) is a bump allocator over the range
   from the end of the image to `0x02000000`, written in 32-bit integers that return `s32`: it has to be typed (route A) and given
   a host region, which is then registered. Until then the regions are registered by hand, as the tests do.
-- **A launcher.** The window draws what the chains carry; nothing runs the game to produce a frame (no heap, no `GIFS`), and the
-  display setup (`sceGsPutDispEnv`, the buffer swap) does not yet drive `present()`.
+- **A launcher.** The window draws what the chains carry and the driver shows a frame when the game swaps, but nothing runs the
+  game to produce one (no heap, no `GIFS`): a launcher would start the driver and the device, call `StartupGs` and the frame loop, and
+  `pump()` on the window's thread.
 - **The game's GIFS builder.** `gifs/__4GIFS_file.cpp` reads its object through a padded struct that assumes 4-byte pointers (its
   cursor at `0xC`) while the DMAS beside it keeps 8-byte pointers: the two disagree on a 64-bit host until the layout is typed
   (route A), so the test builds the packet by hand and the game's DMAS carries it.

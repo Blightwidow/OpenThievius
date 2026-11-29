@@ -43,6 +43,9 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    synthetic 31-bit address of port/sly2/host/dma_address.h; the transfer call that takes a tag address
                    (func_00241728) takes the pointer. Known sites left as they are: SaveSprBuf's argument list (the
                    pointers pass through ints) and the uncached alias `| 0x20000000` (SaveSprBuf, CMpeg_Start)
+    handlers       the interrupt handlers VBlankS_Interrupt and ResetGs, which the decompilation lists as blockers (retail ends them
+                   with `sync; ei`, which the shared helpers MemoryBarrier and EnableInterrupts stand for), are counted as plain:
+                   the host kernel calls a handler as a function, and their file (the game's GS and frame code) is staged
     sound library  989snd's client (the transport that batches commands to the IOP and reads their results, and the data it keeps
                    them in) is left out: port/sly2/host/sound_services.cpp answers the commands, and the game's own
                    wrappers that only pack a command (snd_PlaySoundVolPanPMPB, snd_SetMasterVolume, ...) stay
@@ -120,6 +123,16 @@ HOST_SOUND_UNITS = (
     "sdk/snd_PostMessage__Fv.cpp", "sdk/snd_BankLoadByLoc.cpp", "sdk/snd_StreamSafeCdSync.cpp",
     "sdk/snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl.cpp", "sdk/fun_002325e0.cpp", "sdk/fun_00231f38.cpp", "data/sdk.cpp",
 )
+
+
+# Interrupt handlers the decompilation lists as blockers (retail ends them with `sync; ei`, which the shared helpers
+# MemoryBarrier and EnableInterrupts stand for, and the host kernel calls a handler as a plain function): their C is stageable.
+HOST_STAGEABLE_HANDLERS = frozenset({"VBlankS_Interrupt__Fi", "ResetGs__Fv"})
+
+
+def with_stageable_handlers(classified):
+    """classified, with the interrupt handlers of HOST_STAGEABLE_HANDLERS counted as plain."""
+    return [(row, "plain" if row["name"] in HOST_STAGEABLE_HANDLERS else name) for row, name in classified]
 
 
 def select_files(classified, read_source):
@@ -359,6 +372,7 @@ def stage(source, out, classified):
     def read_source(file):
         return (source / "src" / file).read_text(errors="replace")
 
+    classified = with_stageable_handlers(classified)
     staged_files, left_out = select_files(classified, read_source)
     staged_data = []
     for file in data_files(source, {row["file"] for row, _ in classified}):

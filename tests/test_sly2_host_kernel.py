@@ -37,7 +37,7 @@ static int Make(void (*entry)(void *), int priority) {
     return CreateThread(&parameters);
 }
 static int MakeSemaphore(int initial, int maximum) {
-    Sly2HostSemaParam parameters = {0, initial, maximum};
+    Sly2HostSemaParam parameters = {0, maximum, initial};
     return CreateSema(&parameters);
 }
 
