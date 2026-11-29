@@ -22,8 +22,9 @@ The report counts, by unique (file, line):
     pointer to smaller int   a pointer cast to a 32-bit integer
     int to pointer           an integer of another size cast to a pointer
     64 to 32 shorten         a 64-bit value silently narrowed
-    layout                   a `check_X` size assertion that no longer holds
-                             (a field that holds an address, or the vtable pointer)
+    layout                   a `check_X` size assertion that no longer holds; each failing
+                             type is probed for its real size and sorted by cause: polymorphic,
+                             pointer width only (right size on i386), or other
 
 and, by a plain text search of the sources (rough: expect over- and under-counts):
 
@@ -85,6 +86,19 @@ RAW_OFFSET_READ = re.compile(
 UNCACHED_ALIAS = re.compile(r"\b0x(?:2|3|7)0000000\b", re.IGNORECASE)
 INLINE_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\s*(?:volatile\s*)?\(")
 GCC_OPERATOR = re.compile(r"[<>]\?=?")
+LAYOUT_CHECK = re.compile(
+    r"typedef char check_\w+\[sizeof\((?P<type>[^)]+)\)\s*==\s*(?P<expected>0x[0-9A-Fa-f]+|\d+)\s*\?\s*1\s*:\s*-1\];"
+)
+PROBE_RESULT = re.compile(
+    r"^[^:\n]+:(?P<line>\d+):\d+: error: implicit instantiation of undefined template "
+    r"'(?P<probe>Size|Poly)<(?P<value>\w+)>'",
+    re.MULTILINE,
+)
+PROBE_FIRST_LINE = 3  # the include and the template declarations come first; two probes per type
+
+CAUSE_POLYMORPHIC = "polymorphic (the vtable pointer moves)"
+CAUSE_POINTER_WIDTH = "pointer width only (right size on i386)"
+CAUSE_OTHER = "other (wrong on i386 too)"
 COMMENT = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
 
@@ -187,6 +201,82 @@ ADDRESS_INTEGERS = re.compile(
 )
 
 
+def layout_checks(mirror):
+    """[(header, [(type, expected size)])] for every header of the mirror that asserts sizes."""
+    found = []
+    for header in sorted((Path(mirror) / "include").glob("*.h")):
+        checks = [(match.group("type").strip(), int(match.group("expected"), 0))
+                  for match in LAYOUT_CHECK.finditer(header.read_text())]
+        if checks:
+            found.append(("include/" + header.name, checks))
+    return found
+
+
+def probe_is_reliable(stderr):
+    """False when the header did not compile on its own (it relies on its includer), which
+    makes the sizes Clang then reports meaningless. Size assertions failing is expected."""
+    for match in DIAGNOSTIC.finditer(stderr):
+        if match.group("severity") != "error":
+            continue
+        message = match.group("message")
+        if "implicit instantiation of undefined template" in message or classify(message, None) == KIND_LAYOUT:
+            continue
+        return False
+    return True
+
+
+def probe_layouts(modern_check, clang, mirror, header, checks, target):
+    """({index: sizeof}, {index: is polymorphic}, reliable) of the checked types, from Clang's errors."""
+    lines = ['#include "%s"' % header, "template<unsigned long> struct Size; template<bool> struct Poly;"]
+    for index, (type_name, _) in enumerate(checks):
+        lines.append("Size<sizeof(%s)> size_%d;" % (type_name, index))
+        lines.append("Poly<__is_polymorphic(%s)> poly_%d;" % (type_name, index))
+    probe = Path(mirror) / ("_probe_%s_%s.cpp" % (header.replace("/", "_").replace(".h", ""), target.split("-")[0]))
+    probe.write_text("\n".join(lines) + "\n")
+    flags = [flag for flag in modern_check.FLAGS if flag not in ("-w", "--target=mipsel-linux-gnu")]
+    result = subprocess.run([clang, "--target=" + target] + flags + ["-x", "c++", "-std=gnu++98", probe.name],
+                            capture_output=True, text=True, cwd=mirror)
+    sizes, polymorphic = {}, {}
+    for match in PROBE_RESULT.finditer(result.stderr):
+        index = (int(match.group("line")) - PROBE_FIRST_LINE) // 2
+        if match.group("probe") == "Size":
+            sizes[index] = int(match.group("value"))
+        else:
+            polymorphic[index] = match.group("value") == "true"
+    return sizes, polymorphic, probe_is_reliable(result.stderr)
+
+
+def layout_cause(expected, control_size, host_size, polymorphic):
+    """Why a size check fails on the host: a cause, or None when the size is right."""
+    if host_size == expected:
+        return None
+    if polymorphic:
+        return CAUSE_POLYMORPHIC
+    return CAUSE_POINTER_WIDTH if control_size == expected else CAUSE_OTHER
+
+
+def layout_causes(modern_check, clang, mirror):
+    """{cause: [{type, expected, control, host}]} for the failing size checks, by what the mirror says."""
+    def probe_both(item):
+        header, checks = item
+        return (checks, probe_layouts(modern_check, clang, mirror, header, checks, CONTROL_TARGET),
+                probe_layouts(modern_check, clang, mirror, header, checks, HOST_TARGET))
+
+    causes = collections.defaultdict(list)
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        for checks, control, host in pool.map(probe_both, layout_checks(mirror)):
+            (control_sizes, _, control_reliable), (host_sizes, polymorphic, host_reliable) = control, host
+            for index, (type_name, expected) in enumerate(checks):
+                if not (control_reliable and host_reliable) or index not in control_sizes or index not in host_sizes:
+                    causes["not probed"].append({"type": type_name, "expected": expected})
+                    continue
+                cause = layout_cause(expected, control_sizes[index], host_sizes[index], polymorphic.get(index, False))
+                if cause:
+                    causes[cause].append({"type": type_name, "expected": expected,
+                                          "control": control_sizes[index], "host": host_sizes[index]})
+    return {cause: sorted(rows, key=lambda row: row["type"]) for cause, rows in causes.items()}
+
+
 def widen_address_integers(mirror):
     """Make sptr and uptr as wide as a pointer in the mirrored copy, whatever the header says."""
     header = Path(mirror) / "include" / "common.h"
@@ -197,7 +287,7 @@ def widen_address_integers(mirror):
 
 
 def width_debt(source):
-    """Measure the checkout: {configuration: {site: layout name}} for the two configurations."""
+    """Measure the checkout: the sites of each configuration, the unit count and why layouts fail."""
     modern_check = load_modern_check(source)
     clang = clang_executable()
     with tempfile.TemporaryDirectory(prefix="sly1-width-") as mirror:
@@ -206,10 +296,16 @@ def width_debt(source):
         as_is = compile_all(modern_check, clang, mirror, HOST_TARGET)
         widen_address_integers(mirror)
         pointer_wide = compile_all(modern_check, clang, mirror, HOST_TARGET)
+        causes = layout_causes(modern_check, clang, mirror)
     return {
-        "as is": {site: name for site, name in as_is.items() if site not in control},
-        "pointer-wide": {site: name for site, name in pointer_wide.items() if site not in control},
-    }, len(modern_check.units()), len(control)
+        "debt": {
+            "as is": {site: name for site, name in as_is.items() if site not in control},
+            "pointer-wide": {site: name for site, name in pointer_wide.items() if site not in control},
+        },
+        "units": len(modern_check.units()),
+        "control_sites": len(control),
+        "layout_causes": causes,
+    }
 
 
 def text_survey(source, modern_check):
@@ -244,7 +340,8 @@ def directory_of(path):
     return "/".join(parts[:2]) if parts[0] == "src" else parts[0]
 
 
-def summarise(debt, text_totals, text_files, unit_count, control_count):
+def summarise(measurement, text_totals, text_files):
+    debt = measurement["debt"]
     configurations = {}
     for name, sites in debt.items():
         by_kind = collections.Counter(kind for (_, _, kind) in sites)
@@ -260,8 +357,9 @@ def summarise(debt, text_totals, text_files, unit_count, control_count):
             "layout_types": layout_types,
         }
     return {
-        "units": unit_count,
-        "control_sites": control_count,
+        "units": measurement["units"],
+        "control_sites": measurement["control_sites"],
+        "layout_causes": measurement["layout_causes"],
         "configurations": configurations,
         "text_search": dict(text_totals),
         "text_search_top_files": {name: counts.most_common(10) for name, counts in text_files.items()},
@@ -283,8 +381,11 @@ def print_report(report, top):
     print("\ntext search (rough):")
     for name, count in sorted(report["text_search"].items()):
         print("  %-26s %d" % (name, count))
-    print("\nlayout checks failing: %d of the `check_X` assertions (names in --json)"
-          % len(pointer_wide["layout_types"]))
+    print("\nwhy the size checks fail on x86-64 (pointer-wide; types listed by --json):")
+    for cause, rows in report["layout_causes"].items():
+        print("  %-42s %d" % (cause, len(rows)))
+    for row in report["layout_causes"].get(CAUSE_OTHER, []):
+        print("    %s: expected %#x, i386 %#x, x86-64 %#x" % (row["type"], row["expected"], row["control"], row["host"]))
 
 
 def main(argv=None):
@@ -296,9 +397,9 @@ def main(argv=None):
     source = Path(args.source or os.environ.get("OPENTHIEVIUS_SOURCE_SLY1") or DEFAULT_SOURCE).expanduser().resolve()
     if not source.is_dir():
         raise SystemExit("error: %s is not a directory" % source)
-    debt, unit_count, control_count = width_debt(source)
+    measurement = width_debt(source)
     text_totals, text_files = text_survey(source, load_modern_check(source))
-    report = summarise(debt, text_totals, text_files, unit_count, control_count)
+    report = summarise(measurement, text_totals, text_files)
     if args.json:
         print(json.dumps(report, indent=2))
     else:
