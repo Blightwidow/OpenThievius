@@ -209,6 +209,31 @@ class StageableHandlerTest(unittest.TestCase):
         self.assertEqual([name for _, name in stage_sly2.with_stageable_handlers(rows)], ["plain", "plain", "blocker-with-c", "plain"])
 
 
+class TypedEditsTest(unittest.TestCase):
+    def test_the_allocators_edits_apply_to_the_text_they_know(self):
+        text = ('extern "C" {\nextern s32 g_2f6384;\n\nextern s32 g_2f6388;\n\ns32 func_001AE150(void) {\n    return g_2f6388 - g_2f6384;\n}\n}\n'
+                'extern "C" int B_002F638C;\nextern "C" int g_2f6380;\nextern "C" s32 g_2f6384;\nextern "C" s32 g_2f6388;\n'
+                'extern "C" int g_2f6384_1AE168;\nextern "C" int g_2f6388_1AE168;\n'
+                'extern "C" {\ns32 malloc(void) {\n    return 0;\n}\n}\n')
+        edits = [edit for edit in stage_sly2.TYPED_EDITS[stage_sly2.ALLOCATOR_FILE]
+                 if edit[0].startswith(("\\b(" + stage_sly2.ALLOCATOR_VARIABLES, "\\b(?:s32|int) (g_2f6380", "\\bs32 func_001AE150"))]
+        self.assertEqual(len(edits), 3)
+        for pattern, replacement, minimum in edits:
+            import re
+            text, count = re.subn(pattern, replacement, text)
+            self.assertGreaterEqual(count, min(minimum, 1), pattern)
+        self.assertIn("extern sptr g_2f6384;", text)
+        self.assertIn("sptr func_001AE150(void)", text)
+        self.assertNotIn("_1AE168", text)
+
+    def test_a_file_that_changed_is_left_alone_and_counted(self):
+        text, applied = stage_sly2.apply_typed_edits("int nothing_like_the_allocator;\n", stage_sly2.ALLOCATOR_FILE)
+        self.assertEqual((text, applied), ("int nothing_like_the_allocator;\n", 0))
+
+    def test_a_file_with_no_edits_is_untouched(self):
+        self.assertEqual(stage_sly2.apply_typed_edits("int x;\n", "other/file.cpp"), ("int x;\n", 0))
+
+
 class TypedUnitTest(unittest.TestCase):
     def test_each_typed_unit_names_a_file_and_replaces_it_with_something_different(self):
         for file, (original, replacement) in stage_sly2.TYPED_UNITS.items():

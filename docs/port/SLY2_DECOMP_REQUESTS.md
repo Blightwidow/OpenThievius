@@ -17,7 +17,9 @@ only to the exact retail text; each rewrite does nothing once the source changes
 1. **Pointers that pass through ints** (the 63 units that do not compile: `sly2.py`/`width_debt.py` list the sites). Typing the field or the
    argument as a pointer, or as `sptr`/`uptr` where it is an address, is the main route-A work. The ones that block the first frame:
    - the allocator (`memcard-memory/memcard_memory_1ae150.cpp`: `PvAllocSwImpl__Fi` returns `s32`, `func_001AE168` takes the base from
-     `(sptr)&D_0047220F` and the top from the literal `0x02000000`, its cursors are `s32`);
+     `(sptr)&D_0047220F` and the top from the literal `0x02000000`, its cursors are `s32`; its stubs `malloc` and `free` return 0 and nothing and
+     would replace the C library's on a host). The port types it with a set of edits today and runs the game's allocator on a host heap;
+     typing it in the source (and giving its state a definition in the data) would remove them;
    - `McRead`/`McWrite`/`FindMemcardFile` (the buffer, the result and the path as `s32`; `McWrite` is `void` and relies on `$v0`);
    - `snd_SoundIsStillPlaying_CB` and `snd_SendIOPCommand21` (a callback and its argument as ints);
    - `DMAS_DetachCopy` (`*ppqw = (unsigned)dmas->pbBase`) and `func_00241728` (the first tag as `s32`).
