@@ -23,6 +23,17 @@ python3 port/tools/sly1.py status --source /path/to/sly1-decomp
 python3 port/tools/sly1.py status --version eu --json
 ```
 
+`port/tools/width_debt.py` measures how far the decomposition is from compiling
+for 64-bit pointers (the shipping target; i386 is only the bootstrap). It
+compiles every unit with Clang, syntax only, for x86-64 against an i386
+control, and reports pointer casts, narrowing, failing `check_X` layout
+assertions and raw-offset reads, with `sptr`/`uptr` as they are and widened.
+It writes nothing into the checkout:
+
+```sh
+python3 port/tools/width_debt.py [--source /path/to/sly1-decomp] [--json]
+```
+
 It is a planning/status tool, not a host build. The host build and its current
 limits are described in [the port roadmap](../docs/port/ROADMAP.md).
 
