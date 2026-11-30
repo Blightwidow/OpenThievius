@@ -77,6 +77,15 @@ int main(int, char **argv) {
 ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"))
 
 
+def explore_names():
+    """--explore NAME[,NAME...]: functions the run is to treat as doing nothing, to see how far the game goes past one that has no C yet
+    (an experiment: the result is not the game's behaviour)."""
+    for index, argument in enumerate(sys.argv):
+        if argument == "--explore" and index + 1 < len(sys.argv):
+            return tuple(name for name in sys.argv[index + 1].split(",") if name)
+    return ()
+
+
 def main():
     build = Path(sys.argv[1])
     shutil.rmtree(build, ignore_errors=True)
@@ -85,8 +94,10 @@ def main():
                + tuple((name, b.HOST) for name in ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c",
                                                    "cd_services", "memcard_services", "pad_services", "pad_source", "sound_services", "backfills"))
                + (("disc_reader", b.RUNTIME), ("pad", b.ROOT / "port" / "platform")))
-    executable = b.build_program(PROGRAM, build, "whole", units="all", tables=(), host_modules=modules, stubs=True,
-                                 defined_by_program=b.HEAP_DEFINES, allow_failed=True,
+    explored = explore_names()
+    program = PROGRAM + "".join('extern "C" void %s() {}\n' % name for name in explored)
+    executable = b.build_program(program, build, "whole", units="all", tables=(), host_modules=modules, stubs=True,
+                                 defined_by_program=tuple(b.HEAP_DEFINES) + explored, allow_failed=True,
                                  aliases=ALIASES)
     environment = dict(os.environ, **({"SLY2_SHOW": "1"} if "--show" in sys.argv else {}))
     done = subprocess.run([str(executable)], capture_output=True, text=True, timeout=120, env=environment)
