@@ -81,8 +81,7 @@ def main():
                                                    "cd_services", "memcard_services", "pad_services", "pad_source", "sound_services", "backfills"))
                + (("disc_reader", b.RUNTIME), ("pad", b.ROOT / "port" / "platform")))
     executable = b.build_program(PROGRAM, build, "whole", units="all", tables=(), host_modules=modules, stubs=True,
-                                 defined_by_program=b.HEAP_DEFINES, allow_failed=True,
-                                 aliases=(("FillScreenRect__FP4RGBAP4GIFSffff", "_Z18FillScreenRectImplP4RGBAP4GIFSffff"),))
+                                 defined_by_program=b.HEAP_DEFINES, allow_failed=True)
     environment = dict(os.environ, **({"SLY2_SHOW": "1"} if "--show" in sys.argv else {}))
     done = subprocess.run([str(executable)], capture_output=True, text=True, timeout=120, env=environment)
     print("exit status", done.returncode)

@@ -5,6 +5,8 @@
    EE_REGISTER: the same place in the host's register block (sly2_host_mmio.h).
    DMA_ADDRESS: the DMA address of a host pointer (dma_address.h), 31 bits that fit a tag.
    EE_UNCACHED: the host has no uncached alias, so the pointer itself.
+   EE_PHYSICAL: the DMA address of a host pointer (a value wider than 32 bits can only be one); a 32-bit value is retail's own
+   physical address and is masked as retail does.
    EE_MEMORY_END: the end of the host heap (heap.h), where the allocators' stack starts. C and C++. */
 #ifndef SLY2_HOST_EE_H
 #define SLY2_HOST_EE_H
@@ -23,5 +25,12 @@ void *sly2_host_heap_end(void);
 #define EE_REGISTER(type, address) (*(type *)SLY2_MMIO(address))
 #define DMA_ADDRESS(pointer) ((__INTPTR_TYPE__)sly2_host_dma_address((const void *)(pointer)))
 #define EE_UNCACHED(pointer) ((__UINTPTR_TYPE__)(pointer))
+static inline __UINTPTR_TYPE__ sly2_host_physical(__UINTPTR_TYPE__ address) {
+    if (address >> 32) {
+        return (__UINTPTR_TYPE__)sly2_host_dma_address((const void *)address);
+    }
+    return address & 0x0FFFFFFF;
+}
+#define EE_PHYSICAL(address) sly2_host_physical((__UINTPTR_TYPE__)(address))
 #define EE_MEMORY_END ((char *)sly2_host_heap_end())
 #endif

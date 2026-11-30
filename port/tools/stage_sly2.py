@@ -31,7 +31,7 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    function and counted in the report: GCC's `a <? b` and `a >? b` become conditionals, a call of
                    fabsf or strcpy with no declaration gets one, `operator new(unsigned int, ...)` takes a size_t, and the
                    game's own `main` is renamed sly2_game_main so it cannot clash with the port's
-    macros         the decompilation names where the console's addresses enter its code (include/ee.h: EE_REGISTER, DMA_ADDRESS,
+    macros         the decompilation names where the console's addresses enter its code (include/ee.h: EE_REGISTER, DMA_ADDRESS, EE_PHYSICAL,
                    EE_UNCACHED; include/alloc.h: EE_MEMORY_END), each defined as the plain cast under #ifndef. The staged types.h
                    includes include/sly2_host_ee.h, which defines them for the host: a register is the same place in a block of
                    host memory (SLY2_MMIO, sly2_host_mmio.h, that port/sly2/host/mmio.cpp gives its behaviour), a DMA address is
@@ -197,30 +197,13 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
-    # sceGsPutDrawEnv hands the DMA the draw environment's own address (`(uptr)draw`, cut to 28 bits): a host pointer would put garbage
-    # in the channel's address register and the environment would never reach the GS. It names its buffer as a DMA tag does.
-    "sdk/sceGsPutDrawEnv.cpp": [
-        (r"uptr address = \(uptr\)draw;", "uptr address = DMA_ADDRESS(draw);", 1),
-    ],
     # The start-up table (the steps StartupAll runs) holds the third step as retail's raw address, the IOP's start-up, which is still
     # assembly: name it, and the host's backfill (port/sly2/host/backfills.cpp) defines it.
     "data/stepguard-sw.cpp": [
         (r"\(void \*\)0x1a7630", "(void *)func_001A7630", 1),
         (r"\A", 'extern "C" void func_001A7630();\n', 1),
     ],
-    # The font and blot draws store the address of the DMA chain they built in a slot (cut to 28 bits, as a tag holds it); the
-    # draw lists later name it in a tag, so it is the chain's DMA address.
-    "font-break/fun_00217298.cpp": [(r"slot->c = \(sptr\)tag & 0x0FFFFFFF;", "slot->c = DMA_ADDRESS(tag);", 1)],
-    "font-break/CMovieText_Draw.cpp": [(r"p->c = \(uptr\)tag & 0x0FFFFFFF;", "p->c = DMA_ADDRESS(tag);", 1)],
-    "screen-font/BuildBlotDmaHeader.cpp": [(r"slot->tagAddress = \(sptr\)tag & 0x0FFFFFFF;", "slot->tagAddress = DMA_ADDRESS(tag);", 1)],
 }
-# The CD library and the IOP handshake read the memory the IOP writes through its uncached alias, `*(int *)((uptr)&x | 0x20000000)`:
-# or-ing a bit into a 64-bit host pointer makes an address that is not there. The host has no alias (EE_UNCACHED is the pointer).
-UNCACHED_READ = (r"\(\((?:uptr|sptr)\)(&?\w+) \| 0x20000000\)", r"EE_UNCACHED(\1)", 1)
-for _file in ("sdk/sceCdGetReadPos.c", "sdk/sceCdMmode.c", "sdk/sceCdBreak.c", "sdk/fun_002425f0.cpp", "sdk/fun_00241df0.cpp",
-              "sdk/sceCdGetError.c", "sdk/sceCdGetDiskType.c", "unsorted/fun_00244518.c"):
-    TYPED_EDITS[_file] = [UNCACHED_READ]
-
 
 def apply_typed_edits(text, relative):
     """(text, edits applied): the file with its TYPED_EDITS, or unchanged and 0 when one of them does not match as often as it must."""
