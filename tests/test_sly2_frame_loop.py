@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import sly2_window_build as build_tools  # noqa: E402
 
-PROGRAM = r"""
+PROGRAM = build_tools.GS_DATA_ALIASES + r"""
 #include <new>
 #include "dmas.h"
 #include <stdint.h>

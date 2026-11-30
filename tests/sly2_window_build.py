@@ -122,7 +122,7 @@ HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_
                 ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
 
 
-GS_STARTUP_MODULES = HOST_MODULES + tuple((name, HOST) for name in ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual"))
+GS_STARTUP_MODULES = HOST_MODULES + tuple((name, HOST) for name in ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c"))
 
 # What the game's own StartupGs needs to run (tests/test_sly2_startup_gs.py), and the game's frame loop on top of it
 GS_STARTUP_UNITS = UNITS + [
@@ -132,8 +132,27 @@ GS_STARTUP_UNITS = UNITS + [
     "rwm/NewSema_file.cpp", "gifs/__4GIFS_file.cpp", "vifs/__4VIFS_file.cpp", "sdk/fun_00236960.cpp", "sdk/sceDmaReset.cpp",
     "sdk/fun_002417f0.cpp", "sdk/memclr.cpp", "sdk/sceDmaPutEnv.cpp",
 ]
+# The game's draw environments are not separate objects: retail's data places them inside the double buffer's record (B_002DEB80,
+# sceGsSetDefDBuff's DBuff: two display environments, then each draw environment behind its GIF tag), under names of their own. The
+# decompilation does not define that data yet, so a test whose link closes with placeholders puts those names at their offsets in it.
+GS_DATA_ALIASES = r"""
+extern "C" { alignas(16) unsigned char B_002DEB80[0x1000]; }   // the double buffer's record (the program defines it for the aliases)
+#if defined(__APPLE__)
+#define SLY2_SYMBOL(name) "_" #name
+#else
+#define SLY2_SYMBOL(name) #name
+#endif
+#define SLY2_DATA_ALIAS(name, target, offset) \
+    __asm__(".globl " SLY2_SYMBOL(name) "\n.set " SLY2_SYMBOL(name) ", " SLY2_SYMBOL(target) "+" #offset)
+SLY2_DATA_ALIAS(B_002DEBD0, B_002DEB80, 0x50);   // the first draw environment's GIF tag
+SLY2_DATA_ALIAS(B_002DEBE0, B_002DEB80, 0x60);   // and the environment itself
+SLY2_DATA_ALIAS(B_002DECC0, B_002DEB80, 0x140);  // the second's GIF tag
+SLY2_DATA_ALIAS(g_2decd0, B_002DEB80, 0x150);    // and the environment
+"""
+GS_DATA_ALIAS_NAMES = {"B_002DEB80", "B_002DEBD0", "B_002DEBE0", "B_002DECC0", "g_2decd0"}
+
 GS_STARTUP_TABLES = TABLES + ("unsigned int D_002C66F0[8]",)  # the GS mode state sceGsResetGraph fills, as staged
-HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"}  # port/sly2/host/heap.cpp
+HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"} | GS_DATA_ALIAS_NAMES  # heap.cpp; the aliases
 
 
 def table_unit(staged, prefixes):
@@ -155,9 +174,10 @@ def table_unit(staged, prefixes):
 
 
 def build_program(program_source, build, executable, units=UNITS, tables=TABLES, host_modules=HOST_MODULES, stubs=False,
-                  defined_by_program=()):
+                  defined_by_program=(), aliases=()):
     """Stage the decompilation, build `units` of the game, the host, the renderer and `program_source`; returns the binary.
 
+    aliases: (retail name, defined name) pairs the link report cannot find (a definition named differently from the retail symbol).
     stubs: close the link with traps for the functions nothing defines and zero-filled data (link_report's stubs and placeholders),
     except the names in `defined_by_program` and the host's own (sly2_host_*)."""
     build = Path(build)
@@ -177,9 +197,13 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
         shutil.copy(staged / "src" / unit, mini / "src" / unit)
     empty = build / "empty"
     (empty / "src").mkdir(parents=True)
-    result = link_report.analyse(empty, mini, build / "objects", set())
+    result = link_report.analyse(source, mini, build / "objects", set())  # the checkout's own records name the overloads by address
     assert not result["failed"], result["failed"]
     link_report.write_aliases(str(build / "aliases.c"), result)
+    with open(build / "aliases.c", "a") as handle:
+        for name, target in aliases:
+            handle.write('SLY2_ALIAS("%s", "%s");\n' % (name, target))
+    result["missing"] = [row for row in result["missing"] if row["symbol"] not in {name for name, _ in aliases}]
     shaders = build / "shaders"
     shaders.mkdir()
     done = subprocess.run([sys.executable, str(ROOT / "port" / "tools" / "embed_renderer_shaders.py"), "--out", str(shaders),
