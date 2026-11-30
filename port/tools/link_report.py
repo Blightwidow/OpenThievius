@@ -50,7 +50,7 @@ LIBC = frozenset("""
     sprintf snprintf vsprintf printf puts putchar abs labs exit abort atoi atol rand srand qsort bsearch malloc calloc realloc free
     sqrt sqrtf sin sinf cos cosf tan tanf atan atanf atan2 atan2f asin asinf acos acosf exp expf log logf log10 pow powf
     fabs fabsf floor floorf ceil ceilf fmod fmodf toupper tolower isdigit isalpha isspace
-    __divdi3 __udivdi3 __moddi3 __umoddi3 __stack_chk_fail __stack_chk_guard
+    __divdi3 __udivdi3 __moddi3 __umoddi3 __stack_chk_fail __stack_chk_guard __chkstk_darwin __chkstk
 """.split())
 
 CATEGORY_RUNTIME = "C++ runtime"
@@ -180,10 +180,12 @@ def read_symbols(nm, obj, strip_underscore):
 
 def load_metadata(source):
     """What sly2-decomp records about its functions: matched name -> file, blocker name -> kind, unmatched names."""
-    metadata = {"matched": {}, "blockers": {}, "unmatched": set()}
+    metadata = {"matched": {}, "blockers": {}, "unmatched": set(), "address": {}}
     manifest = source / sly2.MANIFEST
     if manifest.is_file():
-        metadata["matched"] = {row["name"]: row["file"] for row in sly2.read_tsv(manifest)}
+        rows = sly2.read_tsv(manifest)
+        metadata["matched"] = {row["name"]: row["file"] for row in rows}
+        metadata["address"] = {row["name"]: row["address"].upper().replace("0X", "").zfill(6) for row in rows if row.get("address")}
     blockers = source / sly2.BLOCKERS
     if blockers.is_file():
         metadata["blockers"] = {row["name"]: row["kind"] for row in sly2.read_tsv(blockers)}
@@ -224,12 +226,25 @@ def named_definition(name, defined, mangled_defined):
     return None
 
 
-def alias_target(symbol, defined, mangled_defined, methods, members=None):
+def address_definition(symbol, defined, address):
+    """The one definition named with the retail address of `symbol` (`GTrunc_11D7F0` for GTrunc__Ff at 0x11D7F0), else None. It tells
+    apart overloads that the names alone cannot (GTrunc of a float and of a double)."""
+    if not address or symbol not in address:
+        return None
+    suffix = "_" + address[symbol]
+    found = [name for name in defined if ((name if ADDRESS_SUFFIX.match(name) else mangled_base(name)) or "").endswith(suffix)]
+    return found[0] if len(found) == 1 else None
+
+
+def alias_target(symbol, defined, mangled_defined, methods, members=None, address=None):
     """The one symbol a linkage mismatch should be an alias of, or None when it is ambiguous or not a mismatch.
 
     A call as C++ of a function defined as C aliases to that C name; a call as C of a function defined as C++ aliases to the
     one mangled definition; a method called by clang's name aliases to its gcc2-style definition. More than one candidate
     (overloads) is ambiguous: no alias is made, since guessing would call the wrong function."""
+    exact = address_definition(symbol, defined, address)
+    if exact is not None:
+        return exact
     parts = nested_name(symbol)
     if parts is not None:
         found = methods.get((parts[-1], parts[-2])) if methods else None
@@ -327,7 +342,7 @@ def analyse(source, staged, out, left_out_files, target=TARGET):
         category, detail = classify(symbol, defined, mangled_defined, host_names, metadata, set(failed), left_out_files, methods, members)
         row = {"symbol": symbol, "category": category, "detail": detail, "units": referenced_by[symbol], "alias": ""}
         if category == CATEGORY_MISMATCH:
-            row["alias"] = alias_target(symbol, defined, mangled_defined, methods, members) or ""
+            row["alias"] = alias_target(symbol, defined, mangled_defined, methods, members, metadata["address"]) or ""
         missing.append(row)
     return {"units": len(units), "objects": len(objects), "failed": failed, "defined": len(defined), "missing": missing}
 
