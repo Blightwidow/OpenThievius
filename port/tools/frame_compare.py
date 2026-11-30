@@ -29,12 +29,11 @@ class Vertex:
 
 class Primitive:
     """kind: 'triangle' or 'sprite'. A sprite has two vertices (the corners), a triangle three. alpha is None for no blending.
-    texture: for a textured sprite, rows of (red, green, blue) texels sampled nearest and used as they are (decal); each vertex
+    texture: for a textured primitive (a sprite, or a triangle whose uv is interpolated affinely: no perspective), rows of (red, green, blue) texels sampled nearest and used as they are (decal); each vertex
     then carries its uv."""
 
     def __init__(self, kind, vertices, gouraud=False, alpha=None, texture=None):
         assert kind in ("triangle", "sprite")
-        assert texture is None or kind == "sprite", "only sprites are textured in the reference"
         self.kind = kind
         self.vertices = vertices
         self.gouraud = gouraud
@@ -97,6 +96,32 @@ class Reference:
                 or min(texture_v % 1, 1 - texture_v % 1) * pixels_y <= EDGE_BAND)
         return primitive.texture[row][column], near
 
+    @staticmethod
+    def barycentric(vertices, u, v):
+        a, b, c = vertices
+        area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+        return [((second.x - first.x) * (v - first.y) - (second.y - first.y) * (u - first.x)) / area
+                for first, second in ((b, c), (c, a), (a, b))]
+
+    def triangle_texel(self, primitive, u, v):
+        """The nearest texel of a textured triangle at a picture position (uv interpolated affinely between the vertices), and whether
+        the position is within the band of a texel's edge."""
+        def coordinates(at_u, at_v):
+            weights = self.barycentric(primitive.vertices, at_u, at_v)
+            return [sum(weight * vertex.uv[axis] for weight, vertex in zip(weights, primitive.vertices)) for axis in (0, 1)]
+
+        texture_u, texture_v = coordinates(u, v)
+        step_u, step_v = coordinates(u + 1, v), coordinates(u, v + 1)
+        height, width = len(primitive.texture), len(primitive.texture[0])
+        column = min(max(int(texture_u // 1), 0), width - 1)
+        row = min(max(int(texture_v // 1), 0), height - 1)
+        near = False
+        for axis, position in ((0, texture_u), (1, texture_v)):
+            texels_per_pixel = max(abs(step_u[axis] - position), abs(step_v[axis] - position), 1e-9)
+            if min(position % 1, 1 - position % 1) / texels_per_pixel <= EDGE_BAND:
+                near = True
+        return primitive.texture[row][column], near
+
     def sample(self, primitive, u, v):
         if primitive.kind == "sprite":
             first, second = primitive.vertices
@@ -126,6 +151,9 @@ class Reference:
         near = min(distances) <= EDGE_BAND
         if not inside and not near:
             return None
+        if primitive.texture is not None and inside:
+            colour, near_texel = self.triangle_texel(primitive, u, v)
+            return inside, near or near_texel, colour
         if primitive.gouraud:
             source = tuple(sum(weights[index] * vertex.colour[channel] for index, vertex in enumerate((a, b, c))) for channel in range(3))
         else:

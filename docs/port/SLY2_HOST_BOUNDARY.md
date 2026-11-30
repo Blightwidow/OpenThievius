@@ -165,8 +165,10 @@ frame out. `port/tools/frame_compare.py` computes the picture the chip would mak
 description and not from the renderer (a vertex is a 12.4 coordinate less the window offset, a pixel is sampled at its centre, a flat
 triangle takes its last vertex's colour and a sprite its second's, alpha blends as `(Cs - Cd) * As / 128 + Cd`), and the two agree to
 three levels everywhere but within three quarters of a pixel of a primitive's edge. The scenes are a flat triangle, a Gouraud
-triangle, a sprite, two overlapping sprites, a scissored sprite, a blended sprite and a textured sprite (an 8 x 8 texture sent by IMAGE
-packets to a block, selected with TEX0_1, drawn as a decal with nearest sampling), and the renderer's rule that leaves out an
+triangle, a sprite, two overlapping sprites, a scissored sprite, a blended sprite, a textured sprite (an 8 x 8 texture sent by IMAGE
+packets to a block, selected with TEX0_1, drawn as a decal with nearest sampling), a textured triangle (uv interpolated affinely) and an
+8-bit texture with its palette (indices sent as format 0x13, a 16 x 16 palette stored with entries 3 and 4 bits apart swapped, CLD 1) on a
+sprite and on a triangle, and the renderer's rule that leaves out an
 opaque untextured sprite filling a whole-frame scissor (400 lines or more, or 200 to 240 in the low-resolution mode) is pinned as a
 scene of its own: the renderer clears the frame itself, so the game's clears and fades are dropped. A frame twice the picture's size
 (a Retina display) is compared at its own resolution. When a scene fails, the message says how many pixels differ and the box they lie
@@ -175,8 +177,8 @@ comparison skips) and the differences in red. A new scene is a function in the t
 `tests/test_frame_compare.py` tests the reference and the comparison themselves without a window. The textured scene found a real bug: the
 renderer makes a texture's GL object at its first use, and a draw that reads one texture binds the placeholder to the second unit, so
 the placeholder (never used before) was made then and bound over the draw's own texture on unit 0; the sprite came out as the
-placeholder's magenta and black. `DisplayWindow::open` now makes the placeholder's GL texture up front. Not covered yet: textured
-triangles, palettes (8-bit textures), texture modulation by a vertex colour, fog, depth testing with a test other than "always", and
+placeholder's magenta and black. `DisplayWindow::open` now makes the placeholder's GL texture up front. The palette scenes passed on the first run and fail when the scene's swizzle is left out (the test bites). Not covered yet: 4-bit
+textures, perspective-correct texturing (ST and Q), texture modulation by a vertex colour, fog, depth testing with a test other than "always", and
 render targets.
 
 ### The display driver

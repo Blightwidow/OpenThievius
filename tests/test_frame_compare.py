@@ -68,6 +68,18 @@ class ReferenceTest(unittest.TestCase):
         self.assertEqual(reference.colour[160][160], (255, 255, 0))
         self.assertFalse(reference.care[120][140])                  # the boundary between two texels
 
+    def test_a_textured_triangle_interpolates_the_uv_across_the_triangle(self):
+        texture = [[(255, 0, 0), (0, 255, 0)], [(0, 0, 255), (255, 255, 0)]]
+        triangle = fc.Primitive("triangle", [fc.Vertex(100, 100, WHITE, uv=(0, 0)), fc.Vertex(260, 100, WHITE, uv=(2, 0)),
+                                             fc.Vertex(100, 260, WHITE, uv=(0, 2))], texture=texture)
+        reference = fc.Reference(640, 448)
+        reference.draw(triangle)
+        self.assertEqual(reference.colour[120][120], (255, 0, 0))   # upper left of the triangle
+        self.assertEqual(reference.colour[120][200], (0, 255, 0))   # towards the second vertex
+        self.assertEqual(reference.colour[200][120], (0, 0, 255))   # towards the third
+        self.assertFalse(reference.care[120][180])                  # the boundary between two texels
+        self.assertEqual(reference.colour[250][250], (0, 0, 0))     # outside the triangle's hypotenuse
+
     def test_the_scissor_box_clips_a_primitive(self):
         reference = fc.Reference(640, 448, scissor=(100, 100, 199, 199))
         reference.draw(fc.Primitive("sprite", [fc.Vertex(0, 0, WHITE), fc.Vertex(640, 448, WHITE)]))
