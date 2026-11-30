@@ -131,9 +131,11 @@ HOST_SOUND_UNITS = (
 # Retail functions that are still assembly in sly2-decomp but have a near-miss C draft (nonmatching/): the draft is staged in the
 # matched function's place so a host build can run what calls them (StartupGs through sceGsSetDefDBuff). A draft is not verified
 # against retail; it is used only while the matched file does not exist, and the report says so.
-# The last three score 0 against retail in nonmatching/MANIFEST.tsv; their whole files do not compile yet, so they are not landed.
+# Three score 0 against retail in nonmatching/MANIFEST.tsv (their whole files do not compile yet, so they are not landed), and
+# OnDifficultyEvent, a typed draft that scores 65 (walled: retail keeps four saved registers, the draft five) but is behaviourally the function.
 HOST_DRAFT_UNITS = ("sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp", "new_118d08/bevy_physics_point_118d08.cpp",
-                    "new_1942f0/DtSolveJumpLaunch.cpp", "splice-pair-jump/ResetSaveKeepingOptions.cpp")
+                    "new_1942f0/DtSolveJumpLaunch.cpp", "splice-pair-jump/ResetSaveKeepingOptions.cpp",
+                    "new_154a80/OnDifficultyEvent.cpp")
 
 
 # Every other near-miss draft that scores this low (nonmatching/MANIFEST.tsv: the instructions that still differ from retail's) is staged too, so
@@ -223,18 +225,17 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
+    # sceDmaReset builds a DmaEnvironment in a 0x14-byte local (retail's size): with its pointer (field0C) the struct is 0x20 bytes on a host.
+    "sdk/sceDmaReset.cpp": [
+        (r"char environment\[0x14\];", "char environment[0x40];", 1),
+        (r"memclr\(environment, 0x14\);", "memclr(environment, 0x40);", 1),
+    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
         (r"struct INTPAIR \{ s32 first; s32 second; \};", "struct INTPAIR { sptr first; sptr second; };", 1),
         (r"\*pfirst = pentry->first;", "*pfirst = (s32)pentry->first;", 1),
         (r"\*psecond = pentry->second;", "*(sptr *)psecond = pentry->second;", 1),
-    ],
-    # The level-loaded handler passes its task pointers as ints (EnterTask and PostTaskJobEvent take a TASK * where they are defined).
-    "new_161458/bevy_game_app_job_level_loaded.cpp": [
-        (r"void EnterTask\(int\);", "void EnterTask(TASK *);", 1),
-        (r"void PostTaskJobEvent\(int\);", "void PostTaskJobEvent(TASK *);", 1),
-        (r"\(int\)(B_003DD490\.(?:ptaskCurrent|ptaskRestart|pjobCurrent->ptaskStart))", r"\1", 4),
     ],
 }
 
