@@ -33,6 +33,8 @@ void StaticInitClock(void) {
     InitClock(reinterpret_cast<int*>(g_2dded0));
 }
 
+void func_001A7630(void) {}
+
 int Vif1InterruptHandler(int) { return -1; }
 void CbWrite__15CQueueOutputIpuiPv(void*, unsigned, void*) {}
 void func_00242E48(void*) {}
