@@ -38,7 +38,11 @@ did four of them, byte-neutral. A second list went with the handover of `3b6d59a
 
 1. **`sceGsSetDefDispEnv` and `sceGsSetDefClear`** are retail assembly (the team's C of the second is a near miss, score 20; the first is walled
    at 126), and `StartupGs` through `sceGsSetDefDBuff` needs both. Until one matches, the port writes host versions from the public
-   description of the GS registers, which are unverified against retail.
+   description of the GS registers, which are unverified against retail. What the port could check without the retail code: the draft's
+   display values are the public libgraph ones (NTSC DX 0x27C, DY 0x32 interlaced and 0x19 not; PAL 0x290 and 0x48), the magnification is
+   `(2560 + width - 1) / width` as the display width 2560 needs, and `test_sly2_startup_gs.py` reads the built environments back against
+   them. The score of 126 is a schedule difference, as the wall says; nothing checked disagrees with the hardware description. What stays
+   unchecked: the PAL and the progressive branches' constants and the draft's order of writes.
 2. **Pointers that pass through ints**, as above (60 units; graphics path first for what remains).
 3. **Declaration mismatches** (six units): a variable declared in C linkage in one file and C++ in another (`B_003D4A60`, `g_2dded0`), two
    overloads that differ only in return type (`TriggerRumbleRumpat`), `GetJtFocusScore`, `func_0020CA98`, `ReadVector__18CBinaryInputStreamP6VECTOR_117ED0`.
