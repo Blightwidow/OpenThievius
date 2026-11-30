@@ -19,17 +19,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import sly2_window_build as build_tools  # noqa: E402
 
-UNITS = build_tools.UNITS + [
-    "gs/BlendDisplayOnBufferMismatch_file.cpp", "sdk/sceGsResetGraph.c", "sdk/fun_002405f0.c", "sdk/sceGsSetDefDBuff.c",
-    "sdk/sceGszbufaddr.c", "sdk/sceGsSetDefDrawEnv.c", "sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp",
-    "sdk/sceGsPutDispEnv.cpp", "sdk/sceGsPutDrawEnv.cpp", "sdk/sceGsSetHalfOffset.c", "sdk/sceGsSwapDBuff.cpp",
-    "rwm/NewSema_file.cpp", "gifs/__4GIFS_file.cpp", "vifs/__4VIFS_file.cpp", "sdk/fun_00236960.cpp", "sdk/sceDmaReset.cpp",
-    "sdk/fun_002417f0.cpp", "sdk/memclr.cpp", "sdk/sceDmaPutEnv.cpp",
-]
-TABLES = build_tools.TABLES + ("unsigned int D_002C66F0[8]",)  # the GS mode state sceGsResetGraph fills, as staged
-HOST_MODULES = build_tools.HOST_MODULES + tuple((name, build_tools.HOST) for name in ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual"))
-HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"}
-
 PROGRAM = r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -93,8 +82,9 @@ class StartupGsTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.build = build_tools.make_build_directory()
-        cls.binary = build_tools.build_program(PROGRAM, cls.build, "startup_gs", units=UNITS, tables=TABLES,
-                                               host_modules=HOST_MODULES, stubs=True, defined_by_program=HEAP_DEFINES)
+        cls.binary = build_tools.build_program(PROGRAM, cls.build, "startup_gs", units=build_tools.GS_STARTUP_UNITS,
+                                               tables=build_tools.GS_STARTUP_TABLES, host_modules=build_tools.GS_STARTUP_MODULES,
+                                               stubs=True, defined_by_program=build_tools.HEAP_DEFINES)
         done = subprocess.run([str(cls.binary)], capture_output=True, text=True, timeout=60)
         cls.output = done.stdout
         cls.returncode = done.returncode

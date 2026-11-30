@@ -7,31 +7,15 @@ host kernel model and the window belongs to the main thread, which pumps the dri
 per frame; run with SLY2_SHOW=1 to watch it in a visible window for a few seconds, SLY2_FRAME_OUT=<prefix> to write the last frame.
 """
 
-import concurrent.futures
-import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-HOST = ROOT / "port" / "sly2" / "host"
-RUNTIME = ROOT / "port" / "runtime"
-sys.path.insert(0, str(ROOT / "port" / "tools"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import link_report  # noqa: E402
-import sly2  # noqa: E402
-import stage_sly2  # noqa: E402
-
-UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c",
-         "sdk/fun_00241830.c", "gs/BlendDisplayOnBufferMismatch_file.cpp", "sdk/sceGsPutDispEnv.cpp", "sdk/sceGsPutDrawEnv.cpp",
-         "sdk/sceGsSetHalfOffset.c", "sdk/sceGsSwapDBuff.cpp", "rwm/NewSema_file.cpp", "sdk/fun_002405f0.c",
-         "memcard-memory/memcard_memory_1ae150.cpp"]
-PROGRAM_DEFINES = set()  # what the program itself defines
-HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"}  # port/sly2/host/heap.cpp
-TABLES = ("DMACHANNEL *D_002C6710[", "unsigned int D_002C66F0[8]")  # the DMA channels' register blocks and the GS mode, as staged
+import sly2_window_build as build_tools  # noqa: E402
 
 PROGRAM = r"""
 #include <new>
@@ -64,11 +48,10 @@ namespace openrac::renderer { unsigned readable(const RenderTarget &target) { re
 
 extern "C" {
 void func_001AE168(void);          // the game's heap start-up
+void StartupDma__Fv(void);
 void InitStackImpl__Fv(void);
 void FreeStackImpl__Fv(void);
 void AllocStack__4DMASi(void *, int);
-extern char B_002DEB80[], B_002DFB4C[], B_002DFB40[], g_2dedb0[];
-int NewSema(int initial, int maximum);
 void *sceDmaGetChan(unsigned index);
 void AddDmaCnt__4DMAS(void *);
 void AddDmaBulk__4DMASiP2QW(void *, int, void *);
@@ -76,10 +59,8 @@ void AddDmaEnd__4DMAS(void *);
 void Detach__4DMASPiPP2QW(void *, unsigned *, void **);
 void func_00241728(void *channel, void *tag);
 }
-int VBlankS_Interrupt(int);
+void StartupGs(void);
 void SwapGsBuffers(void);
-struct CRITSECT;
-void InitCritSect(CRITSECT *);
 
 alignas(16) static unsigned char g_dmas[0x100];
 static const int kFrames = 40;
@@ -96,13 +77,9 @@ static uint64_t Xyz(int x, int y) { return uint64_t(x) | (uint64_t(y) << 16) | (
 // the guest thread: what the game's frame loop does each frame, with the moving triangle in place of its draw lists
 static void Guest() {
     sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
-    func_001AE168();   // the heap the game's allocator hands out, one block registered with the DMA
-    *(uint64_t *)(B_002DEB80 + 0x10) = 0x0ull;           // the display environments' DISPFB, a page apart as sceGsSetDefDBuff makes them
-    *(uint64_t *)(B_002DEB80 + 0x28 + 0x10) = 0x70ull;
-    InitCritSect((CRITSECT *)B_002DFB40);
-    *(int *)B_002DFB4C = NewSema(0, 1);
-    AddIntcHandler(2, VBlankS_Interrupt, 0);
-    EnableIntc(2);
+    StartupDma__Fv();  // the game's own start-up steps, in the order of its table (D_002BFCE0): the DMA channels, then the graphics,
+    StartupGs();       // which lays out the display and draw environments, builds the clear packets and waits for a vertical blank,
+    func_001AE168();   // then the heap the game's allocator hands out, one block registered with the DMA
     volatile uint32_t *gif = static_cast<volatile uint32_t *>(sceDmaGetChan(2));
     const uint64_t origin = 2048 * 16;
     for (int frame = 0; frame < kFrames; frame++) {
@@ -132,6 +109,7 @@ int main(int, char **argv) {
     const bool show = std::getenv("SLY2_SHOW") != nullptr;
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
+    sly2_host_set_stack_registrar(sly2_host_dma_register_region);  // the game's chains name locals (ClearFrameBuffers)
     openrac_guest_gs_reset();
     sly2_host_gs_connect();
     std::string error;
@@ -195,107 +173,23 @@ int main(int, char **argv) {
 }
 """
 
-RENDERER_SOURCES = [
-    "renderer/direct.cpp", "renderer/gl.cpp", "renderer/texture.cpp", "renderer/texture_pack.cpp", "renderer/texture_pool.cpp",
-    "renderer/shader.cpp", "renderer/gl_warmup.cpp", "renderer/program_cache.cpp", "renderer/render_opt.cpp", "renderer/framebuffer.cpp",
-    "common/env.cpp", "common/log.cpp", "common/stats.cpp", "common/parallel.cpp", "common/json.cpp", "common/breadcrumbs.cpp",
-    "common/cache_folder.cpp", "common/crash.cpp", "common/crash_symbols.cpp", "common/process.cpp", "common/system_info.cpp",
-    "common/profiler.cpp", "common/perf_capture.cpp", "common/precise_wait.cpp", "common/sampler.cpp", "common/slow_cpu.cpp",
-    "common/zip_writer.cpp", "common/ps2_float.cpp", "sly1/build_info.cpp", "platform/window.cpp", "platform/gpu_driver.cpp",
-]
 
-
-
-def sdl3_flags():
-    """(compile flags, link flags) of SDL3 from pkg-config, or None."""
-    if not shutil.which("pkg-config"):
-        return None
-    compile_flags = subprocess.run(["pkg-config", "--cflags", "sdl3"], capture_output=True, text=True)
-    link_flags = subprocess.run(["pkg-config", "--libs", "sdl3"], capture_output=True, text=True)
-    if compile_flags.returncode or link_flags.returncode:
-        return None
-    return compile_flags.stdout.split(), link_flags.stdout.split()
-
-
-
-def source_checkout():
-    candidate = Path(os.environ.get(sly2.SOURCE_ENVIRONMENT) or sly2.DEFAULT_SOURCE).expanduser()
-    return candidate if (candidate / sly2.MANIFEST).exists() else None
-
-
-def staged_table_line(staged, prefix):
-    for path in sorted((staged / "src" / "data").glob("*.cpp")):
-        for line in path.read_text().splitlines():
-            if line.startswith(prefix):
-                return line
-    return None
-
-
-@unittest.skipUnless(source_checkout() and shutil.which("clang++") and shutil.which("clang") and sdl3_flags(),
-                     "needs a sly2-decomp checkout, clang and SDL3 (pkg-config)")
+@unittest.skipUnless(build_tools.available(), "needs a sly2-decomp checkout, clang and SDL3 (pkg-config)")
 class FrameLoopTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.build = Path(tempfile.mkdtemp())
-        source = source_checkout().resolve()
-        classified = sly2.classify_functions(sly2.read_tsv(source / sly2.MANIFEST),
-                                             sly2.read_tsv(source / sly2.INLINE_FUNCTIONS),
-                                             sly2.read_tsv(source / sly2.BLOCKERS))
-        staged = Path(stage_sly2.stage(source, cls.build / "stage", classified)["staged_root"])
-        mini = cls.build / "mini"
-        (mini / "src" / "data").mkdir(parents=True)
-        os.symlink(staged / "include", mini / "include")
-        lines = [staged_table_line(staged, prefix) for prefix in TABLES]
-        assert all(lines), "the staged data does not hold the tables the frame loop needs"
-        (mini / "src" / "data" / "tables.cpp").write_text('#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n")
-        for unit in UNITS:
-            (mini / "src" / unit).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(staged / "src" / unit, mini / "src" / unit)
-        empty = cls.build / "empty"
-        (empty / "src").mkdir(parents=True)
-        result = link_report.analyse(empty, mini, cls.build / "objects", set())
-        assert not result["failed"], result["failed"]
-        link_report.write_aliases(str(cls.build / "aliases.c"), result)
-        result["missing"] = [row for row in result["missing"]
-                             if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in PROGRAM_DEFINES | HEAP_DEFINES]
-        link_report.write_stubs(str(cls.build / "stubs.c"), result, placeholders=True)
-        shaders = cls.build / "shaders"
-        shaders.mkdir()
-        done = subprocess.run([sys.executable, str(ROOT / "port" / "tools" / "embed_renderer_shaders.py"), "--out", str(shaders),
-                               *(str(ROOT / "port" / "renderer" / "shaders" / name)
-                                 for name in ("direct.vert", "direct.frag", "upscaled_texture_colours.glsl"))],
-                              capture_output=True, text=True)
-        assert done.returncode == 0, done.stderr
-        (cls.build / "program.cpp").write_text(PROGRAM)
-        include = ["-I", str(staged / "include"), "-I", str(HOST), "-I", str(HOST / "include"), "-I", str(RUNTIME / "include"),
-                   "-I", str(ROOT / "port" / "common"), "-I", str(ROOT / "port"), "-I", str(shaders), *sdl3_flags()[0]]
-        jobs = [["clang", "-c", "-w", "-x", "c", str(cls.build / "aliases.c"), "-o", str(cls.build / "aliases.o")],
-                ["clang", "-c", "-w", "-x", "c", str(cls.build / "stubs.c"), "-o", str(cls.build / "stubs.o")],
-                ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")],
-                ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(cls.build / "shaders.o")]]
-        names = ["aliases.o", "stubs.o", "program.o", "shaders.o"]
-        for name, path in (("heap", HOST), ("dmas_virtual", HOST), ("mmio", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_services", HOST),
-                           ("display_window", HOST), ("display_driver", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME)):
-            jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
-            names.append(name + ".o")
-        for source_file in RENDERER_SOURCES:
-            out = source_file.replace("/", "_") + ".o"
-            jobs.append(["clang++", "-std=c++20", "-w", "-O1", "-c", *include, str(ROOT / "port" / source_file), "-o", str(cls.build / out)])
-            names.append(out)
-        with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
-            for done in pool.map(lambda job: subprocess.run(job, capture_output=True, text=True), jobs):
-                assert done.returncode == 0, done.stderr[:2000]
-        objects = sorted(str(path) for path in (cls.build / "objects").rglob("*.o"))
-        done = subprocess.run(["clang++", *objects, *(str(cls.build / name) for name in names), *sdl3_flags()[1], "-o", str(cls.build / "frame_loop")],
-                              capture_output=True, text=True)
-        assert done.returncode == 0, done.stderr[:3000]
+        cls.build = build_tools.make_build_directory()
+        cls.binary = build_tools.build_program(
+            PROGRAM, cls.build, "frame_loop", units=build_tools.GS_STARTUP_UNITS + ["memcard-memory/memcard_memory_1ae150.cpp"],
+            tables=build_tools.GS_STARTUP_TABLES, host_modules=build_tools.GS_STARTUP_MODULES, stubs=True,
+            defined_by_program=build_tools.HEAP_DEFINES)
 
     @classmethod
     def tearDownClass(cls):
         shutil.rmtree(cls.build, ignore_errors=True)
 
     def run_program(self):
-        done = subprocess.run([str(self.build / "frame_loop"), "run"], capture_output=True, text=True, timeout=120)
+        done = subprocess.run([str(self.binary), "run"], capture_output=True, text=True, timeout=120)
         if done.returncode == 3:
             self.skipTest(done.stdout.strip())
         self.assertEqual(done.returncode, 0, done.stderr[-500:])

@@ -122,6 +122,20 @@ HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_
                 ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
 
 
+GS_STARTUP_MODULES = HOST_MODULES + tuple((name, HOST) for name in ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual"))
+
+# What the game's own StartupGs needs to run (tests/test_sly2_startup_gs.py), and the game's frame loop on top of it
+GS_STARTUP_UNITS = UNITS + [
+    "gs/BlendDisplayOnBufferMismatch_file.cpp", "sdk/sceGsResetGraph.c", "sdk/fun_002405f0.c", "sdk/sceGsSetDefDBuff.c",
+    "sdk/sceGszbufaddr.c", "sdk/sceGsSetDefDrawEnv.c", "sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp",
+    "sdk/sceGsPutDispEnv.cpp", "sdk/sceGsPutDrawEnv.cpp", "sdk/sceGsSetHalfOffset.c", "sdk/sceGsSwapDBuff.cpp",
+    "rwm/NewSema_file.cpp", "gifs/__4GIFS_file.cpp", "vifs/__4VIFS_file.cpp", "sdk/fun_00236960.cpp", "sdk/sceDmaReset.cpp",
+    "sdk/fun_002417f0.cpp", "sdk/memclr.cpp", "sdk/sceDmaPutEnv.cpp",
+]
+GS_STARTUP_TABLES = TABLES + ("unsigned int D_002C66F0[8]",)  # the GS mode state sceGsResetGraph fills, as staged
+HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"}  # port/sly2/host/heap.cpp
+
+
 def table_unit(staged, prefixes):
     """A unit of just the staged data lines that start with one of `prefixes` (the tables the units under test read)."""
     lines = []
