@@ -274,7 +274,7 @@ class FrameLoopTest(unittest.TestCase):
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")],
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(cls.build / "shaders.o")]]
         names = ["aliases.o", "stubs.o", "program.o", "shaders.o"]
-        for name, path in (("heap", HOST), ("mmio", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_services", HOST),
+        for name, path in (("heap", HOST), ("dmas_virtual", HOST), ("mmio", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_services", HOST),
                            ("display_window", HOST), ("display_driver", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME)):
             jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
             names.append(name + ".o")

@@ -117,17 +117,35 @@ def available():
     return bool(source_checkout() and shutil.which("clang++") and shutil.which("clang") and sdl3_flags())
 
 
-def channel_table_unit(staged):
-    """A unit of just the table of the DMA channels' register blocks, as staging wrote it into the SDK's data file."""
-    for path in sorted((staged / "src" / "data").glob("*.cpp")):
-        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *D_002C6710[")]
-        if lines:
-            return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
-    return None
+TABLES = ("DMACHANNEL *D_002C6710[",)  # the DMA channels' register blocks, as staging wrote it into the SDK's data file
+HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST),
+                ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
 
 
-def build_program(program_source, build, executable):
-    """Stage the decompilation, build the DMA units of the game, the host, the renderer and `program_source`; returns the binary."""
+def table_unit(staged, prefixes):
+    """A unit of just the staged data lines that start with one of `prefixes` (the tables the units under test read)."""
+    lines = []
+    for prefix in prefixes:
+        found = None
+        for path in sorted((staged / "src" / "data").glob("*.cpp")):
+            for line in path.read_text().splitlines():
+                if line.startswith(prefix):
+                    found = line
+                    break
+            if found:
+                break
+        if found is None:
+            return None
+        lines.append(found)
+    return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
+
+
+def build_program(program_source, build, executable, units=UNITS, tables=TABLES, host_modules=HOST_MODULES, stubs=False,
+                  defined_by_program=()):
+    """Stage the decompilation, build `units` of the game, the host, the renderer and `program_source`; returns the binary.
+
+    stubs: close the link with traps for the functions nothing defines and zero-filled data (link_report's stubs and placeholders),
+    except the names in `defined_by_program` and the host's own (sly2_host_*)."""
     build = Path(build)
     source = source_checkout().resolve()
     classified = sly2.classify_functions(sly2.read_tsv(source / sly2.MANIFEST),
@@ -137,10 +155,10 @@ def build_program(program_source, build, executable):
     mini = build / "mini"
     (mini / "src" / "data").mkdir(parents=True)
     os.symlink(staged / "include", mini / "include")
-    table = channel_table_unit(staged)
-    assert table is not None, "staging did not write the DMA channel table"
-    (mini / "src" / "data" / "dma_channels.cpp").write_text(table)
-    for unit in UNITS:
+    table = table_unit(staged, tables)
+    assert table is not None, "staging did not write the tables the units need"
+    (mini / "src" / "data" / "tables.cpp").write_text(table)
+    for unit in units:
         (mini / "src" / unit).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(staged / "src" / unit, mini / "src" / unit)
     empty = build / "empty"
@@ -162,8 +180,13 @@ def build_program(program_source, build, executable):
             ["clang++", "-std=c++20", "-w", "-c", *include, str(build / "program.cpp"), "-o", str(build / "program.o")],
             ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
     names = ["aliases.o", "program.o", "shaders.o"]
-    for name, path in (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST),
-                       ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME)):
+    if stubs:
+        result["missing"] = [row for row in result["missing"]
+                             if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in set(defined_by_program)]
+        link_report.write_stubs(str(build / "stubs.c"), result, placeholders=True)
+        jobs.append(["clang", "-c", "-w", "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")])
+        names.append("stubs.o")
+    for name, path in host_modules:
         jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
     for source_file in RENDERER_SOURCES:
