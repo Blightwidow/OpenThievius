@@ -147,7 +147,7 @@ class HeapGameCodeTest(unittest.TestCase):
                                              sly2.read_tsv(source / sly2.INLINE_FUNCTIONS),
                                              sly2.read_tsv(source / sly2.BLOCKERS))
         report = stage_sly2.stage(source, cls.build / "stage", classified)
-        assert report["unit_rewrites"].get("typed edits") == 1, "the allocator's typed edits did not apply: %s" % report["unit_rewrites"]
+        assert report["unit_rewrites"].get("typed edits", 0) >= 1, "the allocator's typed edits did not apply: %s" % report["unit_rewrites"]
         staged = Path(report["staged_root"])
         mini = cls.build / "mini"
         (mini / "src").mkdir(parents=True)

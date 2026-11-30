@@ -218,6 +218,12 @@ class TypedEditsTest(unittest.TestCase):
         self.assertNotIn("free", edited)
         self.assertTrue(edited.startswith('extern "C" void *sly2_host_heap_begin(void);'))
 
+    def test_the_draw_environment_is_named_to_the_DMA_as_a_tag_names_its_buffer(self):
+        text = "int sceGsPutDrawEnv(u64 *draw) {\n    uptr address = (uptr)draw;\n    return 0;\n}\n"
+        edited, applied = stage_sly2.apply_typed_edits(text, "sdk/sceGsPutDrawEnv.cpp")
+        self.assertEqual(applied, 1)
+        self.assertIn("uptr address = DMA_ADDRESS(draw);", edited)
+
     def test_a_file_that_changed_is_left_alone_and_counted(self):
         text, applied = stage_sly2.apply_typed_edits("int nothing_like_the_allocator;\n", stage_sly2.ALLOCATOR_FILE)
         self.assertEqual((text, applied), ("int nothing_like_the_allocator;\n", 0))
