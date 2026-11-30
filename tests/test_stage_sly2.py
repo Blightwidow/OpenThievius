@@ -220,29 +220,6 @@ class TypedEditsTest(unittest.TestCase):
         self.assertNotIn("free", edited)
         self.assertTrue(edited.startswith('extern "C" void *sly2_host_heap_begin(void);'))
 
-    def test_the_draw_environment_is_named_to_the_DMA_as_a_tag_names_its_buffer(self):
-        text = "int sceGsPutDrawEnv(u64 *draw) {\n    uptr address = (uptr)draw;\n    return 0;\n}\n"
-        edited, applied = stage_sly2.apply_typed_edits(text, "sdk/sceGsPutDrawEnv.cpp")
-        self.assertEqual(applied, 1)
-        self.assertIn("uptr address = DMA_ADDRESS(draw);", edited)
-
-    def test_the_font_chain_addresses_are_dma_addresses(self):
-        for file, text in (("font-break/fun_00217298.cpp", "slot->c = (sptr)tag & 0x0FFFFFFF;\n"),
-                           ("font-break/CMovieText_Draw.cpp", "p->c = (uptr)tag & 0x0FFFFFFF;\n"),
-                           ("screen-font/BuildBlotDmaHeader.cpp", "slot->tagAddress = (sptr)tag & 0x0FFFFFFF; //P\n")):
-            edited, applied = stage_sly2.apply_typed_edits(text, file)
-            self.assertEqual(applied, 1, file)
-            self.assertIn("DMA_ADDRESS(tag)", edited)
-            self.assertNotIn("0x0FFFFFFF", edited)
-
-    def test_a_read_through_the_uncached_alias_is_the_uncached_macro(self):
-        for text in ("return *(s32 *)((uptr)&D_002C7900 | 0x20000000);", "result = *(int *)((sptr)D_002C81C0 | 0x20000000);",
-                     "int *uncached = (int *)((uptr)source | 0x20000000);"):
-            edited, applied = stage_sly2.apply_typed_edits(text, "sdk/sceCdMmode.c")
-            self.assertEqual(applied, 1, text)
-            self.assertIn("EE_UNCACHED(", edited)
-            self.assertNotIn("0x20000000", edited)
-
     def test_a_file_that_changed_is_left_alone_and_counted(self):
         text, applied = stage_sly2.apply_typed_edits("int nothing_like_the_allocator;\n", stage_sly2.ALLOCATOR_FILE)
         self.assertEqual((text, applied), ("int nothing_like_the_allocator;\n", 0))

@@ -35,7 +35,7 @@ PROGRAM = r"""
 extern "C" {
 // data the decompilation does not carry yet (the SDK's lookup tables and one environment copy): stand-ins that make every
 // channel exist and every table entry 0, which is all these scenarios need
-int RO_002AB380[10] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+extern const int D_002AB380[10] = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
 unsigned char RO_002AB3A8[16], RO_002AB3B8[16], RO_002AB3C8[16];
 char B_00450280[0x14];
 int sceDmaReset(int);

@@ -30,9 +30,6 @@ UNITS = build_tools.GS_STARTUP_UNITS + [
     "prog/Draw__5CProg.cpp", "game/OnGameLoad_file.cpp", "util/RadNormalize_file.cpp",
 ]
 
-# retail's FillScreenRect is defined in the decompilation as FillScreenRectImpl (game/OnGameLoad_file.cpp), a C++ name the report cannot match
-ALIASES = (("FillScreenRect__FP4RGBAP4GIFSffff", "_Z18FillScreenRectImplP4RGBAP4GIFSffff"),)
-
 PROGRAM = build_tools.GS_DATA_ALIASES + r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -144,7 +141,7 @@ class FirstDrawingTest(unittest.TestCase):
         cls.build = build_tools.make_build_directory()
         cls.binary = build_tools.build_program(PROGRAM, cls.build, "first_drawing", units=UNITS, tables=build_tools.GS_STARTUP_TABLES,
                                                host_modules=build_tools.GS_STARTUP_MODULES, stubs=True,
-                                               defined_by_program=build_tools.HEAP_DEFINES, aliases=ALIASES)
+                                               defined_by_program=build_tools.HEAP_DEFINES)
         cls.frame_file = cls.build / "frame"
         cls.result = subprocess.run([str(cls.binary), str(cls.frame_file)], capture_output=True, text=True, timeout=120)
 
