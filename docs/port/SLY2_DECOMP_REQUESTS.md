@@ -1,7 +1,7 @@
 # What the Sly 2 port asked of sly2-decomp, and what is left
 
 A note for the sly2-decomp team, from the 64-bit host port (PR #3). The first version asked for five things; sly2-decomp `80813d5` (PR #87)
-did four of them, byte-neutral. Figures are against `80813d5`.
+did four of them, byte-neutral. A second list went with the handover of `3b6d59a` (PR #88), answered below. Figures are against `3b6d59a`.
 
 ## Done in `80813d5`, and what the port did with it
 
@@ -17,19 +17,34 @@ did four of them, byte-neutral. Figures are against `80813d5`.
 - **Data typed from its readers** (the DMA channel table, the sound client tables). The port's channel-table split is gone.
 - **Semaphore labels** fixed in the five SDK sources.
 
+## Answered in `3b6d59a`, and what the port did with it
+
+- **Pointers in ints.** `StartupGs`'s `int address = (sptr)B_002DEB80` and fourteen sites like it are fixed; the graphics path's
+  `PqwVifsBitmapUpload`, `FBuildUploadBitmapGifs`, `InitDzg` and the VIFS builder chain now use `QW *` or `sptr`. 4,639 of 4,705 staged units
+  compile for x86-64 (4,634 before); 60 still cast a pointer to a smaller type. Still open: `*(int *)ppvOut` in `VIFS_227010::AddVifUnpackRefs`,
+  the other units (message handlers, goal code), and the `0xCCCCCCCD` magic divide in `InitDzg`, which is wrong on 64-bit. The
+  `-Wshorten-64-to-32` pass waits on the sources compiling for a host; `stage_sly2.py --check` could run it once the count is small.
+- **`FindMemcardFile`** is `extern "C"`; the port's alias for it (and its test's) is gone. `CStackFrame_Construct` and `_Destructor` were
+  already C. `B_003D4A60` and `g_2dded0` (a variable declared with both linkages) are not done.
+- **The five helpers** (`PvAllocCopyImpl`, `CreateSlotheapSwAlign`, `func_00236960`, `FrameRenderLoop`, `CopyAqw`) are defined and matched; the
+  port's tests that stand in for them do so because they build only a few units, not because the code is missing. `CopyAqw__FPvT0i_157660` is the
+  call-site alias name of `CopyAqw__FPvT0i`, which `link_report` already resolves.
+- **`DMAS::EndPrim`** is declined: retail's table is `D_002CE488` (`src/data/dmas.cpp`), and a second `_vt$4DMAS` would duplicate it. The port
+  keeps `dmas_virtual.cpp` (one empty virtual) instead of the alias suggested: a clang vtable is `{offset, type information, EndPrim}` with the
+  object pointing at `EndPrim`, and the retail table has its entry one word further on, so `_ZTV4DMAS` cannot simply be an alias of
+  `D_002CE488`; it would be that plus eight bytes, which depends on the two layouts agreeing.
+
 ## Still open
 
-1. **Pointers that pass through ints.** 64 of the 4,705 staged units still do not compile for x86-64 (`stage_sly2.py --check`; messages
-   "cast from pointer to smaller type"), mostly message handlers and goal code (`HandleSlotSoMessage`, `GoalBrain_Update`, `SetCoinState`...).
-   The ones in the graphics path matter first: `gs/FBuildUploadBitmapGifs__FiP3GSBP4GIFS.cpp`, `gs/PqwVifsBitmapUpload__Fi.cpp`,
-   `dmas-dzg/InitDzg_file.cpp`, `vifs/__4VIFS_file.cpp`.
-2. **Declaration mismatches** (seven units): a variable declared in C linkage in one file and C++ in another (`B_003D4A60`, `g_2dded0`), two
+1. **`sceGsSetDefDispEnv` and `sceGsSetDefClear`** are retail assembly (the team's C of the second is a near miss, score 20; the first is walled
+   at 126), and `StartupGs` through `sceGsSetDefDBuff` needs both. Until one matches, the port writes host versions from the public
+   description of the GS registers, which are unverified against retail.
+2. **Pointers that pass through ints**, as above (60 units; graphics path first for what remains).
+3. **Declaration mismatches** (six units): a variable declared in C linkage in one file and C++ in another (`B_003D4A60`, `g_2dded0`), two
    overloads that differ only in return type (`TriggerRumbleRumpat`), `GetJtFocusScore`, `func_0020CA98`, `ReadVector__18CBinaryInputStreamP6VECTOR_117ED0`.
-3. **Data not yet defined.** About 2,400 `D_`/`B_`/`g_` symbols have no definition in the staged tree (the port zero-fills placeholders in
+4. **Data not yet defined.** About 2,400 `D_`/`B_`/`g_` symbols have no definition in the staged tree (the port zero-fills placeholders in
    its tests). The allocator's state (`g_2f6380`, `g_2f6384`, `g_2f6388`, `B_002F638C`, `g_2f639c`, `B_002F6390`, `B_002F63A0`) is one of
-   them, defined by the port's `heap.cpp` for now.
-4. **C linkage for functions callers declare as C.** `FindMemcardFile` is defined with C++ linkage and called as `extern "C"` from
-   `ReadSaveSlot`; the port's link report aliases it, but `extern "C"` on the definition would remove the alias.
+   them, defined by the port's `heap.cpp` for now. Not started on the team's side.
 
 ## What the port can offer back
 
