@@ -202,6 +202,12 @@ TYPED_EDITS = {
     "sdk/sceGsPutDrawEnv.cpp": [
         (r"uptr address = \(uptr\)draw;", "uptr address = DMA_ADDRESS(draw);", 1),
     ],
+    # The start-up table (the steps StartupAll runs) holds the third step as retail's raw address, the IOP's start-up, which is still
+    # assembly: name it, and the host's backfill (port/sly2/host/backfills.cpp) defines it.
+    "data/stepguard-sw.cpp": [
+        (r"\(void \*\)0x1a7630", "(void *)func_001A7630", 1),
+        (r"\A", 'extern "C" void func_001A7630();\n', 1),
+    ],
     # The font and blot draws store the address of the DMA chain they built in a slot (cut to 28 bits, as a tag holds it); the
     # draw lists later name it in a tag, so it is the chain's DMA address.
     "font-break/fun_00217298.cpp": [(r"slot->c = \(sptr\)tag & 0x0FFFFFFF;", "slot->c = DMA_ADDRESS(tag);", 1)],
