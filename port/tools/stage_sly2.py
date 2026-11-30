@@ -202,7 +202,18 @@ TYPED_EDITS = {
     "sdk/sceGsPutDrawEnv.cpp": [
         (r"uptr address = \(uptr\)draw;", "uptr address = DMA_ADDRESS(draw);", 1),
     ],
+    # The font and blot draws store the address of the DMA chain they built in a slot (cut to 28 bits, as a tag holds it); the
+    # draw lists later name it in a tag, so it is the chain's DMA address.
+    "font-break/fun_00217298.cpp": [(r"slot->c = \(sptr\)tag & 0x0FFFFFFF;", "slot->c = DMA_ADDRESS(tag);", 1)],
+    "font-break/CMovieText_Draw.cpp": [(r"p->c = \(uptr\)tag & 0x0FFFFFFF;", "p->c = DMA_ADDRESS(tag);", 1)],
+    "screen-font/BuildBlotDmaHeader.cpp": [(r"slot->tagAddress = \(sptr\)tag & 0x0FFFFFFF;", "slot->tagAddress = DMA_ADDRESS(tag);", 1)],
 }
+# The CD library and the IOP handshake read the memory the IOP writes through its uncached alias, `*(int *)((uptr)&x | 0x20000000)`:
+# or-ing a bit into a 64-bit host pointer makes an address that is not there. The host has no alias (EE_UNCACHED is the pointer).
+UNCACHED_READ = (r"\(\((?:uptr|sptr)\)(&?\w+) \| 0x20000000\)", r"EE_UNCACHED(\1)", 1)
+for _file in ("sdk/sceCdGetReadPos.c", "sdk/sceCdMmode.c", "sdk/sceCdBreak.c", "sdk/fun_002425f0.cpp", "sdk/fun_00241df0.cpp",
+              "sdk/sceCdGetError.c", "sdk/sceCdGetDiskType.c", "unsorted/fun_00244518.c"):
+    TYPED_EDITS[_file] = [UNCACHED_READ]
 
 
 def apply_typed_edits(text, relative):
