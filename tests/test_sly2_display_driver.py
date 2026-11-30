@@ -143,7 +143,7 @@ class DisplayDriverTest(unittest.TestCase):
                 ["clang", "-c", "-w", "-x", "c", str(cls.build / "stubs.c"), "-o", str(cls.build / "stubs.o")],
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")]]
         names = ["aliases.o", "stubs.o", "program.o"]
-        for name in ("mmio", "kernel", "trap", "gs_services", "display_driver"):
+        for name in ("mmio", "kernel", "trap", "gs_services", "display_driver", "dma_address"):
             jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(HOST / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
             names.append(name + ".o")
         for job in jobs:
