@@ -197,6 +197,11 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
+    # sceGsPutDrawEnv hands the DMA the draw environment's own address (`(uptr)draw`, cut to 28 bits): a host pointer would put garbage
+    # in the channel's address register and the environment would never reach the GS. It names its buffer as a DMA tag does.
+    "sdk/sceGsPutDrawEnv.cpp": [
+        (r"uptr address = \(uptr\)draw;", "uptr address = DMA_ADDRESS(draw);", 1),
+    ],
 }
 
 
