@@ -104,6 +104,7 @@ int main(int, char **argv) {
 PRIM, RGBAQ, UV, XYZ2, TEX0_1, TEX1_1, XYOFFSET_1, ALPHA_1, SCISSOR_1, TEST_1, FRAME_1 = 0x00, 0x01, 0x03, 0x05, 0x06, 0x14, 0x18, 0x42, 0x40, 0x47, 0x4C
 BITBLTBUF, TRXPOS, TRXREG, TRXDIR, TEXFLUSH = 0x50, 0x51, 0x52, 0x53, 0x3F
 TEXTURE_ADDRESS = 8192  # the texture's block (64 words each), past the 640 x 448 frame
+PALETTE_ADDRESS = 8448  # a palette's block, after the texture's room
 TRIANGLE, SPRITE = 3, 6
 GOURAUD, ALPHA_BLEND = 1 << 3, 1 << 6
 WINDOW_OFFSET = (2048 - 320) * 16, (2048 - 224) * 16  # the console's usual: the middle of the 4096 square is the picture's middle
@@ -150,6 +151,44 @@ class Scene:
             self.items.append(("i", (words[0] | (words[1] << 32), words[2] | (words[3] << 32))))
         self.write(0, TEXFLUSH)
         self.textures[block] = rows
+
+    def upload_palette_texture(self, indices, palette, block=TEXTURE_ADDRESS, palette_block=PALETTE_ADDRESS):
+        """Send an 8-bit texture (rows of palette indices, a width that is a multiple of 16) to the block and its palette (index -> (red,
+        green, blue), 256 entries, 32-bit colour) to the palette block, in the order the console stores a palette that is read as CSM1:
+        entry i sits at i with bits 3 and 4 swapped (public hardware description). Returns the rows of colours a texel shows."""
+        height, width = len(indices), len(indices[0])
+        self.write(block << 32 | (max(width // 64, 1) << 48) | (0x13 << 56), BITBLTBUF)  # format 0x13: 8-bit indices
+        self.write(0, TRXPOS)
+        self.write(width | (height << 32), TRXREG)
+        self.write(0, TRXDIR)
+        data = bytes(index for row in indices for index in row)
+        data += bytes(-len(data) % 16)
+        for offset in range(0, len(data), 16):
+            low, high = int.from_bytes(data[offset:offset + 8], "little"), int.from_bytes(data[offset + 8:offset + 16], "little")
+            self.items.append(("i", (low, high)))
+        stored = [None] * 256
+        for index in range(256):
+            stored[(index & 0xE7) | ((index & 0x08) << 1) | ((index & 0x10) >> 1)] = palette[index]
+        self.write(palette_block << 32 | (1 << 48), BITBLTBUF)  # the palette is a 16 x 16 image of 32-bit colour
+        self.write(0, TRXPOS)
+        self.write(16 | (16 << 32), TRXREG)
+        self.write(0, TRXDIR)
+        for index in range(0, 256, 4):
+            words = [stored[entry][0] | (stored[entry][1] << 8) | (stored[entry][2] << 16) | (0x80 << 24) for entry in range(index, index + 4)]
+            self.items.append(("i", (words[0] | (words[1] << 32), words[2] | (words[3] << 32))))
+        self.write(0, TEXFLUSH)
+        rows = [[palette[index] for index in row] for row in indices]
+        self.textures[block] = rows
+        return rows
+
+    def select_palette_texture(self, rows, block=TEXTURE_ADDRESS, palette_block=PALETTE_ADDRESS):
+        """TEX0_1 for an uploaded 8-bit texture: decal, nearest, its palette loaded (CLD 1) from the 32-bit palette block."""
+        height, width = len(rows), len(rows[0])
+        log_width, log_height = width.bit_length() - 1, height.bit_length() - 1
+        self.write(block | (max(width // 64, 1) << 14) | (0x13 << 20) | (log_width << 26) | (log_height << 30) | (1 << 34) | (1 << 35)
+                   | (palette_block << 37) | (0 << 51) | (0 << 55) | (0 << 56) | (1 << 61), TEX0_1)
+        self.write(0, TEX1_1)
+        return rows
 
     def select_texture(self, rows, block=TEXTURE_ADDRESS, function=1):
         """TEX0_1 for the uploaded texture: decal, with its alpha, nearest filtering; returns the rows."""
@@ -252,9 +291,48 @@ def textured_sprite():
     return scene
 
 
+def textured_triangle():
+    """A 4 x 4 texture of coloured tiles on a triangle: the uv is interpolated between the vertices."""
+    colours = [(230, 40, 40), (40, 230, 40), (40, 40, 230), (230, 230, 40), (40, 230, 230), (230, 40, 230), (240, 240, 240), (120, 60, 20)]
+    rows = [[colours[(row * 3 + column) % len(colours)] for column in range(4)] for row in range(4)]
+    scene = Scene()
+    scene.upload_texture(rows)
+    texture = scene.select_texture(rows)
+    scene.add("triangle", [(120, 60, (128, 128, 128), (0, 0)), (440, 60, (128, 128, 128), (4, 0)), (120, 380, (128, 128, 128), (0, 4))],
+              texture=texture)
+    return scene
+
+
+def palette_colours():
+    return [((index * 37) % 256, (index * 91 + 40) % 256, (index * 17 + 200) % 256) for index in range(256)]
+
+
+def palette_indices(size):
+    return [[(row * size + column) * 11 % 256 for column in range(size)] for row in range(size)]
+
+
+def palette_sprite():
+    """A 16 x 16 texture of palette indices (a palette of 256 colours, entries 3 and 4 bits apart swapped in the memory) on a sprite."""
+    scene = Scene()
+    rows = scene.upload_palette_texture(palette_indices(16), palette_colours())
+    texture = scene.select_palette_texture(rows)
+    scene.add("sprite", [(160, 80, (128, 128, 128), (0, 0)), (480, 400, (128, 128, 128), (16, 16))], texture=texture)
+    return scene
+
+
+def palette_triangle():
+    scene = Scene()
+    rows = scene.upload_palette_texture(palette_indices(16), palette_colours())
+    texture = scene.select_palette_texture(rows)
+    scene.add("triangle", [(100, 60, (128, 128, 128), (0, 0)), (500, 60, (128, 128, 128), (16, 0)), (100, 380, (128, 128, 128), (0, 16))],
+              texture=texture)
+    return scene
+
+
 SCENES = {"flat_triangle": flat_triangle, "sprite": sprite, "gouraud_triangle": gouraud_triangle,
           "overlapping_sprites": overlapping_sprites, "clipped_sprite": clipped_sprite, "blended_sprite": blended_sprite,
-          "frame_fill": frame_fill, "low_resolution_frame_fill": low_resolution_frame_fill, "textured_sprite": textured_sprite}
+          "frame_fill": frame_fill, "low_resolution_frame_fill": low_resolution_frame_fill, "textured_sprite": textured_sprite,
+          "textured_triangle": textured_triangle, "palette_sprite": palette_sprite, "palette_triangle": palette_triangle}
 
 
 @unittest.skipUnless(build_tools.available(), "needs a sly2-decomp checkout, clang and SDL3 (pkg-config)")
@@ -307,6 +385,15 @@ class FrameOracleTest(unittest.TestCase):
 
     def test_a_textured_sprite_shows_the_texture_the_game_uploaded(self):
         self.check_scene("textured_sprite")
+
+    def test_a_textured_triangle_interpolates_the_uv(self):
+        self.check_scene("textured_triangle")
+
+    def test_an_eight_bit_texture_shows_the_colours_of_its_palette_on_a_sprite(self):
+        self.check_scene("palette_sprite")
+
+    def test_an_eight_bit_texture_shows_the_colours_of_its_palette_on_a_triangle(self):
+        self.check_scene("palette_triangle")
 
     def test_an_opaque_fill_of_the_whole_frame_is_left_to_the_renderers_own_clear(self):
         self.check_scene("frame_fill")
