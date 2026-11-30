@@ -46,6 +46,26 @@ did four of them, byte-neutral. A second list went with the handover of `3b6d59a
    its tests). The allocator's state (`g_2f6380`, `g_2f6384`, `g_2f6388`, `B_002F638C`, `g_2f639c`, `B_002F6390`, `B_002F63A0`) is one of
    them, defined by the port's `heap.cpp` for now. Not started on the team's side.
 
+## Found by running the game's start-up and its first drawing (port commits `5c63cfc` to `31992d0`)
+
+The port now runs `StartupDma`, `StartupGs` and `CProg::Draw` (the start-up progress bar) on a host and compares the picture with the
+game's own formulas. What that found, for the team:
+
+1. **Pointers cut to 28 bits for the DMA.** `sceGsPutDrawEnv` writes `(uptr)draw & 0x0FFFFFFF` to the GIF channel's address register,
+   where `DMA_ADDRESS(draw)` would do (the port patches this one). The same pattern is in `sceGsPutDispEnv`'s neighbours and in
+   `font-break/fun_00217298`, `font-break/CMovieText_Draw`, `screen-font/DrawBlotMovie`, `screen-font/BuildBlotDmaHeader`,
+   `sprbuf/SaveSprBuf_file`, `mpeg/BuildMpegGifs`, `sdk/sceMpegGetPicture`, `sdk/fun_00252608`, `fun_002536b8`, `fun_0024a908`,
+   `fun_00253478` and `fun_0024b9f0` (a grep for `0x0FFFFFFF`).
+2. **Names that differ from the retail symbol.** `FillScreenRect__FP4RGBAP4GIFSffff` is defined as C++ `FillScreenRectImpl`
+   (`game/OnGameLoad_file.cpp`): callers use the retail name, so a host link cannot match them without help.
+3. **Float and double overloads.** `GTrunc__Ff` is defined as `GTrunc_11D7F0` and `GTrunc__Fd` as `GTrunc`: the port tells them apart by
+   the manifest's address, but a C++ overload (`float GTrunc(float)`) would need no help.
+4. **`AddPrimPack__4GIFSiiUl`** is declared `(GIFS *, int, int, int)` by its callers and defined `GIFS::AddPrimPack(int, int, u64)`: the
+   fourth argument's upper half is right only by luck on a 64-bit host.
+5. **Data placement.** The draw environments are `B_002DEBD0`, `B_002DEBE0`, `B_002DECC0` and `g_2decd0`, offsets 0x50, 0x60, 0x140 and
+   0x150 into the `DBuff` at `B_002DEB80`. A definition of the record (or the names as references into it) would let a link close
+   with the real data; the port aliases them in its tests.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run

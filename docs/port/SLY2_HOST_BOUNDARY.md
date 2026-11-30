@@ -261,3 +261,20 @@ What is left, and why it is left (the vararg units are fixed, which is the drop 
   types disagree.
 
 What the port shares with the Sly 1 port and OpenRAC, and what it cannot, is in [SLY2_REUSE.md](SLY2_REUSE.md).
+
+### The first drawing and the game's own start-up
+
+`tests/test_sly2_startup_gs.py` runs the game's `StartupDma` and `StartupGs` to their end (reset of the graphics path, the display and
+draw environments of `sceGsSetDefDBuff` with the staged near-miss drafts of `sceGsSetDefDispEnv` and `sceGsSetDefClear`, the clear and
+draw environment packets, the semaphores, the vertical blank wait) and reads out what they built; the register values come from the
+drafts and are unverified against retail. `tests/test_sly2_first_drawing.py` then runs `CProg::Draw`, the start-up progress bar, and
+compares the picture with the game's formulas: the first picture the game's own code draws on the host. Facts the two taught:
+
+- A guest thread's stack is memory the DMA must reach (`ClearFrameBuffers` builds its chain in locals): the kernel reports each
+  thread's stack to a registrar (`sly2_host_set_stack_registrar`), which is `sly2_host_dma_register_region`.
+- `sceGsPutDrawEnv` hands the DMA a raw 28-bit address; staging patches it to `DMA_ADDRESS` (`TYPED_EDITS`). Without it the draw
+  environment never arrived and the renderer drew under its default offset, 112 lines low.
+- The link report tells overloads apart by the retail address in the manifest (a float and a double `GTrunc`), aliases gcc 2.95 method
+  names to clang's members, and leaves vtables to the host files that define their virtuals (`dmas_virtual.cpp`, `gifs_virtual.cpp`).
+- The renderer made the placeholder texture's GL object in the middle of a draw, over the draw's own texture: the window makes it up
+  front.
