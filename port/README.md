@@ -80,6 +80,8 @@ game's own `SwapGsBuffers` runs against it in `tests/test_sly2_display_driver.py
 
 `display_window.{h,cpp}` open a window with the direct renderer behind the GIF channel; `tests/test_sly2_display_window.py` draws a triangle
 from the game's own DMAS into a hidden window on the GPU and reads the pixels back (`SLY2_SHOW=1` shows it).
+`tests/test_sly2_frame_oracle.py` draws whole scenes the same way and compares every pixel with a reference rasteriser
+(`port/tools/frame_compare.py`); `SLY2_FRAME_ARTIFACTS=<dir>` writes PNGs of a failing scene.
 `macos_app.cpp` gives `platform/window.cpp` the two macOS functions this repository does not carry.
 
 `direct_display.{h,cpp}` connect that hook to `renderer/direct`'s GIF interpreter, which turns the packets into draws (no GL call);
