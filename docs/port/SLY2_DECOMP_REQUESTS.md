@@ -89,19 +89,20 @@ game's own formulas. What that found, for the team:
   and `DBUFF` are in too (the port still resolves overloads by address and still aliases the draw environments in its tests). Helpers that
   share a name across units are still renamed by the port in the whole-game build (`PushDli`, `PopDli`, `PvStep` and more).
 
+## Done in `885af06` (PR #90), and what the port did with it
+
+- **Symbolic table addresses:** `address_tables.py` goes from 61 to 22 (the 22 left are sizes: 11 table entries, 11 casts). The port's keyed edit
+  for the start-up table's 0x1A7630 and its placeholders for the undefined casts are no longer needed (the placeholder rewrite stays in staging,
+  inert while nothing is undefined).
+- **`include/zpr.h`:** one shared `ZPR`; the port's resizing of the two stack locals is gone.
+- **`g_2dded0`** has one linkage. **`AllocZpr`** stays walled but its draft (score 21) is correct, so the port stages it as a near-miss draft and
+  dropped its own host version.
+
 ## Where the whole game's start-up stops (port `tests/run_sly2_whole_game.py`)
 
-The port links every staged unit and runs the game's own `main`. `StartupAll` now gets through `StartupDma`, `StartupThread`, the IOP
-start-up (a host no-op: the table's raw address 0x1A7630 is still a cast of a constant), `StartupGs`, the heap, `StartupFont` and on, and
-stops at the first function that has no C: `AllocZpr` (0x170548, assembly in `config/us/calls.tsv`), which the font and bitmap-upload code
-(`font/fun_0015f710`, `gs/PqwVifsBitmapUpload__Fi`, `gs/FBuildUploadBitmapGifs__FiP3GSBP4GIFS`) call to place a block in the GS memory.
-
-### What is left of the list (`port/tools/address_tables.py`)
-
-61 addresses held as numbers: 11 table entries that are sizes, and 50 pointer casts of constants: 27 naming no symbol (`ub-light` 20, at
-0x2A68A8 to 0x2A6980 in rodata; `new_14bff8`: 0x2BD4C8 and 0x14C1F0 twice, the latter inside a function; `new_160260`: 0x2C44E4;
-`sdk_2c49d4_2c5de0`: 0x23B600, 0x1D0C40, 0x129100), 12 naming a function (the table steps 0x1A7630 and 0x1B2940 among them) and 11 round
-numbers. Some are not pointers; the tool says which, a person decides.
+`StartupAll` gets through its whole table (DMA, thread, GS, heap, fonts, joypads, frame, loading-logo thread, clock, sound) and stops at
+`CRef::Decref` (0x129EC8, assembly), the Splice value's refcount release, with `Incref` (the copy constructor, 0x1291A8) and the `CRef`
+setters behind it: 700+ call sites. That is the open item for the port (issue 91 of sly2-decomp).
 
 ## What the port can offer back
 
