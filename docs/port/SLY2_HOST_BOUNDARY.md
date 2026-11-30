@@ -155,9 +155,24 @@ swap). `tests/test_sly2_display_window.py` opens a hidden window on this machine
 sends a triangle from the game's own `DMAS` through the device, the bridge and the renderer, and reads the pixels: the triangle's
 colour inside it and black outside; with no primitive the frame stays black. It skips where there is no window or no SDL3. Run it
 with `SLY2_SHOW=1` for a visible window (raised to the front) that draws the same triangle for five seconds, or with
-`SLY2_FRAME_OUT=<file>` to dump the frame as drawn (a line `width height`, then RGBA rows) for a picture of it. One thing is not explained: a sprite sent the
-same way came out as the quarter of the rectangle its corners name, so the test does not use one (the renderer treats sprites
-specially, and the interpreter's own tests pin them).
+`SLY2_FRAME_OUT=<file>` to dump the frame as drawn (a line `width height`, then RGBA rows) for a picture of it. (A sprite that this
+test once sent came out as a quarter of its rectangle. That was the test's window offset, which put the sprite's centre at the
+picture's corner; with the console's usual offset, the middle of the 4096 square at the picture's middle, a sprite is whole.)
+
+`tests/test_sly2_frame_oracle.py` compares whole pictures. A scene is a list of GS register writes; the program sends it down the
+same path (the game's `DMAS`, `func_00241728`, the device, the bridge, the renderer) into a hidden window and writes every pixel of the
+frame out. `port/tools/frame_compare.py` computes the picture the chip would make from the same writes, from the public hardware
+description and not from the renderer (a vertex is a 12.4 coordinate less the window offset, a pixel is sampled at its centre, a flat
+triangle takes its last vertex's colour and a sprite its second's, alpha blends as `(Cs - Cd) * As / 128 + Cd`), and the two agree to
+three levels everywhere but within three quarters of a pixel of a primitive's edge. The scenes are a flat triangle, a Gouraud
+triangle, a sprite, two overlapping sprites, a scissored sprite and a blended sprite, and the renderer's rule that leaves out an
+opaque untextured sprite filling a whole-frame scissor (400 lines or more, or 200 to 240 in the low-resolution mode) is pinned as a
+scene of its own: the renderer clears the frame itself, so the game's clears and fades are dropped. A frame twice the picture's size
+(a Retina display) is compared at its own resolution. When a scene fails, the message says how many pixels differ and the box they lie
+in; with `SLY2_FRAME_ARTIFACTS=<directory>` set, three PNGs per failed scene are written: the frame, the reference (grey where the
+comparison skips) and the differences in red. A new scene is a function in the test that adds primitives to a `Scene`;
+`tests/test_frame_compare.py` tests the reference and the comparison themselves without a window. Not covered yet: textures (an
+upload by IMAGE packets, then a textured sprite), fog, depth testing with a test other than "always", and render targets.
 
 ### The display driver
 
