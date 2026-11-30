@@ -40,6 +40,9 @@ Sly2GifSink g_sink = nullptr;
 void* g_sink_context = nullptr;
 std::atomic<int> g_gif_transfers{0};
 
+constexpr uintptr_t kConsoleRamFirst = 0x100000;  // below it are the console's null page and kernel, not memory a game addresses
+constexpr uintptr_t kConsoleRamSize = 0x2000000;  // the EE's 32 MiB of main memory
+
 [[noreturn]] void Trap(const char* what, uintptr_t value) {
     char message[160];
     std::snprintf(message, sizeof message, "%s %#llx is in no region the DMA can reach", what, static_cast<unsigned long long>(value));
@@ -185,6 +188,18 @@ uint32_t sly2_host_dma_address(const void* pointer) {
         if (value >= region.base && value - region.base < region.size) {
             return region.address + static_cast<uint32_t>(value - region.base);
         }
+    }
+    if (value >= kConsoleRamFirst && value < kConsoleRamSize) {
+        // A pointer made from a console address, not from host memory: the game adds an offset to a buffer it has not allocated yet (the movie
+        // player's display thread names its finish tag that way). On the console that is main memory nobody has written; here it is zeros.
+        static std::vector<uint8_t> console_ram;
+        static uint32_t console_ram_address = 0;
+        if (console_ram.empty()) {
+            console_ram.assign(kConsoleRamSize, 0);
+            console_ram_address = RegisterLocked(reinterpret_cast<uintptr_t>(console_ram.data()), console_ram.size());
+            std::fprintf(stderr, "[warn] the DMA was given the console address %#llx: it reads zeros\n", static_cast<unsigned long long>(value));
+        }
+        return console_ram_address + static_cast<uint32_t>(value);
     }
     Trap("DMA address of the pointer", value);
 }
