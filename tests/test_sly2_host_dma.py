@@ -65,6 +65,12 @@ int main(int, char **argv) {
         printf("scratchpad %x %d\n", sly2_host_dma_address(spr + 0x100), sly2_host_dma_pointer(0x70000100) == spr + 0x100);
         printf("image: %x\n", sly2_host_dma_address(&g_far) != 0);
         sly2_host_dma_address(reinterpret_cast<void *>(0x1234));
+    } else if (!strcmp(scenario, "console_address")) {
+        uint32_t address = sly2_host_dma_address(reinterpret_cast<void *>(0x3F8E80));
+        uint8_t *pointer = static_cast<uint8_t *>(sly2_host_dma_pointer(address));
+        int zeros = 1;
+        for (int index = 0; index < 64; index++) zeros &= pointer[index] == 0;
+        printf("console %d %d %d\n", address != 0, sly2_host_dma_address(reinterpret_cast<void *>(0x3F8E90)) == address + 0x10, zeros);
     } else {
         sly2_host_gif_attach(Sink, nullptr);
         sly2_host_mmio_start();
@@ -169,6 +175,11 @@ class DmaAddressTest(unittest.TestCase):
         result = self.run_scenario("translation")
         self.assertIn("trap: DMA address of the pointer 0x1234 is in no region the DMA can reach", result.stdout)
         self.assertNotEqual(result.returncode, 0)
+
+    def test_a_console_address_in_main_memory_reads_zeros(self):
+        """The movie player's display thread names its finish tag by an offset from a buffer it has not allocated: a pointer into the
+        console's main memory range, which on the console is memory nobody wrote and here is a region of zeros."""
+        self.assertEqual(self.chain("console_address"), "console 1 1 1")
 
     def test_cnt_and_end_deliver_the_data_after_each_tag(self):
         self.assertEqual(self.chain("cnt_end"), EXPECTED["cnt_end"])
