@@ -84,6 +84,18 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(link_report.alias_target("GTrunc__Ff", defined, mangled, None), "_Z6GTruncd")
         self.assertEqual(link_report.alias_target("GTrunc__Ff", defined, mangled, None, None, address), "_Z13GTrunc_11D7F0f")
 
+    def test_a_constructor_by_its_retail_name_or_its_callers_is_a_linkage_mismatch(self):
+        defined = {"_ZN5OSTRMC1Ei", "_ZN5OSTRMC1EPvi"}
+        for symbol, target in (("__5OSTRMi", "_ZN5OSTRMC1Ei"), ("c21EBB8__5OSTRMi", "_ZN5OSTRMC1Ei"), ("__5OSTRMPvi", "_ZN5OSTRMC1EPvi")):
+            self.assertEqual(link_report.alias_target(symbol, defined, {}, None), target, symbol)
+            self.assertEqual(link_report.classify(symbol, defined, {}, set(), self.METADATA, set(), set())[0], link_report.CATEGORY_MISMATCH)
+
+    def test_a_constructor_defined_as_a_c_function_behind_a_callers_prefix(self):
+        self.assertEqual(link_report.alias_target("c21EBB8__5OSTRMi", {"__5OSTRMi"}, {}, None), "__5OSTRMi")
+
+    def test_a_constructor_nothing_defines_is_not_aliased(self):
+        self.assertIsNone(link_report.alias_target("__5OSTRMl", {"_ZN5OSTRMC1Ei"}, {}, None))
+
     def test_overloaded_members_give_no_alias(self):
         members = link_report.cxx_members({"_ZN4GIFS3AddEi", "_ZN4GIFS3AddEl"})
         self.assertIsNone(link_report.alias_target("Add__4GIFSi", set(), {}, None, members))
