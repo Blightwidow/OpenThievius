@@ -72,6 +72,16 @@ game's own formulas. What that found, for the team:
    0x150 into the `DBuff` at `B_002DEB80`. A definition of the record (or the names as references into it) would let a link close
    with the real data; the port aliases them in its tests.
 
+## Where the whole game's start-up stops (port `tests/run_sly2_whole_game.py`)
+
+The port links every staged unit and runs the game's own `main`. `StartupAll` gets through `StartupDma`, `StartupThread`, the IOP
+start-up (a host no-op: the table held retail's raw address 0x1A7630), `StartupGs`, the heap and two more steps, and stops in
+`StartupFont`: `InitFonts` walks `D_002BE320`, a table of retail's addresses (`{0x29a7a8, 0x2a28e8}`) as `int`, and reads the `FONTD`
+records there. Nothing defines that data (no symbol at 0x29A7A8), and a raw retail address is not a pointer on a host. What would let
+it go on: the data typed with real pointers (`FONTD` with its `pfontf`, `pbmp`, `pclut` pointing at defined objects), the table
+holding pointers (`FONTD *D_002BE320[2]`), the way the sound and DMA tables were typed. The same will hold for every table of addresses
+the start-up and the first frames read; the port can list them (the `int` tables read through casts) if that helps.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
