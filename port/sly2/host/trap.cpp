@@ -3,11 +3,42 @@
 
 #include "trap.h"
 
+#include <signal.h>
+#include <unistd.h>
+
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <initializer_list>
 
 namespace {
 Sly2HostTrapHandler g_handler = nullptr;
+
+// The crash boundary. A program that dies of a fatal signal (an abort from a trap, a bad pointer, a bad instruction) makes macOS show its
+// "quit unexpectedly" dialog, and every test run that finds a bug would put one on screen. The signals are caught instead: the program says
+// which and leaves with the shell's status for it (128 + the signal), no dialog and no crash report. SLY2_HOST_CRASH_REPORT=1 leaves the
+// signals alone (a debugger or a core file wants them).
+void CrashBoundary(int signal_number) {
+    const char prefix[] = "sly2: the program died of signal ";
+    char digits[12];
+    int length = 0;
+    for (int value = signal_number; value > 0 && length < 10; value /= 10) digits[length++] = static_cast<char>('0' + value % 10);
+    ssize_t ignored = write(2, prefix, sizeof prefix - 1);
+    for (int index = length - 1; index >= 0; index--) ignored = write(2, &digits[index], 1);
+    ignored = write(2, "\n", 1);
+    (void)ignored;
+    _exit(128 + signal_number);
+}
+
+__attribute__((constructor)) void InstallCrashBoundary() {
+    if (std::getenv("SLY2_HOST_CRASH_REPORT") != nullptr) return;
+    struct sigaction action;
+    std::memset(&action, 0, sizeof action);
+    action.sa_handler = CrashBoundary;
+    action.sa_flags = 0;
+    sigemptyset(&action.sa_mask);
+    for (int signal_number : {SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP}) sigaction(signal_number, &action, nullptr);
+}
 }
 
 extern "C" {
