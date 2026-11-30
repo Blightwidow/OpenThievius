@@ -35,13 +35,6 @@ void StaticInitClock(void) {
 
 void func_001A7630(void) {}
 
-int AllocZpr(void* zpr, int blocks) {
-    int* cursor = reinterpret_cast<int*>(static_cast<unsigned char*>(zpr) + 4);
-    const int first = *cursor;
-    *cursor = first + blocks;
-    return first;
-}
-
 int Vif1InterruptHandler(int) { return -1; }
 void CbWrite__15CQueueOutputIpuiPv(void*, unsigned, void*) {}
 void func_00242E48(void*) {}

@@ -22,14 +22,6 @@ void StaticInitClock(void);
    answer natively on a host and nothing runs on an IOP, so there is nothing to reset or load. */
 void func_001A7630(void);
 
-/* The GS memory allocator of the bitmap upload (AllocZpr, 0x170548, still assembly in the decompilation): `zpr` is a ZPR (the
-   decompilation's BlendDisplayOnBufferMismatch_file.cpp: the next free block at +4, then the free lists of chunks by size
-   class) and `blocks` the size wanted; it returns the first block and moves the cursor past it. Retail first looks in the free
-   lists of the size classes FlushZprPage fills; the host takes every block from the cursor, which the upload (it compares the
-   cursor before and after, and names the block in the texture and in the transfer) cannot tell apart as long as the
-   blocks do not run out. A stand-in until the routine is decompiled. */
-int AllocZpr(void *zpr, int blocks);
-
 /* Handlers of hardware nothing raises on a host: the VIF1 DMA interrupt (cause 5: it clears the VIF1 stall and
    returns -1, so no later handler runs), the MPEG output queue's write into the IPU's DMA channel, and the SIF command
    callback. The renderer, a host MPEG decoder and the IOP replacement stand in for them, so they do nothing. */
