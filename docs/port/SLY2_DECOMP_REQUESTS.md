@@ -98,11 +98,22 @@ game's own formulas. What that found, for the team:
 - **`g_2dded0`** has one linkage. **`AllocZpr`** stays walled but its draft (score 21) is correct, so the port stages it as a near-miss draft and
   dropped its own host version.
 
-## Where the whole game's start-up stops (port `tests/run_sly2_whole_game.py`)
+## Done in `dbe9f6f` (PR #94), and what the port did with it
 
-`StartupAll` gets through its whole table (DMA, thread, GS, heap, fonts, joypads, frame, loading-logo thread, clock, sound) and stops at
-`CRef::Decref` (0x129EC8, assembly), the Splice value's refcount release, with `Incref` (the copy constructor, 0x1291A8) and the `CRef`
-setters behind it: 700+ call sites. That is the open item for the port (issue 91 of sly2-decomp).
+- **Pointers held in ints became pointers** across 110 directories (`width_debt.py` pointer-wide code sites 501 to 44 on the branch): the units
+  that failed to compile for a pointer cast now compile, so `bevy_game_app_job_level_loaded`, `AddBootQueueMovie`, `RunNextBootQueueEntry` and
+  the rest of the boot queue run. The port's keyed edit for the level-loaded handler is gone.
+- **`OnDifficultyEvent`** has a typed draft (score 65, walled); the port stages it as a draft and dropped its no-op.
+- One effect on the port: `DmaEnvironment::field0C` is a pointer now, so the struct is 0x20 bytes on a host and `sceDmaReset`'s 0x14-byte local
+  was too small; a keyed edit sizes it (the same shape as `ZPR`).
+- A naming case for `link_report.py`: `RunNextBootQueueEntry` is defined as `RunNextBootQueueEntry__FP5BOOTQ` while every caller uses the
+  retail name; the report now aliases a bare name to its one gcc 2.95-suffixed definition.
+
+## Where the whole game stops (port `tests/run_sly2_whole_game.py`)
+
+`StartupAll` runs its whole table and the game's loop runs the boot queue to the transition request, then stops at `ExecuteSwLoadRequest`
+(0x20E890, 1840 bytes, a near miss of score 327 in `nonmatching/`): the function that loads a level. Nothing past it runs on the port until it
+has C; the port will not guess a 1840-byte level loader.
 
 ## What the port can offer back
 

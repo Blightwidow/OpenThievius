@@ -288,5 +288,5 @@ program that runs the game's own `main` (`sly2_game_main`) on a guest thread. It
 the game's SDK units that the host replaces (pad, memory card, CD) are left out of the link where the host defines the same names;
 non-static helpers that share a name across units (`T`, `SetBoolRef`) are compiled again renamed; vtables the decompilation lays out as
 data become placeholders that trap by class; constructors are aliased by their retail names. The start-up table's third step, the
-IOP's start-up, is a host no-op (`backfills.cpp`). Against `885af06` the run passes `StartupDma`, `StartupThread`, that step, `StartupGs`, the heap
-start-up, `StartupFont` and the rest of the table, and stops at `CRef::Decref`, assembly that 700+ call sites use (see SLY2_DECOMP_REQUESTS.md).
+IOP's start-up, is a host no-op (`backfills.cpp`). Against `dbe9f6f` the run passes `StartupDma`, `StartupThread`, that step, `StartupGs`, the heap
+start-up, `StartupFont` and the rest of the table, and the game's loop runs the boot queue to the transition request and stops at `ExecuteSwLoadRequest`, the level loader, which has no C yet (see SLY2_DECOMP_REQUESTS.md).
