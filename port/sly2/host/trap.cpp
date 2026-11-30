@@ -23,4 +23,13 @@ void sly2_host_trap(const char* name) {
     std::abort();
 }
 
+void sly2_host_narrow_trap(const void* pointer) {
+    std::fprintf(stderr, "sly2: a host pointer %p was cast to a 32-bit int (its address is wider than the console's)\n", pointer);
+    std::fflush(stderr);
+    if (g_handler != nullptr) {
+        g_handler("pointer narrowed to 32 bits");
+    }
+    std::abort();
+}
+
 }  // extern "C"

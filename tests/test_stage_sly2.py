@@ -227,6 +227,26 @@ class TypedEditsTest(unittest.TestCase):
     def test_a_file_with_no_edits_is_untouched(self):
         self.assertEqual(stage_sly2.apply_typed_edits("int x;\n", "other/file.cpp"), ("int x;\n", 0))
 
+    def test_the_zpr_containers_are_big_enough_for_the_pointer_wide_zpr(self):
+        for file in ("emitter-font/InitFonts.cpp", "new_20e040/AllocSwBuffers.cpp"):
+            edited, applied = stage_sly2.apply_typed_edits("struct ZPR { u8 unknown_0x0[0x630]; };\n", file)
+            self.assertEqual(applied, 1, file)
+            self.assertIn("[0x1000]", edited)
+
+    def test_an_undefined_retail_address_cast_to_a_pointer_becomes_a_placeholder(self):
+        stage_sly2.PLACEHOLDER_CASTS.clear()
+        stage_sly2.PLACEHOLDER_CASTS["data/table.cpp"] = {0x2BD4C8}
+        try:
+            text, count = stage_sly2.placeholder_data("void *table[2] = {(void *)0x2bd4c8, (void *)6};\n", "data/table.cpp")
+        finally:
+            stage_sly2.PLACEHOLDER_CASTS.clear()
+        self.assertEqual(count, 1)
+        self.assertIn("(void *)sly2_host_data_2BD4C8, (void *)6", text)
+        self.assertIn('extern "C" __attribute__((weak)) char sly2_host_data_2BD4C8[256] = {};', text)
+
+    def test_a_file_with_no_undefined_cast_is_untouched(self):
+        self.assertEqual(stage_sly2.placeholder_data("int x;\n", "data/other.cpp"), ("int x;\n", 0))
+
 
 class TypedEditsAgainstTheCheckoutTest(unittest.TestCase):
     """The keyed edits do nothing once their text changes (they refuse and the file is staged as it is): against a real checkout every
@@ -300,8 +320,15 @@ class HostDraftUnitsTest(unittest.TestCase):
         report, _ = self.stage(matched=True)
         self.assertEqual(report["host_drafts"], [])
 
-    def test_the_drafts_are_the_two_functions_StartupGs_reaches(self):
-        self.assertEqual(sorted(stage_sly2.HOST_DRAFT_UNITS), ["sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp"])
+    def test_the_named_drafts_start_with_the_two_functions_StartupGs_reaches(self):
+        self.assertEqual(sorted(stage_sly2.HOST_DRAFT_UNITS[:2]), ["sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp"])
+
+    def test_near_misses_that_score_low_are_drafts_too(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "nonmatching").mkdir()
+            (Path(directory) / "nonmatching" / "MANIFEST.tsv").write_text(
+                "address\tname\tsize\tfile\tscore\n0X1\tclose\t8\ta/close.cpp\t9\n0X2\tfar\t8\ta/far.cpp\t31\n0X3\tnone\t8\ta/none.cpp\tx\n")
+            self.assertEqual(stage_sly2.near_miss_drafts(Path(directory)), ["a/close.cpp"])
 
 
 class HelperDriftTest(unittest.TestCase):
