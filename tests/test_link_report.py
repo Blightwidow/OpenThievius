@@ -42,6 +42,15 @@ class SymbolNamesTest(unittest.TestCase):
         defined = {"RunNextBootQueueEntry__FP5BOOTQ", "Other__Fi"}
         self.assertEqual(link_report.alias_target("RunNextBootQueueEntry", defined, {}, None), "RunNextBootQueueEntry__FP5BOOTQ")
 
+    def test_a_cplusplus_call_is_an_alias_of_the_gcc2_suffixed_definition(self):
+        self.assertEqual(link_report.alias_target("_Z9UpdateJoyP3JOY", {"UpdateJoy__FP3JOY"}, {}, None), "UpdateJoy__FP3JOY")
+
+    def test_a_cplusplus_function_named_with_a_gcc2_suffix_is_found_too(self):
+        self.assertEqual(link_report.alias_target("_Z8UpdateCdv", set(), {"UpdateCd__Fv": ["_Z10UpdateCd__Fv"]}, None), "_Z10UpdateCd__Fv")
+
+    def test_a_libc_function_declared_as_cplusplus_is_the_c_library_function(self):
+        self.assertEqual(link_report.alias_target("_Z6memsetPvij", set(), {}, None), "memset")
+
     def test_overloads_with_gcc2_suffixes_make_no_alias_for_the_bare_name(self):
         defined = {"Draw__Fi", "Draw__Ff"}
         self.assertIsNone(link_report.alias_target("Draw", defined, {}, None))
