@@ -6,6 +6,7 @@
 #include <pthread.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -155,11 +156,34 @@ void wait_for_token(Lock& lock, Thread* thread) {
     }
 }
 
+// A DMA tag may name memory on the calling thread's stack (the game builds short chains in locals, as ClearFrameBuffers does), so
+// each thread's stack is reported to the registrar that makes memory reachable by the DMA (sly2_host_set_stack_registrar).
+std::atomic<Sly2HostStackRegistrar> g_stack_registrar{nullptr};
+
+void register_current_stack() {
+    const Sly2HostStackRegistrar registrar = g_stack_registrar.load();
+    if (registrar == nullptr) return;
+#if defined(__APPLE__)
+    const pthread_t self = pthread_self();
+    const size_t size = pthread_get_stacksize_np(self);
+    registrar(static_cast<const char*>(pthread_get_stackaddr_np(self)) - size, size);
+#elif defined(__linux__)
+    pthread_attr_t attributes;
+    if (pthread_getattr_np(pthread_self(), &attributes) == 0) {
+        void* base = nullptr;
+        size_t size = 0;
+        if (pthread_attr_getstack(&attributes, &base, &size) == 0) registrar(base, size);
+        pthread_attr_destroy(&attributes);
+    }
+#endif
+}
+
 // The calling host thread's guest thread; a host thread new to the kernel becomes the main thread.
 Thread* current(Lock& lock) {
     if (t_self != nullptr) {
         return t_self;
     }
+    register_current_stack();
     auto thread = std::make_unique<Thread>();
     thread->id = g_next_thread_id++;
     thread->priority = thread->initial_priority = g_main_priority;
@@ -258,6 +282,7 @@ void timer_main() {
 
 void host_thread_main(Thread* thread, unsigned generation) {
     t_self = thread;
+    register_current_stack();
     Lock lock(g_mutex);
     thread->wake.wait(lock, [&] { return g_running == thread || thread->generation != generation; });
     if (thread->generation != generation) {
@@ -491,6 +516,8 @@ void raise(Domain domain, int cause) {
 }  // namespace
 
 extern "C" {
+
+void sly2_host_set_stack_registrar(Sly2HostStackRegistrar registrar) { g_stack_registrar.store(registrar); }
 
 int sly2_host_adopt_main_thread(int priority) {
     Lock lock(g_mutex);
