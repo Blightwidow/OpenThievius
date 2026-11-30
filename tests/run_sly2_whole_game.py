@@ -72,6 +72,11 @@ int main(int, char **argv) {
 """
 
 
+# Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
+# the host's C definitions answer them.
+ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"))
+
+
 def main():
     build = Path(sys.argv[1])
     shutil.rmtree(build, ignore_errors=True)
@@ -81,7 +86,8 @@ def main():
                                                    "cd_services", "memcard_services", "pad_services", "pad_source", "sound_services", "backfills"))
                + (("disc_reader", b.RUNTIME), ("pad", b.ROOT / "port" / "platform")))
     executable = b.build_program(PROGRAM, build, "whole", units="all", tables=(), host_modules=modules, stubs=True,
-                                 defined_by_program=b.HEAP_DEFINES, allow_failed=True)
+                                 defined_by_program=b.HEAP_DEFINES, allow_failed=True,
+                                 aliases=ALIASES)
     environment = dict(os.environ, **({"SLY2_SHOW": "1"} if "--show" in sys.argv else {}))
     done = subprocess.run([str(executable)], capture_output=True, text=True, timeout=120, env=environment)
     print("exit status", done.returncode)

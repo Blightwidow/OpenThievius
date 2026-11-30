@@ -5,6 +5,7 @@
 #include "sdk_services.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <map>
 #include <mutex>
 
@@ -39,6 +40,40 @@ int sceSifGetReg(int reg) {
 void sceSifSetReg(int reg, int value) {
     std::lock_guard<std::mutex> lock(g_mutex);
     g_sif_registers[reg] = value;
+}
+
+namespace {
+constexpr char kRomVersion[14] = {'0', '1', '0', '0', 'J', 'C', '1', '9', '9', '4', '0', '1', '0', '1'};  // ROM version, region, type, date
+constexpr int kRomVersionHandle = 3;  // 0 to 2 are the standard streams
+bool g_rom_version_open = false;
+int g_rom_version_position = 0;
+}  // namespace
+
+int func_00237EA8(const char* path, int) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (path == nullptr || std::strcmp(path, "rom0:ROMVER") != 0 || g_rom_version_open) return -1;
+    g_rom_version_open = true;
+    g_rom_version_position = 0;
+    return kRomVersionHandle;
+}
+
+int sceRead(int fd, void* buffer, int size) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (fd != kRomVersionHandle || !g_rom_version_open || buffer == nullptr || size < 0) return -1;
+    auto* bytes = static_cast<unsigned char*>(buffer);
+    for (int index = 0; index < size; index++) {
+        const int position = g_rom_version_position + index;
+        bytes[index] = position < static_cast<int>(sizeof kRomVersion) ? static_cast<unsigned char>(kRomVersion[position]) : 0;
+    }
+    g_rom_version_position += size;
+    return size;
+}
+
+int sceClose(int fd) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    if (fd != kRomVersionHandle || !g_rom_version_open) return -1;
+    g_rom_version_open = false;
+    return 0;
 }
 
 void GetOsdConfigParam(unsigned* config) {
