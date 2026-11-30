@@ -290,6 +290,13 @@ def address_definition(symbol, defined, address):
     return found[0] if len(found) == 1 else None
 
 
+def suffixed_definition(symbol, defined):
+    """The one definition that is `symbol` with a gcc 2.95 argument suffix (`RunNextBootQueueEntry` called, `RunNextBootQueueEntry__FP5BOOTQ`
+    defined), or None when there is none or more than one (overloads)."""
+    found = [name for name in defined if name.startswith(symbol + "__F")]
+    return found[0] if len(found) == 1 else None
+
+
 def alias_target(symbol, defined, mangled_defined, methods, members=None, address=None):
     """The one symbol a linkage mismatch should be an alias of, or None when it is ambiguous or not a mismatch.
 
@@ -318,7 +325,9 @@ def alias_target(symbol, defined, mangled_defined, methods, members=None, addres
     if base is not None:
         return named_definition(base, defined, mangled_defined)
     found = mangled_defined.get(symbol)
-    return found[0] if found and len(found) == 1 else None
+    if found:
+        return found[0] if len(found) == 1 else None
+    return suffixed_definition(symbol, defined)
 
 
 def classify(symbol, defined, mangled_defined, host_names, metadata, failed_files, left_out_files, methods=None, members=None):
@@ -357,6 +366,8 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
     elif symbol in mangled_defined:
         found = mangled_defined[symbol]
         return CATEGORY_MISMATCH, "called as C, defined as C++: " + (found[0] if len(found) == 1 else "%d overloads" % len(found))
+    elif suffixed_definition(symbol, defined) is not None:
+        return CATEGORY_MISMATCH, "called by its retail name, defined with a gcc 2.95 argument suffix as " + suffixed_definition(symbol, defined)
     if DATA_SYMBOL.match(symbol):
         return CATEGORY_DATA, ""
     if symbol in metadata["blockers"]:

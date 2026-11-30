@@ -38,6 +38,15 @@ class SymbolNamesTest(unittest.TestCase):
         self.assertEqual(link_report.parse_nm(output), ({"made", "table"}, {"needed"}))
 
 
+    def test_a_retail_name_is_an_alias_of_its_one_definition_with_a_gcc2_argument_suffix(self):
+        defined = {"RunNextBootQueueEntry__FP5BOOTQ", "Other__Fi"}
+        self.assertEqual(link_report.alias_target("RunNextBootQueueEntry", defined, {}, None), "RunNextBootQueueEntry__FP5BOOTQ")
+
+    def test_overloads_with_gcc2_suffixes_make_no_alias_for_the_bare_name(self):
+        defined = {"Draw__Fi", "Draw__Ff"}
+        self.assertIsNone(link_report.alias_target("Draw", defined, {}, None))
+
+
 class ClassifyTest(unittest.TestCase):
     METADATA = {"matched": {"InBad": "bad.c", "Left": "gone.c"}, "blockers": {"func_00001000": "vu"}, "unmatched": {"Unmatched"}}
 
