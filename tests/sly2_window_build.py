@@ -173,14 +173,70 @@ def table_unit(staged, prefixes):
     return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
 
 
+def whole_requested(units):
+    return isinstance(units, str) and units == "all"
+
+
+def without_host_replaced(objects, build):
+    """The objects of the game's own SDK units that the host replaces (the pad, memory card and CD libraries answer by port/sly2/host):
+    an object that defines a name the host defines is left out of the link."""
+    nm = link_report.nm_executable()
+    host_names = sly2.host_service_names()
+    kept = []
+    for obj in objects:
+        defined, _ = link_report.read_symbols(nm, obj, sys.platform == "darwin")
+        replaced = sorted(name for name in defined if name in host_names)
+        if replaced:
+            print("host replaces %s (%s)" % (Path(obj).name, ", ".join(replaced[:3])))
+        else:
+            kept.append(obj)
+    return kept
+
+
+def rename_duplicates(objects, build, staged):
+    """The decompilation has unit-local helpers that are not static and share a name (a function `T` in three units): the host's
+    linker refuses two definitions. Each later unit that defines a name already defined is compiled again with the name renamed
+    (-D name=name_<unit>), which is what static would have done."""
+    nm = link_report.nm_executable()
+    clang = stage_sly2.width_debt.clang_executable()
+    seen = {}
+    result = []
+    for obj in objects:
+        defined, _ = link_report.read_symbols(nm, obj, sys.platform == "darwin")
+        clashes = sorted(name for name in defined if name in seen and not name.startswith("_ZT") and not name.startswith("_ZN"))
+        for name in defined:
+            seen.setdefault(name, obj)
+        if not clashes:
+            result.append(obj)
+            continue
+        relative = Path(obj).relative_to(build / "objects").with_suffix("")  # sdk__file.cpp.o -> the staged unit
+        unit = next(path for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp")
+                    and path.relative_to(staged / "src").as_posix().replace("/", "__") == relative.as_posix())
+        flags = []
+        for name in clashes:
+            base = link_report.mangled_base(name) or name
+            flags += ["-D%s=%s_%s" % (base, base, relative.as_posix().replace(".", "_").replace("-", "_"))]
+            print("renaming %s in %s" % (base, relative))
+        language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
+        done = subprocess.run([clang, "-c", "-O0", "-w", "-fno-exceptions", "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0",
+                               "-I", str(staged / "include"), "-I", str(staged / "src"), *flags, *language, str(unit), "-o", obj],
+                              capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr[:1500]
+        result.append(obj)
+    return result
+
+
 def build_program(program_source, build, executable, units=UNITS, tables=TABLES, host_modules=HOST_MODULES, stubs=False,
-                  defined_by_program=(), aliases=()):
+                  defined_by_program=(), aliases=(), allow_failed=False):
     """Stage the decompilation, build `units` of the game, the host, the renderer and `program_source`; returns the binary.
 
+    units: a list of paths under the staged src/, or "all" for every staged unit. allow_failed: units that do not compile on the host
+    are left out and their functions become traps (the whole game has some), where a short list of units must all compile.
     aliases: (retail name, defined name) pairs the link report cannot find (a definition named differently from the retail symbol).
     stubs: close the link with traps for the functions nothing defines and zero-filled data (link_report's stubs and placeholders),
     except the names in `defined_by_program` and the host's own (sly2_host_*)."""
     build = Path(build)
+    units_requested = units
     source = source_checkout().resolve()
     classified = sly2.classify_functions(sly2.read_tsv(source / sly2.MANIFEST),
                                          sly2.read_tsv(source / sly2.INLINE_FUNCTIONS),
@@ -189,16 +245,19 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     mini = build / "mini"
     (mini / "src" / "data").mkdir(parents=True)
     os.symlink(staged / "include", mini / "include")
-    table = table_unit(staged, tables)
-    assert table is not None, "staging did not write the tables the units need"
-    (mini / "src" / "data" / "tables.cpp").write_text(table)
+    if not whole_requested(units):
+        table = table_unit(staged, tables)
+        assert table is not None, "staging did not write the tables the units need"
+        (mini / "src" / "data" / "tables.cpp").write_text(table)
+    if units == "all":  # every staged unit, the data files too (they define the tables the code reads: no stand-in table unit then)
+        units = sorted(str(path.relative_to(staged / "src")) for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp"))
     for unit in units:
         (mini / "src" / unit).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(staged / "src" / unit, mini / "src" / unit)
     empty = build / "empty"
     (empty / "src").mkdir(parents=True)
     result = link_report.analyse(source, mini, build / "objects", set())  # the checkout's own records name the overloads by address
-    assert not result["failed"], result["failed"]
+    assert allow_failed or not result["failed"], result["failed"]
     link_report.write_aliases(str(build / "aliases.c"), result)
     with open(build / "aliases.c", "a") as handle:
         for name, target in aliases:
@@ -214,16 +273,9 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     (build / "program.cpp").write_text(program_source)
     include = ["-I", str(staged / "include"), "-I", str(HOST), "-I", str(HOST / "include"), "-I", str(RUNTIME / "include"),
                "-I", str(ROOT / "port" / "common"), "-I", str(ROOT / "port"), "-I", str(shaders), *sdl3_flags()[0]]
-    jobs = [["clang", "-c", "-w", "-x", "c", str(build / "aliases.c"), "-o", str(build / "aliases.o")],
-            ["clang++", "-std=c++20", "-w", "-c", *include, str(build / "program.cpp"), "-o", str(build / "program.o")],
+    jobs = [["clang++", "-std=c++20", "-w", "-c", *include, str(build / "program.cpp"), "-o", str(build / "program.o")],
             ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
     names = ["aliases.o", "program.o", "shaders.o"]
-    if stubs:
-        result["missing"] = [row for row in result["missing"]
-                             if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in set(defined_by_program)]
-        link_report.write_stubs(str(build / "stubs.c"), result, placeholders=True)
-        jobs.append(["clang", "-c", "-w", "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")])
-        names.append("stubs.o")
     for name, path in host_modules:
         jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
@@ -234,7 +286,29 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
         for done in pool.map(lambda job: subprocess.run(job, capture_output=True, text=True), jobs):
             assert done.returncode == 0, done.stderr[:2000]
+    # what the host modules and the program define (a vtable, a member that emits it) is neither stubbed nor aliased
+    nm = link_report.nm_executable()
+    host_defined = set(defined_by_program)
+    for name in ["program.o"] + [module + ".o" for module, _ in host_modules]:
+        defined, _ = link_report.read_symbols(nm, str(build / name), False)
+        host_defined |= defined
+    host_defined |= {name[1:] for name in host_defined if name.startswith("_")}
+    kept = [line for line in (build / "aliases.c").read_text().splitlines()
+            if not (line.startswith("SLY2_ALIAS(") and line.split('"')[1] in host_defined)]
+    (build / "aliases.c").write_text("\n".join(kept) + "\n")
+    done = subprocess.run(["clang", "-c", "-w", "-x", "c", str(build / "aliases.c"), "-o", str(build / "aliases.o")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr[:2000]
+    if stubs:
+        result["missing"] = [row for row in result["missing"]
+                             if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in host_defined]
+        link_report.write_stubs(str(build / "stubs.c"), result, placeholders=True)
+        done = subprocess.run(["clang", "-c", "-w", "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr[:2000]
+        names.append("stubs.o")
     objects = sorted(str(path) for path in (build / "objects").rglob("*.o"))
+    if whole_requested(units_requested):
+        objects = without_host_replaced(objects, build)
+        objects = rename_duplicates(objects, build, staged)
     binary = build / executable
     done = subprocess.run(["clang++", *objects, *(str(build / name) for name in names), *sdl3_flags()[1], "-o", str(binary)],
                           capture_output=True, text=True)
