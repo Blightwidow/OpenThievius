@@ -3,6 +3,7 @@
 
 #include "trap.h"
 
+#include <execinfo.h>
 #include <signal.h>
 #include <unistd.h>
 
@@ -16,7 +17,7 @@ Sly2HostTrapHandler g_handler = nullptr;
 
 // The crash boundary. A program that dies of a fatal signal (an abort from a trap, a bad pointer, a bad instruction) makes macOS show its
 // "quit unexpectedly" dialog, and every test run that finds a bug would put one on screen. The signals are caught instead: the program says
-// which and leaves with the shell's status for it (128 + the signal), no dialog and no crash report. SLY2_HOST_CRASH_REPORT=1 leaves the
+// which, shows where (the top 32 frames) and leaves with the shell's status for it (128 + the signal), no dialog and no crash report. SLY2_HOST_CRASH_REPORT=1 leaves the
 // signals alone (a debugger or a core file wants them).
 void CrashBoundary(int signal_number) {
     const char prefix[] = "sly2: the program died of signal ";
@@ -27,6 +28,8 @@ void CrashBoundary(int signal_number) {
     for (int index = length - 1; index >= 0; index--) ignored = write(2, &digits[index], 1);
     ignored = write(2, "\n", 1);
     (void)ignored;
+    void* frames[32];
+    backtrace_symbols_fd(frames, backtrace(frames, 32), 2);  // where it happened (not strictly signal-safe, and the program is leaving anyway)
     _exit(128 + signal_number);
 }
 
