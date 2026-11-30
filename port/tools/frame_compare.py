@@ -20,21 +20,26 @@ EDGE_BAND = 0.75  # picture pixels either side of an edge that the comparison sk
 
 
 class Vertex:
-    def __init__(self, x, y, colour):
+    def __init__(self, x, y, colour, uv=None):
         self.x = x  # picture pixels, floating point
         self.y = y
         self.colour = colour  # (red, green, blue)
+        self.uv = uv  # (u, v) in texels, floating point, when the primitive is textured
 
 
 class Primitive:
-    """kind: 'triangle' or 'sprite'. A sprite has two vertices (the corners), a triangle three. alpha is None for no blending."""
+    """kind: 'triangle' or 'sprite'. A sprite has two vertices (the corners), a triangle three. alpha is None for no blending.
+    texture: for a textured sprite, rows of (red, green, blue) texels sampled nearest and used as they are (decal); each vertex
+    then carries its uv."""
 
-    def __init__(self, kind, vertices, gouraud=False, alpha=None):
+    def __init__(self, kind, vertices, gouraud=False, alpha=None, texture=None):
         assert kind in ("triangle", "sprite")
+        assert texture is None or kind == "sprite", "only sprites are textured in the reference"
         self.kind = kind
         self.vertices = vertices
         self.gouraud = gouraud
         self.alpha = alpha
+        self.texture = texture
 
 
 def screen(vertex_register, offset):
@@ -76,6 +81,22 @@ class Reference:
                 if inside:
                     self.colour[pixel_y][pixel_x] = blend(source, self.colour[pixel_y][pixel_x], primitive.alpha)
 
+    def texel(self, primitive, u, v):
+        """The nearest texel of a textured sprite at a picture position, and whether the position is within the band of a texel's edge."""
+        first, second = primitive.vertices
+        fraction_x = (u - first.x) / (second.x - first.x)
+        fraction_y = (v - first.y) / (second.y - first.y)
+        texture_u = first.uv[0] + fraction_x * (second.uv[0] - first.uv[0])
+        texture_v = first.uv[1] + fraction_y * (second.uv[1] - first.uv[1])
+        height, width = len(primitive.texture), len(primitive.texture[0])
+        column = min(max(int(texture_u // 1), 0), width - 1)
+        row = min(max(int(texture_v // 1), 0), height - 1)
+        pixels_x = abs((second.x - first.x) / (second.uv[0] - first.uv[0]))
+        pixels_y = abs((second.y - first.y) / (second.uv[1] - first.uv[1]))
+        near = (min(texture_u % 1, 1 - texture_u % 1) * pixels_x <= EDGE_BAND
+                or min(texture_v % 1, 1 - texture_v % 1) * pixels_y <= EDGE_BAND)
+        return primitive.texture[row][column], near
+
     def sample(self, primitive, u, v):
         if primitive.kind == "sprite":
             first, second = primitive.vertices
@@ -85,7 +106,11 @@ class Reference:
             inside = left <= u < right and top <= v < bottom
             if not inside and distance > EDGE_BAND:
                 return None
-            return inside, distance <= EDGE_BAND, second.colour  # a sprite takes the colour of its second vertex
+            near = distance <= EDGE_BAND
+            if primitive.texture is not None and inside:
+                colour, near_texel = self.texel(primitive, u, v)
+                return inside, near or near_texel, colour
+            return inside, near, second.colour  # a sprite takes the colour of its second vertex
         a, b, c = primitive.vertices
         area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
         if area == 0:

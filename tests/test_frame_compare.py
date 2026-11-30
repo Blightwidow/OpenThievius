@@ -57,6 +57,17 @@ class ReferenceTest(unittest.TestCase):
         reference.draw(fc.Primitive("sprite", [fc.Vertex(0, 0, (200, 0, 0)), fc.Vertex(640, 448, (200, 0, 0))], alpha=0x40))
         self.assertEqual(reference.colour[100][100], (100, 0, 100))
 
+    def test_a_textured_sprite_shows_the_nearest_texel_and_skips_texel_edges(self):
+        texture = [[(255, 0, 0), (0, 255, 0)], [(0, 0, 255), (255, 255, 0)]]
+        sprite = fc.Primitive("sprite", [fc.Vertex(100, 100, WHITE, uv=(0, 0)), fc.Vertex(180, 180, WHITE, uv=(2, 2))], texture=texture)
+        reference = fc.Reference(640, 448)
+        reference.draw(sprite)
+        self.assertEqual(reference.colour[120][120], (255, 0, 0))   # upper left texel
+        self.assertEqual(reference.colour[120][160], (0, 255, 0))   # upper right
+        self.assertEqual(reference.colour[160][120], (0, 0, 255))   # lower left
+        self.assertEqual(reference.colour[160][160], (255, 255, 0))
+        self.assertFalse(reference.care[120][140])                  # the boundary between two texels
+
     def test_the_scissor_box_clips_a_primitive(self):
         reference = fc.Reference(640, 448, scissor=(100, 100, 199, 199))
         reference.draw(fc.Primitive("sprite", [fc.Vertex(0, 0, WHITE), fc.Vertex(640, 448, WHITE)]))
