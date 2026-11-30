@@ -286,5 +286,5 @@ program that runs the game's own `main` (`sly2_game_main`) on a guest thread. It
 the game's SDK units that the host replaces (pad, memory card, CD) are left out of the link where the host defines the same names;
 non-static helpers that share a name across units (`T`, `SetBoolRef`) are compiled again renamed; vtables the decompilation lays out as
 data become placeholders that trap by class; constructors are aliased by their retail names. The start-up table's third step, the
-IOP's start-up, is a host no-op (`backfills.cpp`). The run passes `StartupDma`, `StartupThread`, that step, `StartupGs`, the heap
-start-up and two more, and stops in `StartupFont` on data the decompilation does not define (see SLY2_DECOMP_REQUESTS.md).
+IOP's start-up, is a host no-op (`backfills.cpp`). Against `3d66a48` the run passes `StartupDma`, `StartupThread`, that step, `StartupGs`, the heap
+start-up, `StartupFont` and on, and stops at `AllocZpr`, the first function that has no C (see SLY2_DECOMP_REQUESTS.md).
