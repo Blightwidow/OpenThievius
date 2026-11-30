@@ -11,6 +11,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <mutex>
+#include <set>
+#include <string>
 
 namespace {
 Sly2HostTrapHandler g_handler = nullptr;
@@ -49,6 +52,18 @@ extern "C" {
 void sly2_host_set_trap_handler(Sly2HostTrapHandler handler) { g_handler = handler; }
 
 void sly2_host_trap(const char* name) {
+    // SLY2_HOST_TRAP_CONTINUE=1 (an experiment, not the game's behaviour): say which function was called, once, and go on as if it returned
+    // nothing, to list the missing functions a run meets instead of stopping at the first.
+    if (std::getenv("SLY2_HOST_TRAP_CONTINUE") != nullptr) {
+        static std::mutex mutex;
+        static std::set<std::string> reported;
+        std::lock_guard<std::mutex> lock(mutex);
+        if (reported.insert(name != nullptr ? name : "(unnamed)").second) {
+            std::fprintf(stderr, "sly2: missing function %s\n", name != nullptr ? name : "(unnamed)");
+            std::fflush(stderr);
+        }
+        return;
+    }
     std::fprintf(stderr, "sly2: called a function that has no host code: %s\n", name != nullptr ? name : "(unnamed)");
     std::fflush(stderr);
     if (g_handler != nullptr) {
