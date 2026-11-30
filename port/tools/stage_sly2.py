@@ -80,6 +80,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sly2  # noqa: E402
 import width_debt  # noqa: E402
+import address_tables  # noqa: E402
 
 TYPES_HEADER = "include/types.h"
 NARROW_ADDRESS_INTEGERS = "typedef s32 sptr;\ntypedef u32 uptr;\n"
@@ -130,7 +131,32 @@ HOST_SOUND_UNITS = (
 # Retail functions that are still assembly in sly2-decomp but have a near-miss C draft (nonmatching/): the draft is staged in the
 # matched function's place so a host build can run what calls them (StartupGs through sceGsSetDefDBuff). A draft is not verified
 # against retail; it is used only while the matched file does not exist, and the report says so.
-HOST_DRAFT_UNITS = ("sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp")
+# The last three score 0 against retail in nonmatching/MANIFEST.tsv; their whole files do not compile yet, so they are not landed.
+HOST_DRAFT_UNITS = ("sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp", "new_118d08/bevy_physics_point_118d08.cpp",
+                    "new_1942f0/DtSolveJumpLaunch.cpp", "splice-pair-jump/ResetSaveKeepingOptions.cpp")
+
+
+# Every other near-miss draft that scores this low (nonmatching/MANIFEST.tsv: the instructions that still differ from retail's) is staged too, so
+# a host run goes on through a function that is still assembly instead of stopping at it. The report lists them all as drafts.
+HOST_DRAFT_MAX_SCORE = 30
+
+
+def near_miss_drafts(source):
+    """The files of nonmatching/ whose score is at most HOST_DRAFT_MAX_SCORE and that the decompilation has no matched file for."""
+    manifest = source / "nonmatching" / "MANIFEST.tsv"
+    if not manifest.is_file():
+        return []
+    host_names = sly2.host_service_names()  # what the host replaces (the sound transport, the pad, the card) has no draft staged
+    files = []
+    for row in sly2.read_tsv(manifest):
+        try:
+            score = int(row["score"])
+        except (KeyError, ValueError):
+            continue
+        if score <= HOST_DRAFT_MAX_SCORE and row["file"] not in HOST_DRAFT_UNITS and row["file"] not in HOST_SOUND_UNITS \
+                and not row["file"].startswith("sdk/snd_") and row["name"] not in host_names:
+            files.append(row["file"])
+    return sorted(files)
 
 
 HOST_STAGEABLE_HANDLERS = frozenset({"VBlankS_Interrupt__Fi", "ResetGs__Fv"})
@@ -188,6 +214,7 @@ def host_arguments(match, text):
 # spells with the address of the caller's file become the one name, and its start-up takes the range from the host heap.
 ALLOCATOR_FILE = "memcard-memory/memcard_memory_1ae150.cpp"
 ALLOCATOR_VARIABLES = r"(?:g_2f6380|g_2f6384|g_2f6388|g_2f639c|B_002F6390|B_002F63A0)"
+ZPR_CONTAINER = (r"struct ZPR \{ u8 unknown_0x0\[0x630\]; \};", "struct ZPR { u8 unknown_0x0[0x1000]; };", 1)
 TYPED_EDITS = {
     ALLOCATOR_FILE: [
         (r"\b(" + ALLOCATOR_VARIABLES + r")_1AE[0-9A-F]{3}\b", r"\1", 4),
@@ -203,6 +230,20 @@ TYPED_EDITS = {
         (r"\(void \*\)0x1a7630", "(void *)func_001A7630", 1),
         (r"\A", 'extern "C" void func_001A7630();\n', 1),
     ],
+    # The ZPR (gs/BlendDisplayOnBufferMismatch_file.cpp) holds pointers (the free lists, the chunks' links): 0x858 bytes on a 64-bit
+    # host, not retail's 0x630, and InitZpr clears all of it. The two stack locals that reserve retail's size are made big enough.
+    # A list pointer declared `int` is cut to 32 bits when it is passed on: AddCode's list is the pointer InitCodes gives it.
+    "new_14bd50/AddCode.cpp": [
+        (r"void AppendSlEntry\(int, Entry \*\);", "void AppendSlEntry(void *, Entry *);", 1),
+        (r"void AddCode\(int list, Entry \*entry\)", "void AddCode(void *list, Entry *entry)", 1),
+    ],
+    # A source that casts a pointer to int cannot compile for a 64-bit host: sly2_host_narrow_pointer (sly2_host_ee.h) is the cast that stops
+    # and says so when the pointer does not fit, instead of running on with half an address. The sound bank lookup is the first.
+    "new_1fbf20/new_1fbf20_1fcd38.cpp": [
+        (r"\(int\)\(psnd->banks \+ ibank\)", "sly2_host_narrow_pointer(psnd->banks + ibank)", 1),
+    ],
+    "emitter-font/InitFonts.cpp": [ZPR_CONTAINER],
+    "new_20e040/AllocSwBuffers.cpp": [ZPR_CONTAINER],
 }
 
 def apply_typed_edits(text, relative):
@@ -218,9 +259,37 @@ def apply_typed_edits(text, relative):
     return edited, len(edits)
 
 
+# {source file: {address}}: pointer casts of a constant that no symbol of the source starts at (port/tools/address_tables.py: the data is
+# not defined in the decompilation yet). Each becomes the address of a zero-filled object of the host's own, so the table holds a pointer
+# the code can read (as zeros) and not retail's address, which on a host is no memory at all. Filled by stage().
+PLACEHOLDER_CASTS = {}
+PLACEHOLDER_SIZE = 0x100
+
+
+def placeholder_data(text, relative):
+    """(text, count): the undefined retail addresses a file casts to pointers, replaced by weak zero-filled placeholders."""
+    addresses = PLACEHOLDER_CASTS.get(relative)
+    if not addresses:
+        return text, 0
+    count = 0
+    names = []
+    for address in sorted(addresses):
+        name = "sly2_host_data_%06X" % address
+        text, replaced = re.subn(r"(\(\s*(?:const\s+)?[A-Za-z_][\w ]*\*\s*\)\s*)0[xX]0*%X\b" % address, r"\1" + name, text, flags=re.IGNORECASE)
+        if replaced:
+            count += replaced
+            names.append(name)
+    if names:
+        text = "".join('extern "C" __attribute__((weak)) char %s[%d] = {};\n' % (name, PLACEHOLDER_SIZE) for name in names) + text
+    return text, count
+
+
 def adapt_unit(text, relative):
     """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
     counts = {}
+    text, count = placeholder_data(text, relative)
+    if count:
+        counts["placeholder data"] = count
     text, count = GCC_MIN_MAX.subn(lambda match: "((%s %s %s) ? %s : %s)" % (
         match.group(1), "<" if match.group(2) == "<?" else ">", match.group(3), match.group(1), match.group(3)), text)
     if count:
@@ -317,6 +386,10 @@ def stage(source, out, classified):
     def read_source(file):
         return (source / "src" / file).read_text(errors="replace")
 
+    PLACEHOLDER_CASTS.clear()
+    for hit in (address_tables.scan(source) if (source / sly2.MANIFEST).is_file() else []):
+        if hit.kind == "cast" and hit.target == "undefined":
+            PLACEHOLDER_CASTS.setdefault(hit.file, set()).add(hit.value)
     classified = with_stageable_handlers(classified)
     staged_files, left_out = select_files(classified, read_source)
     staged_data = []
@@ -369,7 +442,7 @@ def stage(source, out, classified):
         unit_rewrites.update(counts)
 
     drafts = []
-    for file in HOST_DRAFT_UNITS:
+    for file in (*HOST_DRAFT_UNITS, *near_miss_drafts(source)):
         draft = source / "nonmatching" / file
         if draft.exists() and not (source / "src" / file).exists():
             destination = staged_root / "src" / file
