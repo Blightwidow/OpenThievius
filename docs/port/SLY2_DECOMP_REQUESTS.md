@@ -51,11 +51,17 @@ did four of them, byte-neutral. A second list went with the handover of `3b6d59a
 The port now runs `StartupDma`, `StartupGs` and `CProg::Draw` (the start-up progress bar) on a host and compares the picture with the
 game's own formulas. What that found, for the team:
 
-1. **Pointers cut to 28 bits for the DMA.** `sceGsPutDrawEnv` writes `(uptr)draw & 0x0FFFFFFF` to the GIF channel's address register,
-   where `DMA_ADDRESS(draw)` would do (the port patches this one). The same pattern is in `sceGsPutDispEnv`'s neighbours and in
-   `font-break/fun_00217298`, `font-break/CMovieText_Draw`, `screen-font/DrawBlotMovie`, `screen-font/BuildBlotDmaHeader`,
-   `sprbuf/SaveSprBuf_file`, `mpeg/BuildMpegGifs`, `sdk/sceMpegGetPicture`, `sdk/fun_00252608`, `fun_002536b8`, `fun_0024a908`,
-   `fun_00253478` and `fun_0024b9f0` (a grep for `0x0FFFFFFF`).
+1. **Pointers cut to 28 bits for the DMA, and the uncached alias.** `sceGsPutDrawEnv` writes `(uptr)draw & 0x0FFFFFFF` to the GIF
+   channel's address register, where `DMA_ADDRESS(draw)` would do; the font and blot draws (`font-break/fun_00217298`,
+   `font-break/CMovieText_Draw`, `screen-font/BuildBlotDmaHeader`) store `tag & 0x0FFFFFFF` in a slot for a later tag; and eight CD
+   and IOP-handshake functions read through `(uptr)&x | 0x20000000`, which `EE_UNCACHED` covers. The port patches all of these with
+   keyed edits (`TYPED_EDITS`, a test checks each still applies to your text), but source that says `DMA_ADDRESS` and `EE_UNCACHED`
+   would let it drop them. Not patched, needing typing more than a macro: the movie and decoder ones (`mpeg/BuildMpegGifs`,
+   `sdk/sceMpegGetPicture` (the destination is an `unsigned`), `fun_00252608`, `fun_002536b8`, `fun_0024a908`, `fun_00253478`,
+   `fun_0024b9f0`: addresses held in `int` fields and written to the IPU and SPR channels' registers), `sprbuf/SaveSprBuf_file`
+   (the SPR channel's scratchpad address; its `SPRBUF` holds addresses in `unsigned`), and `screen-font/DrawBlotMovie`, whose
+   `Uncache` and `Recache` or and mask a pointer and a local `DMAS_213300` view whose `base` is an `unsigned` (real `DMAS` has a
+   vtable pointer now).
 2. **Names that differ from the retail symbol.** `FillScreenRect__FP4RGBAP4GIFSffff` is defined as C++ `FillScreenRectImpl`
    (`game/OnGameLoad_file.cpp`): callers use the retail name, so a host link cannot match them without help.
 3. **Float and double overloads.** `GTrunc__Ff` is defined as `GTrunc_11D7F0` and `GTrunc__Fd` as `GTrunc`: the port tells them apart by

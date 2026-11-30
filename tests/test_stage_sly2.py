@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests for port/tools/stage_sly2.py. The staging tests need no sister checkout."""
 
+import os
 import shutil
 import sys
 import tempfile
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "port" / "tools"))
+import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
 TYPES = "#ifndef T\n#define T\ntypedef s32 sptr;\ntypedef u32 uptr;\n#endif\n"
@@ -224,12 +226,47 @@ class TypedEditsTest(unittest.TestCase):
         self.assertEqual(applied, 1)
         self.assertIn("uptr address = DMA_ADDRESS(draw);", edited)
 
+    def test_the_font_chain_addresses_are_dma_addresses(self):
+        for file, text in (("font-break/fun_00217298.cpp", "slot->c = (sptr)tag & 0x0FFFFFFF;\n"),
+                           ("font-break/CMovieText_Draw.cpp", "p->c = (uptr)tag & 0x0FFFFFFF;\n"),
+                           ("screen-font/BuildBlotDmaHeader.cpp", "slot->tagAddress = (sptr)tag & 0x0FFFFFFF; //P\n")):
+            edited, applied = stage_sly2.apply_typed_edits(text, file)
+            self.assertEqual(applied, 1, file)
+            self.assertIn("DMA_ADDRESS(tag)", edited)
+            self.assertNotIn("0x0FFFFFFF", edited)
+
+    def test_a_read_through_the_uncached_alias_is_the_uncached_macro(self):
+        for text in ("return *(s32 *)((uptr)&D_002C7900 | 0x20000000);", "result = *(int *)((sptr)D_002C81C0 | 0x20000000);",
+                     "int *uncached = (int *)((uptr)source | 0x20000000);"):
+            edited, applied = stage_sly2.apply_typed_edits(text, "sdk/sceCdMmode.c")
+            self.assertEqual(applied, 1, text)
+            self.assertIn("EE_UNCACHED(", edited)
+            self.assertNotIn("0x20000000", edited)
+
     def test_a_file_that_changed_is_left_alone_and_counted(self):
         text, applied = stage_sly2.apply_typed_edits("int nothing_like_the_allocator;\n", stage_sly2.ALLOCATOR_FILE)
         self.assertEqual((text, applied), ("int nothing_like_the_allocator;\n", 0))
 
     def test_a_file_with_no_edits_is_untouched(self):
         self.assertEqual(stage_sly2.apply_typed_edits("int x;\n", "other/file.cpp"), ("int x;\n", 0))
+
+
+class TypedEditsAgainstTheCheckoutTest(unittest.TestCase):
+    """The keyed edits do nothing once their text changes (they refuse and the file is staged as it is): against a real checkout every
+    one must still apply, or the host build silently runs retail's pointer arithmetic."""
+
+    @staticmethod
+    def checkout():
+        candidate = Path(os.environ.get(sly2.SOURCE_ENVIRONMENT) or sly2.DEFAULT_SOURCE).expanduser()
+        return candidate if (candidate / sly2.MANIFEST).exists() else None
+
+    def test_every_edit_applies_to_the_checkouts_text(self):
+        source = self.checkout()
+        if source is None:
+            self.skipTest("needs a sly2-decomp checkout")
+        for file, edits in stage_sly2.TYPED_EDITS.items():
+            _, applied = stage_sly2.apply_typed_edits((source / "src" / file).read_text(errors="replace"), file)
+            self.assertEqual(applied, len(edits), file)
 
 
 class HostSoundUnitsTest(unittest.TestCase):
