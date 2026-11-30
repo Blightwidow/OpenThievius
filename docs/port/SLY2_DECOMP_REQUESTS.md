@@ -1,7 +1,7 @@
 # What the Sly 2 port asked of sly2-decomp, and what is left
 
 A note for the sly2-decomp team, from the 64-bit host port (PR #3). The first version asked for five things; sly2-decomp `80813d5` (PR #87)
-did four of them, byte-neutral. A second list went with the handover of `3b6d59a` (PR #88), answered below. Figures are against `3b6d59a`.
+did four of them, byte-neutral. A second list went with the handover of `3b6d59a` (PR #88), answered below, and a third one (the addresses held as numbers) was done in `3d66a48` (PR #89). Figures are against `3d66a48`.
 
 ## Done in `80813d5`, and what the port did with it
 
@@ -72,39 +72,32 @@ game's own formulas. What that found, for the team:
    0x150 into the `DBuff` at `B_002DEB80`. A definition of the record (or the names as references into it) would let a link close
    with the real data; the port aliases them in its tests.
 
+## Done in `3d66a48`, and what the port did with it
+
+- **The start-up address tables** (`D_002BE320` fonts, `D_002BE080`, `D_002BE200`, `D_002BE248`, `D_002C3268`, `D_002C0BF8`, `D_002C830C`,
+  `D_002C49D4`, `D_002BBB10`, `D_002ACCB8`, `D_002AD578`) hold typed pointers. `address_tables.py` went from 118 addresses held as numbers to
+  61: no table entry that names an object is left (the 11 table ones are sizes). `StartupFont` now runs on a host.
+- **`EE_PHYSICAL`** (22 sites) and **`EE_UNCACHED`** (the eight CD functions) are in `include/ee.h`. The port defines `EE_PHYSICAL` in
+  `sly2_host_ee.h`: a value wider than 32 bits is a host pointer and becomes its DMA address, a narrower one is masked as retail does. The
+  keyed edits that did this for the draw environment, the font and blot chains and the CD reads are gone (a test checks that every edit left
+  still applies).
+- **`FillScreenRect`** under its retail name (the port's alias is gone); `GTrunc__Ff`, the `AddPrimPack` declarations, `sceDmaReset`'s symbol
+  and `DBUFF` are in too (the port still resolves overloads by address and still aliases the draw environments in its tests). Helpers that
+  share a name across units are still renamed by the port in the whole-game build (`PushDli`, `PopDli`, `PvStep` and more).
+
 ## Where the whole game's start-up stops (port `tests/run_sly2_whole_game.py`)
 
-The port links every staged unit and runs the game's own `main`. `StartupAll` gets through `StartupDma`, `StartupThread`, the IOP
-start-up (a host no-op: the table held retail's raw address 0x1A7630), `StartupGs`, the heap and two more steps, and stops in
-`StartupFont`: `InitFonts` walks `D_002BE320`, a table of retail's addresses (`{0x29a7a8, 0x2a28e8}`) as `int`, and reads the `FONTD`
-records there. Nothing defines that data (no symbol at 0x29A7A8), and a raw retail address is not a pointer on a host.
+The port links every staged unit and runs the game's own `main`. `StartupAll` now gets through `StartupDma`, `StartupThread`, the IOP
+start-up (a host no-op: the table's raw address 0x1A7630 is still a cast of a constant), `StartupGs`, the heap, `StartupFont` and on, and
+stops at the first function that has no C: `AllocZpr` (0x170548, assembly in `config/us/calls.tsv`), which the font and bitmap-upload code
+(`font/fun_0015f710`, `gs/PqwVifsBitmapUpload__Fi`, `gs/FBuildUploadBitmapGifs__FiP3GSBP4GIFS`) call to place a block in the GS memory.
 
-### The list: addresses held as numbers (`port/tools/address_tables.py`)
+### What is left of the list (`port/tools/address_tables.py`)
 
-`python3 port/tools/address_tables.py --source <checkout> [--tsv FILE]` reads `src/` and reports each integer table entry and each
-pointer cast of a constant that is an address in the executable (0x100000 to 0x4F0000, 4-aligned; float literals and 8-digit values
-are not read), with what it is. Against `3b6d59a`: 118 of them, 51 table entries and 27 casts naming no symbol (**undefined**: the data
-is not defined, or lies inside a larger object), 5 naming a defined symbol (**data**), 13 naming a function (**function**), 22 round
-numbers (a multiple of 4 KiB, mostly sizes and limits, listed apart). By table, the undefined ones, first those the start-up reads:
-
-| Table (file) | Entries | Points at |
-| --- | --- | --- |
-| `D_002BE320` (`emitter-font`) | 2 | the `FONTD` records at 0x29A7A8 and 0x2A28E8: **what stops `StartupFont`** |
-| `D_002BE080` (`emitter-font`) | 8 | 0x2BDF00 to 0x2BE050, 0x30 apart (records in `.data` next to it) |
-| `D_002BE200`, `D_002BE248` (`emitter-font`) | 16, 5 | 0x2A32A8 to 0x2A3768, 0x40 apart (rodata records) |
-| `D_002C3268` (`game-stepguard`) | 3 | 0x2A7988, 0x2A7990, 0x2A7998 |
-| `D_002C0BF8` (`rog-path`) | 2 | 0x2C0B28, 0x2C0B90 (data a few hundred bytes before it) |
-| `D_002C830C` (`sdk_2c49d4_2c830c`) | 11 | 0x2AB750 to 0x2AB7A0 (rodata) |
-| `D_002C49D4`, `D_002C4690`, `D_002BBB10`, `D_002ACCB8` | 1 each | 0x2C46E8, 0x448500, 0x2BBAD0, 0x259AE8 (inside code, not a function's start) |
-
-Casts of constants to pointers, undefined: `ub-light` (20, 0x2A68A8 to 0x2A6980, rodata), `new_14bff8` (0x2BD4C8; 0x14C1F0 twice, inside a
-function), `new_160260` (0x2C44E4), `sdk_2c49d4_2c5de0` (0x23B600, 0x1D0C40, 0x129100) and `stepguard-sw_2c46c0` (0x2AA7A8). The 13
-function addresses (`D_002AD578`'s 0x259B20, the casts in `brx`, `new_100008_2d2938`, `new_100008_2d9d90`, `sdk_2c49d4_2c49f0`,
-`sdk_2c49d4_2c5de0`, `sdk_2c49d4_2c8358`, `stepguard-sw`'s 0x1A7630 and 0x1B2940, `font-break`'s 0x210ED8) need the function's name
-where they hold its address; the two start-up ones are assembly (0x1A7630 the IOP start-up, which the port replaces; 0x1B2940 is the last
-step of the table). Some of these are not pointers (an `int` that happens to look like an address): the tool says which entry, a person
-decides. What would let the start-up go on: each of these tables holding typed pointers to defined objects, the way the sound and
-DMA tables were typed.
+61 addresses held as numbers: 11 table entries that are sizes, and 50 pointer casts of constants: 27 naming no symbol (`ub-light` 20, at
+0x2A68A8 to 0x2A6980 in rodata; `new_14bff8`: 0x2BD4C8 and 0x14C1F0 twice, the latter inside a function; `new_160260`: 0x2C44E4;
+`sdk_2c49d4_2c5de0`: 0x23B600, 0x1D0C40, 0x129100), 12 naming a function (the table steps 0x1A7630 and 0x1B2940 among them) and 11 round
+numbers. Some are not pointers; the tool says which, a person decides.
 
 ## What the port can offer back
 
