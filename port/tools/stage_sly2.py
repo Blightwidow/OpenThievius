@@ -214,7 +214,6 @@ def host_arguments(match, text):
 # spells with the address of the caller's file become the one name, and its start-up takes the range from the host heap.
 ALLOCATOR_FILE = "memcard-memory/memcard_memory_1ae150.cpp"
 ALLOCATOR_VARIABLES = r"(?:g_2f6380|g_2f6384|g_2f6388|g_2f639c|B_002F6390|B_002F63A0)"
-ZPR_CONTAINER = (r"struct ZPR \{ u8 unknown_0x0\[0x630\]; \};", "struct ZPR { u8 unknown_0x0[0x1000]; };", 1)
 TYPED_EDITS = {
     ALLOCATOR_FILE: [
         (r"\b(" + ALLOCATOR_VARIABLES + r")_1AE[0-9A-F]{3}\b", r"\1", 4),
@@ -224,14 +223,6 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
-    # The start-up table (the steps StartupAll runs) holds the third step as retail's raw address, the IOP's start-up, which is still
-    # assembly: name it, and the host's backfill (port/sly2/host/backfills.cpp) defines it.
-    "data/stepguard-sw.cpp": [
-        (r"\(void \*\)0x1a7630", "(void *)func_001A7630", 1),
-        (r"\A", 'extern "C" void func_001A7630();\n', 1),
-    ],
-    # The ZPR (gs/BlendDisplayOnBufferMismatch_file.cpp) holds pointers (the free lists, the chunks' links): 0x858 bytes on a 64-bit
-    # host, not retail's 0x630, and InitZpr clears all of it. The two stack locals that reserve retail's size are made big enough.
     # A list pointer declared `int` is cut to 32 bits when it is passed on: AddCode's list is the pointer InitCodes gives it.
     "new_14bd50/AddCode.cpp": [
         (r"void AppendSlEntry\(int, Entry \*\);", "void AppendSlEntry(void *, Entry *);", 1),
@@ -242,8 +233,6 @@ TYPED_EDITS = {
     "new_1fbf20/new_1fbf20_1fcd38.cpp": [
         (r"\(int\)\(psnd->banks \+ ibank\)", "sly2_host_narrow_pointer(psnd->banks + ibank)", 1),
     ],
-    "emitter-font/InitFonts.cpp": [ZPR_CONTAINER],
-    "new_20e040/AllocSwBuffers.cpp": [ZPR_CONTAINER],
 }
 
 def apply_typed_edits(text, relative):

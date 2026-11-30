@@ -227,12 +227,6 @@ class TypedEditsTest(unittest.TestCase):
     def test_a_file_with_no_edits_is_untouched(self):
         self.assertEqual(stage_sly2.apply_typed_edits("int x;\n", "other/file.cpp"), ("int x;\n", 0))
 
-    def test_the_zpr_containers_are_big_enough_for_the_pointer_wide_zpr(self):
-        for file in ("emitter-font/InitFonts.cpp", "new_20e040/AllocSwBuffers.cpp"):
-            edited, applied = stage_sly2.apply_typed_edits("struct ZPR { u8 unknown_0x0[0x630]; };\n", file)
-            self.assertEqual(applied, 1, file)
-            self.assertIn("[0x1000]", edited)
-
     def test_an_undefined_retail_address_cast_to_a_pointer_becomes_a_placeholder(self):
         stage_sly2.PLACEHOLDER_CASTS.clear()
         stage_sly2.PLACEHOLDER_CASTS["data/table.cpp"] = {0x2BD4C8}
