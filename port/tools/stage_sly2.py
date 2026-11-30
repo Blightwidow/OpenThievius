@@ -223,6 +223,12 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
+    # The level-loaded handler passes its task pointers as ints (EnterTask and PostTaskJobEvent take a TASK * where they are defined).
+    "new_161458/bevy_game_app_job_level_loaded.cpp": [
+        (r"void EnterTask\(int\);", "void EnterTask(TASK *);", 1),
+        (r"void PostTaskJobEvent\(int\);", "void PostTaskJobEvent(TASK *);", 1),
+        (r"\(int\)(B_003DD490\.(?:ptaskCurrent|ptaskRestart|pjobCurrent->ptaskStart))", r"\1", 4),
+    ],
 }
 
 def apply_typed_edits(text, relative):
