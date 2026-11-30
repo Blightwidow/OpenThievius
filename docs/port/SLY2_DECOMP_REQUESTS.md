@@ -77,10 +77,34 @@ game's own formulas. What that found, for the team:
 The port links every staged unit and runs the game's own `main`. `StartupAll` gets through `StartupDma`, `StartupThread`, the IOP
 start-up (a host no-op: the table held retail's raw address 0x1A7630), `StartupGs`, the heap and two more steps, and stops in
 `StartupFont`: `InitFonts` walks `D_002BE320`, a table of retail's addresses (`{0x29a7a8, 0x2a28e8}`) as `int`, and reads the `FONTD`
-records there. Nothing defines that data (no symbol at 0x29A7A8), and a raw retail address is not a pointer on a host. What would let
-it go on: the data typed with real pointers (`FONTD` with its `pfontf`, `pbmp`, `pclut` pointing at defined objects), the table
-holding pointers (`FONTD *D_002BE320[2]`), the way the sound and DMA tables were typed. The same will hold for every table of addresses
-the start-up and the first frames read; the port can list them (the `int` tables read through casts) if that helps.
+records there. Nothing defines that data (no symbol at 0x29A7A8), and a raw retail address is not a pointer on a host.
+
+### The list: addresses held as numbers (`port/tools/address_tables.py`)
+
+`python3 port/tools/address_tables.py --source <checkout> [--tsv FILE]` reads `src/` and reports each integer table entry and each
+pointer cast of a constant that is an address in the executable (0x100000 to 0x4F0000, 4-aligned; float literals and 8-digit values
+are not read), with what it is. Against `3b6d59a`: 118 of them, 51 table entries and 27 casts naming no symbol (**undefined**: the data
+is not defined, or lies inside a larger object), 5 naming a defined symbol (**data**), 13 naming a function (**function**), 22 round
+numbers (a multiple of 4 KiB, mostly sizes and limits, listed apart). By table, the undefined ones, first those the start-up reads:
+
+| Table (file) | Entries | Points at |
+| --- | --- | --- |
+| `D_002BE320` (`emitter-font`) | 2 | the `FONTD` records at 0x29A7A8 and 0x2A28E8: **what stops `StartupFont`** |
+| `D_002BE080` (`emitter-font`) | 8 | 0x2BDF00 to 0x2BE050, 0x30 apart (records in `.data` next to it) |
+| `D_002BE200`, `D_002BE248` (`emitter-font`) | 16, 5 | 0x2A32A8 to 0x2A3768, 0x40 apart (rodata records) |
+| `D_002C3268` (`game-stepguard`) | 3 | 0x2A7988, 0x2A7990, 0x2A7998 |
+| `D_002C0BF8` (`rog-path`) | 2 | 0x2C0B28, 0x2C0B90 (data a few hundred bytes before it) |
+| `D_002C830C` (`sdk_2c49d4_2c830c`) | 11 | 0x2AB750 to 0x2AB7A0 (rodata) |
+| `D_002C49D4`, `D_002C4690`, `D_002BBB10`, `D_002ACCB8` | 1 each | 0x2C46E8, 0x448500, 0x2BBAD0, 0x259AE8 (inside code, not a function's start) |
+
+Casts of constants to pointers, undefined: `ub-light` (20, 0x2A68A8 to 0x2A6980, rodata), `new_14bff8` (0x2BD4C8; 0x14C1F0 twice, inside a
+function), `new_160260` (0x2C44E4), `sdk_2c49d4_2c5de0` (0x23B600, 0x1D0C40, 0x129100) and `stepguard-sw_2c46c0` (0x2AA7A8). The 13
+function addresses (`D_002AD578`'s 0x259B20, the casts in `brx`, `new_100008_2d2938`, `new_100008_2d9d90`, `sdk_2c49d4_2c49f0`,
+`sdk_2c49d4_2c5de0`, `sdk_2c49d4_2c8358`, `stepguard-sw`'s 0x1A7630 and 0x1B2940, `font-break`'s 0x210ED8) need the function's name
+where they hold its address; the two start-up ones are assembly (0x1A7630 the IOP start-up, which the port replaces; 0x1B2940 is the last
+step of the table). Some of these are not pointers (an `int` that happens to look like an address): the tool says which entry, a person
+decides. What would let the start-up go on: each of these tables holding typed pointers to defined objects, the way the sound and
+DMA tables were typed.
 
 ## What the port can offer back
 
