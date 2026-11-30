@@ -58,6 +58,10 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    versions (port/sly2/host/include, with sly2_host_float.h), portable C over the PS2
                    float model; the functions that use them link against port/sly2/host/ps2_float_c.cpp
 
+Drafts. A retail function that is still assembly and has a near-miss C draft in nonmatching/ (HOST_DRAFT_UNITS:
+sceGsSetDefClear and sceGsSetDefDispEnv, which StartupGs reaches through sceGsSetDefDBuff) is staged from the draft
+in the function's place, until the decompilation matches it. The draft is not verified against retail.
+
 --check compiles every staged unit syntax-only with Clang for x86-64 without `__mips__`, which is the
 condition a real host build has (the layout assertions are behind it), and lists what still fails.
 """
@@ -123,6 +127,12 @@ HOST_SOUND_UNITS = (
 
 # Interrupt handlers the decompilation lists as blockers (retail ends them with `sync; ei`, which the shared helpers
 # MemoryBarrier and EnableInterrupts stand for, and the host kernel calls a handler as a plain function): their C is stageable.
+# Retail functions that are still assembly in sly2-decomp but have a near-miss C draft (nonmatching/): the draft is staged in the
+# matched function's place so a host build can run what calls them (StartupGs through sceGsSetDefDBuff). A draft is not verified
+# against retail; it is used only while the matched file does not exist, and the report says so.
+HOST_DRAFT_UNITS = ("sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp")
+
+
 HOST_STAGEABLE_HANDLERS = frozenset({"VBlankS_Interrupt__Fi", "ResetGs__Fv"})
 
 
@@ -353,8 +363,20 @@ def stage(source, out, classified):
         destination.write_text(text)
         unit_rewrites.update(counts)
 
+    drafts = []
+    for file in HOST_DRAFT_UNITS:
+        draft = source / "nonmatching" / file
+        if draft.exists() and not (source / "src" / file).exists():
+            destination = staged_root / "src" / file
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            text, counts = adapt_unit(draft.read_text(errors="replace"), file)
+            destination.write_text(text)
+            unit_rewrites.update(counts)
+            drafts.append(file)
+
     reasons = collections.Counter(left_out.values())
     return {
+        "host_drafts": drafts,
         "staged_files": len(staged_files),
         "staged_functions": sum(staged_files.values()),
         "staged_data_files": len(staged_data),
@@ -407,6 +429,8 @@ def print_report(report, check_result):
           % (report["staged_files"], report["staged_functions"], report["staged_data_files"], report["staged_root"]))
     for reason, count in report["left_out_reasons"].items():
         print("  left out %5d files: %s" % (count, reason))
+    if report["host_drafts"]:
+        print("  unverified near-miss drafts staged in place of assembly: %s" % ", ".join(report["host_drafts"]))
     if report["helpers_without_host_version"]:
         print("  WARNING: the decompilation has helpers with no host version in port/sly2/host: %s"
               % ", ".join(report["helpers_without_host_version"]))

@@ -253,6 +253,37 @@ class HostSoundUnitsTest(unittest.TestCase):
             self.assertTrue(file.startswith(("sdk/", "data/")), file)
 
 
+class HostDraftUnitsTest(unittest.TestCase):
+    DRAFT = "sdk/sceGsSetDefClear.c"
+
+    def stage(self, matched):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        source = Path(directory.name) / "decomp"
+        (source / "include").mkdir(parents=True)
+        (source / "include" / "types.h").write_text(TYPES)
+        (source / "src" / "sdk").mkdir(parents=True)
+        (source / "nonmatching" / "sdk").mkdir(parents=True)
+        (source / "nonmatching" / self.DRAFT).write_text("int draft;\n")
+        if matched:
+            (source / "src" / self.DRAFT).write_text("int matched;\n")
+        out = Path(directory.name) / "out"
+        out.mkdir()
+        return stage_sly2.stage(source, out, []), out / "staged" / "src" / self.DRAFT
+
+    def test_a_near_miss_draft_stands_in_for_a_function_that_is_still_assembly(self):
+        report, staged = self.stage(matched=False)
+        self.assertEqual(report["host_drafts"], [self.DRAFT])
+        self.assertEqual(staged.read_text().strip(), "int draft;")
+
+    def test_the_matched_function_wins_once_the_decompilation_has_it(self):
+        report, _ = self.stage(matched=True)
+        self.assertEqual(report["host_drafts"], [])
+
+    def test_the_drafts_are_the_two_functions_StartupGs_reaches(self):
+        self.assertEqual(sorted(stage_sly2.HOST_DRAFT_UNITS), ["sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp"])
+
+
 class HelperDriftTest(unittest.TestCase):
     def test_helper_names_are_the_static_inline_definitions(self):
         text = "static inline float Sqrt(float x)\n{\n}\nstatic inline QW *Pointer(void)\n{\n}\nint other(void);\n"
