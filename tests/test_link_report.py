@@ -76,6 +76,14 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual((category, detail.endswith("_ZN4GIFS11AddPrimPackEiim")), (link_report.CATEGORY_MISMATCH, True))
         self.assertEqual(link_report.alias_target(symbol, set(), {}, None, members), "_ZN4GIFS11AddPrimPackEiim")
 
+    def test_the_retail_address_tells_the_float_overload_from_the_double_one(self):
+        defined = {"_Z6GTruncd", "_Z13GTrunc_11D7F0f"}
+        mangled = {"GTrunc": ["_Z6GTruncd"]}
+        address = {"GTrunc__Ff": "11D7F0", "GTrunc__Fd": "11D740"}
+        # by name alone the one mangled definition (the double overload) is the candidate: the wrong function for a float argument
+        self.assertEqual(link_report.alias_target("GTrunc__Ff", defined, mangled, None), "_Z6GTruncd")
+        self.assertEqual(link_report.alias_target("GTrunc__Ff", defined, mangled, None, None, address), "_Z13GTrunc_11D7F0f")
+
     def test_overloaded_members_give_no_alias(self):
         members = link_report.cxx_members({"_ZN4GIFS3AddEi", "_ZN4GIFS3AddEl"})
         self.assertIsNone(link_report.alias_target("Add__4GIFSi", set(), {}, None, members))
