@@ -223,16 +223,6 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
-    # A list pointer declared `int` is cut to 32 bits when it is passed on: AddCode's list is the pointer InitCodes gives it.
-    "new_14bd50/AddCode.cpp": [
-        (r"void AppendSlEntry\(int, Entry \*\);", "void AppendSlEntry(void *, Entry *);", 1),
-        (r"void AddCode\(int list, Entry \*entry\)", "void AddCode(void *list, Entry *entry)", 1),
-    ],
-    # A source that casts a pointer to int cannot compile for a 64-bit host: sly2_host_narrow_pointer (sly2_host_ee.h) is the cast that stops
-    # and says so when the pointer does not fit, instead of running on with half an address. The sound bank lookup is the first.
-    "new_1fbf20/new_1fbf20_1fcd38.cpp": [
-        (r"\(int\)\(psnd->banks \+ ibank\)", "sly2_host_narrow_pointer(psnd->banks + ibank)", 1),
-    ],
 }
 
 def apply_typed_edits(text, relative):
