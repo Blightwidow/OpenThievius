@@ -26,15 +26,36 @@ import frame_compare as fc  # noqa: E402
 import sly2_window_build as build_tools  # noqa: E402
 
 PROGRAM = build_tools.PROGRAM_PRELUDE + r"""
-alignas(16) static uint64_t g_buffer[2048];
+alignas(16) static uint64_t g_buffer[8192];
 alignas(16) static unsigned char g_dmas[0x100];
 
-// argv[1]: a scene (a line per register write: the data and the register address, in hex); argv[2]: where the frame goes
+// argv[1]: a scene, a line per item: "w <data> <register>" a register write, "i <low> <high>" a quadword of image data (hex); argv[2]:
+// where the frame goes. Consecutive writes make one A+D packet and consecutive image lines one IMAGE packet, sent in order.
 int main(int, char **argv) {
-    std::vector<std::pair<uint64_t, uint64_t>> writes;
+    std::vector<uint64_t> packet;
     if (FILE *scene = fopen(argv[1], "r")) {
-        unsigned long long data, reg;
-        while (fscanf(scene, "%llx %llx", &data, &reg) == 2) writes.emplace_back(data, reg);
+        char kind;
+        unsigned long long first, second;
+        std::vector<std::pair<uint64_t, uint64_t>> writes;
+        std::vector<uint64_t> image;
+        auto flush = [&] {
+            if (!writes.empty()) Packet(packet, writes);
+            if (!image.empty()) {  // a GIF tag: NLOOP quadwords, EOP, FLG 2 (image)
+                packet.push_back(image.size() / 2 | (1ull << 15) | (2ull << 58));
+                packet.push_back(0);
+                packet.insert(packet.end(), image.begin(), image.end());
+            }
+            writes.clear();
+            image.clear();
+        };
+        char previous = 0;
+        while (fscanf(scene, " %c %llx %llx", &kind, &first, &second) == 3) {
+            if (kind != previous) flush();
+            previous = kind;
+            if (kind == 'w') writes.emplace_back(first, second);
+            else { image.push_back(first); image.push_back(second); }
+        }
+        flush();
         fclose(scene);
     }
     sly2_host_mmio_reset();
@@ -52,10 +73,8 @@ int main(int, char **argv) {
     if (!window) { printf("no window: %s\n", error.c_str()); return 3; }
     window->connect();
 
-    std::vector<uint64_t> packet;
-    Packet(packet, writes);
     new (g_dmas) DMAS;  // the compiler-made constructor (retail's __4DMAS)
-    AllocStatic__4DMASiP2QW(g_dmas, 1024, g_buffer);
+    AllocStatic__4DMASiP2QW(g_dmas, 4096, g_buffer);
     AddDmaCnt__4DMAS(g_dmas);
     AddDmaBulk__4DMASiP2QW(g_dmas, int(packet.size() / 2), packet.data());
     AddDmaEnd__4DMAS(g_dmas);
@@ -82,7 +101,9 @@ int main(int, char **argv) {
 """
 
 # GS registers (public hardware description)
-PRIM, RGBAQ, XYZ2, XYOFFSET_1, ALPHA_1, SCISSOR_1, TEST_1, FRAME_1 = 0x00, 0x01, 0x05, 0x18, 0x42, 0x40, 0x47, 0x4C
+PRIM, RGBAQ, UV, XYZ2, TEX0_1, TEX1_1, XYOFFSET_1, ALPHA_1, SCISSOR_1, TEST_1, FRAME_1 = 0x00, 0x01, 0x03, 0x05, 0x06, 0x14, 0x18, 0x42, 0x40, 0x47, 0x4C
+BITBLTBUF, TRXPOS, TRXREG, TRXDIR, TEXFLUSH = 0x50, 0x51, 0x52, 0x53, 0x3F
+TEXTURE_ADDRESS = 8192  # the texture's block (64 words each), past the 640 x 448 frame
 TRIANGLE, SPRITE = 3, 6
 GOURAUD, ALPHA_BLEND = 1 << 3, 1 << 6
 WINDOW_OFFSET = (2048 - 320) * 16, (2048 - 224) * 16  # the console's usual: the middle of the 4096 square is the picture's middle
@@ -90,18 +111,21 @@ SOURCE_OVER_DESTINATION = 0x44  # ALPHA_1: (Cs - Cd) * As >> 7 + Cd
 
 
 class Scene:
-    """Register writes for the program and the same draws for the reference."""
+    """Register writes and image data for the program, in order, and the same draws for the reference."""
 
     def __init__(self, scissor=(0, 0, 639, 447)):
         self.scissor = scissor
-        self.writes = [
-            (WINDOW_OFFSET[0] | (WINDOW_OFFSET[1] << 32), XYOFFSET_1),
-            (10 << 16, FRAME_1),  # 640 pixels wide, 32-bit colour, at the start of the frame buffer
-            (scissor[0] | (scissor[2] << 16) | (scissor[1] << 32) | (scissor[3] << 48), SCISSOR_1),
-            (0x30000, TEST_1),  # depth test always passes
-            (SOURCE_OVER_DESTINATION, ALPHA_1),
-        ]
+        self.items = []  # ("w", (data, register)) or ("i", (low, high)): what the program sends, in order
+        self.write(WINDOW_OFFSET[0] | (WINDOW_OFFSET[1] << 32), XYOFFSET_1)
+        self.write(10 << 16, FRAME_1)  # 640 pixels wide, 32-bit colour, at the start of the frame buffer
+        self.write(scissor[0] | (scissor[2] << 16) | (scissor[1] << 32) | (scissor[3] << 48), SCISSOR_1)
+        self.write(0x30000, TEST_1)  # depth test always passes
+        self.write(SOURCE_OVER_DESTINATION, ALPHA_1)
         self.primitives = []
+        self.textures = {}  # texture block -> rows of (red, green, blue) texels, as uploaded
+
+    def write(self, data, register):
+        self.items.append(("w", (data, register)))
 
     def point(self, x, y):
         """The vertex register and the picture coordinate it gives, to a sixteenth of a pixel."""
@@ -110,24 +134,53 @@ class Scene:
         return register_x | (register_y << 16) | (0x800000 << 32), fc.screen(register_x, WINDOW_OFFSET[0]), fc.screen(register_y, WINDOW_OFFSET[1])
 
     def colour_write(self, colour, alpha):
-        return colour[0] | (colour[1] << 8) | (colour[2] << 16) | (alpha << 24) | (0x3F800000 << 32), RGBAQ
+        return colour[0] | (colour[1] << 8) | (colour[2] << 16) | (alpha << 24) | (0x3F800000 << 32)
 
-    def add(self, kind, corners, gouraud=False, blend_alpha=None, left_out=False):
-        """corners: [(x, y, (red, green, blue))]. blend_alpha: the vertices' alpha (0x80 is 1.0) when the draw blends. left_out: the
-        renderer leaves the draw out on purpose (see the clear-skipping test), so the reference does not draw it."""
-        prim = (TRIANGLE if kind == "triangle" else SPRITE) | (GOURAUD if gouraud else 0) | (ALPHA_BLEND if blend_alpha is not None else 0)
-        self.writes.append((prim, PRIM))
+    def upload_texture(self, rows, block=TEXTURE_ADDRESS):
+        """Send a texture (rows of (red, green, blue) texels, 32-bit colour, a width that is a power of two) to the block."""
+        height, width = len(rows), len(rows[0])
+        self.write(block << 32 | (max(width // 64, 1) << 48), BITBLTBUF)  # destination block, its width in 64 pixel units, format 0
+        self.write(0, TRXPOS)
+        self.write(width | (height << 32), TRXREG)
+        self.write(0, TRXDIR)  # host to local
+        texels = [texel for row in rows for texel in row]
+        for index in range(0, len(texels), 4):
+            words = [texel[0] | (texel[1] << 8) | (texel[2] << 16) | (0x80 << 24) for texel in texels[index:index + 4]]
+            words += [0] * (4 - len(words))
+            self.items.append(("i", (words[0] | (words[1] << 32), words[2] | (words[3] << 32))))
+        self.write(0, TEXFLUSH)
+        self.textures[block] = rows
+
+    def select_texture(self, rows, block=TEXTURE_ADDRESS, function=1):
+        """TEX0_1 for the uploaded texture: decal, with its alpha, nearest filtering; returns the rows."""
+        height, width = len(rows), len(rows[0])
+        log_width, log_height = width.bit_length() - 1, height.bit_length() - 1
+        self.write(block | (max(width // 64, 1) << 14) | (log_width << 26) | (log_height << 30) | (1 << 34) | (function << 35), TEX0_1)
+        self.write(0, TEX1_1)  # nearest, no mipmaps
+        return rows
+
+    def add(self, kind, corners, gouraud=False, blend_alpha=None, left_out=False, texture=None):
+        """corners: [(x, y, (red, green, blue))], or [(x, y, colour, (u, v))] with the uv in texels when `texture` (rows, as given
+        to select_texture) is. blend_alpha: the vertices' alpha (0x80 is 1.0) when the draw blends. left_out: the renderer leaves
+        the draw out on purpose (see the clear-skipping test), so the reference does not draw it."""
+        prim = ((TRIANGLE if kind == "triangle" else SPRITE) | (GOURAUD if gouraud else 0) | (ALPHA_BLEND if blend_alpha is not None else 0)
+                | ((1 << 4) | (1 << 8) if texture is not None else 0))  # TME and FST (uv, not st)
+        self.write(prim, PRIM)
         vertices = []
-        for x, y, colour in corners:
+        for corner in corners:
+            x, y, colour = corner[:3]
             register, screen_x, screen_y = self.point(x, y)
-            self.writes.append(self.colour_write(colour, blend_alpha if blend_alpha is not None else 0x80))
-            self.writes.append((register, XYZ2))
-            vertices.append(fc.Vertex(screen_x, screen_y, colour))
+            uv = corner[3] if texture is not None else None
+            if uv is not None:
+                self.write(round(uv[0] * 16) | (round(uv[1] * 16) << 16), UV)
+            self.write(self.colour_write(colour, blend_alpha if blend_alpha is not None else 0x80), RGBAQ)
+            self.write(register, XYZ2)
+            vertices.append(fc.Vertex(screen_x, screen_y, colour, uv))
         if not left_out:
-            self.primitives.append(fc.Primitive(kind, vertices, gouraud, blend_alpha))
+            self.primitives.append(fc.Primitive(kind, vertices, gouraud, blend_alpha, texture))
 
     def text(self):
-        return "".join("%x %x\n" % write for write in self.writes)
+        return "".join("%s %x %x\n" % (kind, *values) for kind, values in self.items)
 
     def reference(self, width, height):
         reference = fc.Reference(width, height, self.scissor)
@@ -188,9 +241,20 @@ def blended_sprite():
     return scene
 
 
+def textured_sprite():
+    """An 8 x 8 texture of coloured tiles, 8 pixels to a texel, drawn at 64 x 64 pixels."""
+    colours = [(230, 40, 40), (40, 230, 40), (40, 40, 230), (230, 230, 40), (40, 230, 230), (230, 40, 230), (240, 240, 240), (120, 60, 20)]
+    rows = [[colours[(row * 3 + column) % len(colours)] for column in range(8)] for row in range(8)]
+    scene = Scene()
+    scene.upload_texture(rows)
+    texture = scene.select_texture(rows)
+    scene.add("sprite", [(200, 100, (128, 128, 128), (0, 0)), (456, 356, (128, 128, 128), (8, 8))], texture=texture)
+    return scene
+
+
 SCENES = {"flat_triangle": flat_triangle, "sprite": sprite, "gouraud_triangle": gouraud_triangle,
           "overlapping_sprites": overlapping_sprites, "clipped_sprite": clipped_sprite, "blended_sprite": blended_sprite,
-          "frame_fill": frame_fill, "low_resolution_frame_fill": low_resolution_frame_fill}
+          "frame_fill": frame_fill, "low_resolution_frame_fill": low_resolution_frame_fill, "textured_sprite": textured_sprite}
 
 
 @unittest.skipUnless(build_tools.available(), "needs a sly2-decomp checkout, clang and SDL3 (pkg-config)")
@@ -240,6 +304,9 @@ class FrameOracleTest(unittest.TestCase):
 
     def test_a_blended_sprite_mixes_with_what_is_under_it(self):
         self.check_scene("blended_sprite")
+
+    def test_a_textured_sprite_shows_the_texture_the_game_uploaded(self):
+        self.check_scene("textured_sprite")
 
     def test_an_opaque_fill_of_the_whole_frame_is_left_to_the_renderers_own_clear(self):
         self.check_scene("frame_fill")

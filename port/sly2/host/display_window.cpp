@@ -84,6 +84,11 @@ std::unique_ptr<DisplayWindow> DisplayWindow::open(const DisplayWindowConfig& co
     if (!impl.window) return nullptr;
     if (!openrac::gl::load(openrac::platform::Window::gl_loader(), error)) return nullptr;
     impl.textures = std::make_unique<openrac::renderer::TexturePool>();
+    // The placeholder's GL texture is made now. The renderer makes a texture's GL object at its first use, and a draw that does not
+    // read both texture units binds the placeholder to the second: made then, it is bound to whichever unit is active, which put it
+    // over the draw's own texture on unit 0 (a textured sprite came out as the placeholder's magenta and black).
+    const openrac::renderer::TextureHandle placeholder = impl.textures->placeholder();
+    impl.textures->prepare(std::span<const openrac::renderer::TextureHandle>(&placeholder, 1));
     int width = 0, height = 0;
     impl.repeat = config.repeat_last_frame;
     impl.window->drawable_size(width, height);
