@@ -115,6 +115,16 @@ game's own formulas. What that found, for the team:
 (0x20E890, 1840 bytes, a near miss of score 327 in `nonmatching/`): the function that loads a level. Nothing past it runs on the port until it
 has C; the port will not guess a 1840-byte level loader.
 
+### Past the level loader (an experiment: `run_sly2_whole_game.py --explore ExecuteSwLoadRequest,UpdatePlayTime`, `SLY2_HOST_TRAP_CONTINUE=1`)
+
+With the level loader and `UpdatePlayTime` (a near-miss draft with the console's struct offsets) treated as doing nothing, the loop runs a few
+frames and meets, in order: `func_00147F40` (0x147F40, 960 bytes, score 278: the per-frame world update `UpdateSw` calls) and then a **gcc 2.95
+pointer to member function held as a constant**: the memory card thread is created with `RO_002A6E88.v` (and `RO_002A6D88`, `RO_002A6E90`),
+eight bytes of rodata `{delta, index, retail address of the function}`, which `MemcardThreadMain` calls as `pfn(object + delta)`. On a host the
+function address is a retail address, so the call jumps nowhere. The same representation is in `UpdateSmack`, `UpdateSwCallbacks` and
+`CancelSwCallbacks`. What would let a host run it: the constants naming their function (a symbol for the member function and the delta beside
+it, as a small struct the code calls), the way the tables of function addresses became symbolic.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
