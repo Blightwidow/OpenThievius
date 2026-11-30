@@ -35,6 +35,8 @@ void StaticInitClock(void) {
 
 void func_001A7630(void) {}
 
+void OnDifficultyEvent(void*, int, void*) {}
+
 int Vif1InterruptHandler(int) { return -1; }
 void CbWrite__15CQueueOutputIpuiPv(void*, unsigned, void*) {}
 void func_00242E48(void*) {}

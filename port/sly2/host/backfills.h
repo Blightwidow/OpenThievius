@@ -22,6 +22,13 @@ void StaticInitClock(void);
    answer natively on a host and nothing runs on an IOP, so there is nothing to reset or load. */
 void func_001A7630(void);
 
+/* The difficulty object's event handler (OnDifficultyEvent, 0x154A90: a near miss of score 45 in nonmatching/, raw m2c output that keeps
+   its pointers in 32-bit fields, which cannot run on a host). On the event that creates the object it makes three save paths
+   (suck_history, mission_0 to 2), on the save event it writes the difficulty to them and on a mission event it adds to the suck
+   count. The host handles none of them: the object has no save paths and the difficulty is not saved. A stand-in so the game's loop
+   can go on; it retires when the function is matched. */
+void OnDifficultyEvent(void *object, int event, void *argument);
+
 /* Handlers of hardware nothing raises on a host: the VIF1 DMA interrupt (cause 5: it clears the VIF1 stall and
    returns -1, so no later handler runs), the MPEG output queue's write into the IPU's DMA channel, and the SIF command
    callback. The renderer, a host MPEG decoder and the IOP replacement stand in for them, so they do nothing. */
