@@ -23,6 +23,7 @@ void sly2_host_memcard_remove(int port, int slot);
 void sly2_host_memcard_set_capacity(int clusters); /* the card's size in 1 KiB clusters, 8192 by default */
 
 /* the calls; a command's data is read and written at once, so a caller's buffer is free as soon as the call returns */
+int sceMcInit(void); /* the library's start-up: nothing to start, 0 */
 int sceMcGetInfo(int port, int slot, int *type, int *free_clusters, int *formatted); /* type 2 is a PlayStation 2 card */
 int sceMcOpen(int port, int slot, const char *path, int mode);                      /* mode: 1 read, 2 write, 0x200 create, 0x400 truncate */
 int sceMcClose(int fd);

@@ -553,6 +553,8 @@ int sceMcGetDir(int port, int slot, const char* pattern, int mode, int max_entri
     return finish(kCommandGetDir, count);
 }
 
+int sceMcInit(void) { return 0; }
+
 int sceMcSync(int, int* command, int* result) {
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_pending.valid) {
