@@ -223,6 +223,13 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
+    # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
+    # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
+    "ub-light/fun_001a2c48.cpp": [
+        (r"struct INTPAIR \{ s32 first; s32 second; \};", "struct INTPAIR { sptr first; sptr second; };", 1),
+        (r"\*pfirst = pentry->first;", "*pfirst = (s32)pentry->first;", 1),
+        (r"\*psecond = pentry->second;", "*(sptr *)psecond = pentry->second;", 1),
+    ],
     # The level-loaded handler passes its task pointers as ints (EnterTask and PostTaskJobEvent take a TASK * where they are defined).
     "new_161458/bevy_game_app_job_level_loaded.cpp": [
         (r"void EnterTask\(int\);", "void EnterTask(TASK *);", 1),
