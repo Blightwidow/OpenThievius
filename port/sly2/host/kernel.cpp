@@ -532,6 +532,8 @@ int sly2_host_adopt_main_thread(int priority) {
 void sly2_host_raise_intc(int cause) { raise(Domain::Intc, cause); }
 void sly2_host_raise_dmac(int channel) { raise(Domain::Dmac, channel); }
 
+int func_002355E0(int thread, void* argument) { return StartThread(thread, argument); }
+
 int CreateThread(void* param) {
     if (param == nullptr) {
         return kErrorInvalid;

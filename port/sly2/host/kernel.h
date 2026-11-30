@@ -64,6 +64,10 @@ void sly2_host_raise_dmac(int channel);        /* a DMAC interrupt (channel 0..3
 int CreateThread(void *param);
 int DeleteThread(int thread);
 int StartThread(int thread, void *argument);
+/* The SDK's thread start (func_002355E0 at 0x2355E0, a near miss in the decompilation, still assembly in src/): it checks the thread is dormant, clears the register block
+   the thread starts with, and starts it with `argument` (the callers pass the thread's own object). The host kernel starts its
+   threads with their argument and keeps no register block, so this is StartThread. */
+int func_002355E0(int thread, void *argument);
 void ExitThread(void);
 void ExitDeleteThread(void);
 int TerminateThread(int thread);
