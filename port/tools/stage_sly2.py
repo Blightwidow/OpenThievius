@@ -225,11 +225,6 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
-    # sceDmaReset builds a DmaEnvironment in a 0x14-byte local (retail's size): with its pointer (field0C) the struct is 0x20 bytes on a host.
-    "sdk/sceDmaReset.cpp": [
-        (r"char environment\[0x14\];", "char environment[0x40];", 1),
-        (r"memclr\(environment, 0x14\);", "memclr(environment, 0x40);", 1),
-    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
