@@ -15,6 +15,7 @@
    retail's, and callers are expected to test the sign only. ExitThread ends the calling host thread (pthread_exit). */
 #ifndef SLY2_HOST_KERNEL_H
 #define SLY2_HOST_KERNEL_H
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -50,6 +51,11 @@ enum {
 };
 
 /* the port's own controls */
+/* Each guest thread's stack, as the thread starts (and the main thread's as it is adopted), is passed to the registrar, which
+   makes it memory the DMA can name: the game builds short DMA chains in local variables. Pass sly2_host_dma_register_region
+   (dma_address.h) to do that; none, the start state, registers nothing. Set it before the first thread starts. */
+typedef unsigned (*Sly2HostStackRegistrar)(const void *base, size_t size);
+void sly2_host_set_stack_registrar(Sly2HostStackRegistrar registrar);
 int sly2_host_adopt_main_thread(int priority); /* the calling thread becomes the main thread; fails once adopted */
 void sly2_host_raise_intc(int cause);          /* an INTC interrupt (cause 0..31) */
 void sly2_host_raise_dmac(int channel);        /* a DMAC interrupt (channel 0..31) */
