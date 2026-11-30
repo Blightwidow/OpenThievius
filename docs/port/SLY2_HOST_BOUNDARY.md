@@ -278,3 +278,13 @@ compares the picture with the game's formulas: the first picture the game's own 
   names to clang's members, and leaves vtables to the host files that define their virtuals (`dmas_virtual.cpp`, `gifs_virtual.cpp`).
 - The renderer made the placeholder texture's GL object in the middle of a draw, over the draw's own texture: the window makes it up
   front.
+
+### The whole game on the host
+
+`tests/run_sly2_whole_game.py` stages every unit, compiles them, and links the lot with the host services, the renderer and a main
+program that runs the game's own `main` (`sly2_game_main`) on a guest thread. It needs a few mechanisms the smaller tests did not:
+the game's SDK units that the host replaces (pad, memory card, CD) are left out of the link where the host defines the same names;
+non-static helpers that share a name across units (`T`, `SetBoolRef`) are compiled again renamed; vtables the decompilation lays out as
+data become placeholders that trap by class; constructors are aliased by their retail names. The start-up table's third step, the
+IOP's start-up, is a host no-op (`backfills.cpp`). The run passes `StartupDma`, `StartupThread`, that step, `StartupGs`, the heap
+start-up and two more, and stops in `StartupFont` on data the decompilation does not define (see SLY2_DECOMP_REQUESTS.md).
