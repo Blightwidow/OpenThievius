@@ -73,6 +73,7 @@ ADDRESS_SUFFIX = re.compile(r"^(?P<base>[A-Za-z_]\w*?)_[0-9A-F]{6}$")
 GCC2_FUNCTION = re.compile(r"^(?P<base>[A-Za-z_]\w*?)__F[A-Za-z0-9_]+$")
 GCC2_METHOD = re.compile(r"^(?P<method>[A-Za-z_]\w*?)__(?P<length>\d+)(?P<rest>.*)$")
 VTABLE_SYMBOL = re.compile(r"^_ZT[VIS]")
+VTABLE_SLOTS = 48  # virtual functions a placeholder vtable has room for
 FAKEABLE = (CATEGORY_BLOCKER, CATEGORY_FAILED_UNIT, CATEGORY_LEFT_OUT, CATEGORY_UNMATCHED, CATEGORY_UNKNOWN)
 
 
@@ -104,6 +105,56 @@ def cxx_members(defined):
         if parts is not None:
             members[(parts[-2], parts[-1])].append(symbol)
     return members
+
+
+CALLSITE_PREFIX = re.compile(r"^c[0-9A-F]{6}(?P<rest>__.+)$")  # `c21EBB8__5OSTRMi`: a constructor name behind the address of its caller's file
+GCC2_CONSTRUCTOR = re.compile(r"^(?:c[0-9A-F]{6})?__(?P<length>\d+)(?P<rest>[A-Za-z_].*)$")
+GCC2_TO_ITANIUM = {"i": "i", "l": "l", "s": "s", "c": "c", "f": "f", "d": "d", "v": "v", "b": "b", "x": "x", "Ui": "j", "Ul": "m", "Us": "t",
+                   "Uc": "h", "Ux": "y"}
+
+
+def gcc2_arguments_as_itanium(text):
+    """gcc 2.95's argument types of a function name (`Pvi` pointer to void, int) in the Itanium ABI's letters, or None when the text uses a
+    type this does not know (a class, a function pointer)."""
+    result, position = "", 0
+    while position < len(text):
+        if text[position] in "PR":
+            result += text[position]
+            position += 1
+            continue
+        if text[position] == "C":  # const
+            result += "K"
+            position += 1
+            continue
+        for length in (2, 1):
+            code = text[position:position + length]
+            if code in GCC2_TO_ITANIUM:
+                result += GCC2_TO_ITANIUM[code]
+                position += length
+                break
+        else:
+            digits = re.match(r"\d+", text[position:])
+            if digits is None:
+                return None
+            end = position + len(digits.group()) + int(digits.group())
+            result += text[position:end]  # a class name is spelled the same way
+            position = end
+    return result
+
+
+def constructor_definition(symbol, defined):
+    """The one clang-named constructor a retail constructor name stands for (`__5OSTRMi`, or its caller's `c21EBB8__5OSTRMi`: the class OSTRM,
+    one int argument), else None."""
+    match = GCC2_CONSTRUCTOR.match(symbol)
+    if match is None:
+        return None
+    length = int(match.group("length"))
+    rest = match.group("rest")
+    class_name, arguments = rest[:length], gcc2_arguments_as_itanium(rest[length:])
+    if arguments is None or len(class_name) != length:
+        return None
+    name = "_ZN%d%sC1E%s" % (length, class_name, arguments or "v")
+    return name if name in defined else None
 
 
 def gcc2_member_definitions(symbol, members):
@@ -212,6 +263,9 @@ def named_definition(name, defined, mangled_defined):
     """The one definition of the function a name stands for: the name itself, or without the address of the caller's file, or without the
     `__F` and argument types of gcc 2.95's naming (`PvAllocSwClearImpl__Fi_1AE4F8` is `PvAllocSwClearImpl`); None when there is not exactly one."""
     candidates = [name]
+    prefixed = CALLSITE_PREFIX.match(name)
+    if prefixed is not None:
+        candidates.append(prefixed.group("rest"))
     suffixed = ADDRESS_SUFFIX.match(name)
     if suffixed is not None:
         candidates.append(suffixed.group("base"))
@@ -245,6 +299,9 @@ def alias_target(symbol, defined, mangled_defined, methods, members=None, addres
     exact = address_definition(symbol, defined, address)
     if exact is not None:
         return exact
+    constructor = constructor_definition(symbol, defined)
+    if constructor is not None:
+        return constructor
     parts = nested_name(symbol)
     if parts is not None:
         found = methods.get((parts[-1], parts[-2])) if methods else None
@@ -252,7 +309,8 @@ def alias_target(symbol, defined, mangled_defined, methods, members=None, addres
     found = gcc2_member_definitions(symbol, members)
     if found is not None:
         return found[0] if len(found) == 1 else None
-    if ADDRESS_SUFFIX.match(symbol) is not None or GCC2_FUNCTION.match(symbol) is not None:
+    if (ADDRESS_SUFFIX.match(symbol) is not None or GCC2_FUNCTION.match(symbol) is not None
+            or CALLSITE_PREFIX.match(symbol) is not None):
         found = named_definition(symbol, defined, mangled_defined)
         if found is not None:
             return found
@@ -276,11 +334,15 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
         found = methods.get((parts[-1], parts[-2]))
         if found:
             return CATEGORY_MISMATCH, "called as a C++ method, defined as " + (found[0] if len(found) == 1 else "%d overloads" % len(found))
+    constructor = constructor_definition(symbol, defined)
+    if constructor is not None:
+        return CATEGORY_MISMATCH, "a constructor called by its gcc 2.95 name, defined as " + constructor
     found = gcc2_member_definitions(symbol, members)
     if found is not None:
         return CATEGORY_MISMATCH, "called as a C function by its gcc 2.95 method name, defined as C++ member " + (
             found[0] if len(found) == 1 else "%d overloads" % len(found))
-    if ADDRESS_SUFFIX.match(symbol) is not None or GCC2_FUNCTION.match(symbol) is not None:
+    if (ADDRESS_SUFFIX.match(symbol) is not None or GCC2_FUNCTION.match(symbol) is not None
+            or CALLSITE_PREFIX.match(symbol) is not None):
         found = named_definition(symbol, defined, mangled_defined)
         if found is not None:
             return CATEGORY_MISMATCH, "named with its caller's file or the gcc 2.95 way, defined as " + found
@@ -419,6 +481,14 @@ def write_stubs(path, result, placeholders):
         data = [row["symbol"] for row in result["missing"] if row["category"] == CATEGORY_DATA and IDENTIFIER.match(row["symbol"])]
         for symbol in data:
             lines.append("unsigned char %s[0x1000] __attribute__((aligned(16)));" % symbol)
+    if placeholders:
+        vtables = [row["symbol"] for row in result["missing"] if row["symbol"].startswith("_ZTV") and IDENTIFIER.match(row["symbol"])]
+        if vtables:
+            lines += ["", "/* Vtables the decompilation lays out as data of its own and nothing defines for a host's compiler (a class without an",
+                      "   out-of-line first virtual): offset, type information, then slots that trap by class on the first virtual call. */"]
+        for symbol in vtables:
+            lines.append("static void trap_%s(void) { sly2_host_trap(\"a virtual function of %s\"); }" % (symbol, symbol[4:]))
+            lines.append("void *%s[%d] = {0, 0, %s};" % (symbol, VTABLE_SLOTS + 2, ", ".join(["(void *)trap_" + symbol] * VTABLE_SLOTS)))
     Path(path).write_text("\n".join(lines) + "\n")
     return len(functions), len(data)
 
