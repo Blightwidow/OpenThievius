@@ -69,6 +69,17 @@ class ClassifyTest(unittest.TestCase):
         category, detail = self.classify("_ZN4CRef6DecrefEv", methods=methods)
         self.assertEqual((category, detail.endswith("Decref__4CRef")), (link_report.CATEGORY_MISMATCH, True))
 
+    def test_a_gcc2_method_name_called_as_c_but_defined_as_a_clang_member_is_a_linkage_mismatch(self):
+        members = link_report.cxx_members({"_ZN4GIFS11AddPrimPackEiim"})
+        symbol = "AddPrimPack__4GIFSiiUl"
+        category, detail = link_report.classify(symbol, set(), {}, set(), self.METADATA, set(), set(), None, members)
+        self.assertEqual((category, detail.endswith("_ZN4GIFS11AddPrimPackEiim")), (link_report.CATEGORY_MISMATCH, True))
+        self.assertEqual(link_report.alias_target(symbol, set(), {}, None, members), "_ZN4GIFS11AddPrimPackEiim")
+
+    def test_overloaded_members_give_no_alias(self):
+        members = link_report.cxx_members({"_ZN4GIFS3AddEi", "_ZN4GIFS3AddEl"})
+        self.assertIsNone(link_report.alias_target("Add__4GIFSi", set(), {}, None, members))
+
     def test_a_method_nothing_defines_is_not_a_mismatch(self):
         self.assertEqual(self.classify("_ZN4CRef6DecrefEv", methods={})[0], link_report.CATEGORY_UNKNOWN)
 

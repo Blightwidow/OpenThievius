@@ -72,6 +72,7 @@ ADDRESS_SUFFIX = re.compile(r"^(?P<base>[A-Za-z_]\w*?)_[0-9A-F]{6}$")
 # as C where the definition is C++ (clang's name for it) or C (the plain name)
 GCC2_FUNCTION = re.compile(r"^(?P<base>[A-Za-z_]\w*?)__F[A-Za-z0-9_]+$")
 GCC2_METHOD = re.compile(r"^(?P<method>[A-Za-z_]\w*?)__(?P<length>\d+)(?P<rest>.*)$")
+VTABLE_SYMBOL = re.compile(r"^_ZT[VIS]")
 FAKEABLE = (CATEGORY_BLOCKER, CATEGORY_FAILED_UNIT, CATEGORY_LEFT_OUT, CATEGORY_UNMATCHED, CATEGORY_UNKNOWN)
 
 
@@ -92,6 +93,26 @@ def gcc2_methods(defined):
             length = int(match.group("length"))
             methods[(match.group("method"), match.group("rest")[:length])].append(symbol)
     return methods
+
+
+def cxx_members(defined):
+    """{(class, method): [defined symbols]} of the members clang names the Itanium way (`_ZN4GIFS11AddPrimPackEiim`). A caller that
+    uses the retail symbol's gcc 2.95 name (`AddPrimPack__4GIFSiiUl`) as a C function needs an alias to one of these."""
+    members = collections.defaultdict(list)
+    for symbol in sorted(defined):
+        parts = nested_name(symbol)
+        if parts is not None:
+            members[(parts[-2], parts[-1])].append(symbol)
+    return members
+
+
+def gcc2_member_definitions(symbol, members):
+    """The clang-named members a gcc 2.95 method name (`AddPrimPack__4GIFSiiUl`) stands for, else None."""
+    match = GCC2_METHOD.match(symbol)
+    if match is None or not members:
+        return None
+    length = int(match.group("length"))
+    return members.get((match.group("rest")[:length], match.group("method"))) or None
 
 
 def nested_name(symbol):
@@ -203,7 +224,7 @@ def named_definition(name, defined, mangled_defined):
     return None
 
 
-def alias_target(symbol, defined, mangled_defined, methods):
+def alias_target(symbol, defined, mangled_defined, methods, members=None):
     """The one symbol a linkage mismatch should be an alias of, or None when it is ambiguous or not a mismatch.
 
     A call as C++ of a function defined as C aliases to that C name; a call as C of a function defined as C++ aliases to the
@@ -213,6 +234,9 @@ def alias_target(symbol, defined, mangled_defined, methods):
     if parts is not None:
         found = methods.get((parts[-1], parts[-2])) if methods else None
         return found[0] if found and len(found) == 1 else None
+    found = gcc2_member_definitions(symbol, members)
+    if found is not None:
+        return found[0] if len(found) == 1 else None
     if ADDRESS_SUFFIX.match(symbol) is not None or GCC2_FUNCTION.match(symbol) is not None:
         found = named_definition(symbol, defined, mangled_defined)
         if found is not None:
@@ -224,7 +248,7 @@ def alias_target(symbol, defined, mangled_defined, methods):
     return found[0] if found and len(found) == 1 else None
 
 
-def classify(symbol, defined, mangled_defined, host_names, metadata, failed_files, left_out_files, methods=None):
+def classify(symbol, defined, mangled_defined, host_names, metadata, failed_files, left_out_files, methods=None, members=None):
     """The category of a symbol nothing defines, and a detail."""
     if symbol in host_names:
         return CATEGORY_HOST, ""
@@ -237,6 +261,10 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
         found = methods.get((parts[-1], parts[-2]))
         if found:
             return CATEGORY_MISMATCH, "called as a C++ method, defined as " + (found[0] if len(found) == 1 else "%d overloads" % len(found))
+    found = gcc2_member_definitions(symbol, members)
+    if found is not None:
+        return CATEGORY_MISMATCH, "called as a C function by its gcc 2.95 method name, defined as C++ member " + (
+            found[0] if len(found) == 1 else "%d overloads" % len(found))
     if ADDRESS_SUFFIX.match(symbol) is not None or GCC2_FUNCTION.match(symbol) is not None:
         found = named_definition(symbol, defined, mangled_defined)
         if found is not None:
@@ -292,13 +320,14 @@ def analyse(source, staged, out, left_out_files, target=TARGET):
             mangled_defined[base].append(symbol)
     host_names = sly2.host_service_names()
     methods = gcc2_methods(defined)
+    members = cxx_members(defined)
     metadata = load_metadata(source)
     missing = []
     for symbol in sorted(undefined - defined):
-        category, detail = classify(symbol, defined, mangled_defined, host_names, metadata, set(failed), left_out_files, methods)
+        category, detail = classify(symbol, defined, mangled_defined, host_names, metadata, set(failed), left_out_files, methods, members)
         row = {"symbol": symbol, "category": category, "detail": detail, "units": referenced_by[symbol], "alias": ""}
         if category == CATEGORY_MISMATCH:
-            row["alias"] = alias_target(symbol, defined, mangled_defined, methods) or ""
+            row["alias"] = alias_target(symbol, defined, mangled_defined, methods, members) or ""
         missing.append(row)
     return {"units": len(units), "objects": len(objects), "failed": failed, "defined": len(defined), "missing": missing}
 
@@ -364,7 +393,9 @@ def write_aliases(path, result):
 def write_stubs(path, result, placeholders):
     lines = ["/* Generated by port/tools/link_report.py: traps for functions the port has no code for. */",
              "extern void sly2_host_trap(const char *name);", ""]
-    functions = [row["symbol"] for row in result["missing"] if row["category"] in FAKEABLE and IDENTIFIER.match(row["symbol"])]
+    # a vtable or type information (`_ZTV4GIFS`) is data the compiler lays out, not a function to trap: a host file defines the virtual that emits it
+    functions = [row["symbol"] for row in result["missing"] if row["category"] in FAKEABLE and IDENTIFIER.match(row["symbol"])
+                 and not VTABLE_SYMBOL.match(row["symbol"])]
     for symbol in functions:
         lines.append('void %s(void) { sly2_host_trap("%s"); }' % (symbol, symbol))
     data = []
