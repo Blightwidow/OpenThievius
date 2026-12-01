@@ -2,10 +2,12 @@
 // The Sly 2 native program: opens the window, starts the display driver and the host services, then runs the game's own main
 // (renamed sly2_game_main by the staging) on a guest thread until it returns or dies.
 //
-//     sly2 [--disc IMAGE] [--show] [--seconds N]
+//     sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm]
 //
 // --disc (or SLY2_DISC) is the retail disc image the game's loader reads; --show (or SLY2_SHOW) opens a visible window; --seconds
-// stops the program after N seconds (the default is to run until the game ends). tools/build_sly2.py builds this file with every
+// stops the program after N seconds (the default is to run until the game ends); --screenshot writes the last frame that drew
+// anything (a binary PPM) each second
+// (the program may die of a crash, which skips the end). tools/build_sly2.py builds this file with every
 // staged unit of sly2-decomp (it puts the double-buffer data aliases of tests/sly2_window_build.py in front of it). The game
 // defines printf, so this file writes its own messages with write.
 #include <stdint.h>
@@ -17,7 +19,9 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <mutex>
 #include <string>
+#include <vector>
 #include <thread>
 
 #include "cd_services.h"
@@ -44,6 +48,19 @@ extern "C" void sly2_host_run_global_constructors(void);
 namespace {
 
 std::atomic<bool> g_game_returned{false};
+std::mutex g_frame_mutex;
+std::vector<uint8_t> g_last_frame;  // RGBA, top row first, of the last frame that drew something
+int g_last_frame_width = 0;
+int g_last_frame_height = 0;
+
+void write_screenshot(const char *path) {
+    std::lock_guard<std::mutex> lock(g_frame_mutex);
+    FILE *file = g_last_frame.empty() ? nullptr : fopen(path, "wb");
+    if (!file) return;
+    fprintf(file, "P6\n%d %d\n255\n", g_last_frame_width, g_last_frame_height);
+    for (size_t pixel = 0; pixel + 3 < g_last_frame.size(); pixel += 4) fwrite(&g_last_frame[pixel], 1, 3, file);
+    fclose(file);
+}
 
 void say(const char *format, const char *text, long long number) {
     char line[800];
@@ -57,11 +74,13 @@ int main(int argument_count, char **arguments) {
     const char *disc = getenv("SLY2_DISC");
     bool show = getenv("SLY2_SHOW") != nullptr;
     long long seconds = 0;
+    const char *screenshot = nullptr;
     for (int index = 1; index < argument_count; index++) {
         if (!strcmp(arguments[index], "--disc") && index + 1 < argument_count) disc = arguments[++index];
         else if (!strcmp(arguments[index], "--show")) show = true;
+        else if (!strcmp(arguments[index], "--screenshot") && index + 1 < argument_count) screenshot = arguments[++index];
         else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
-        else { say("usage: sly2 [--disc IMAGE] [--show] [--seconds N]%s%lld\n", "", 0); return 2; }
+        else { say("usage: sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm]%s%lld\n", "", 0); return 2; }
     }
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
@@ -77,7 +96,14 @@ int main(int argument_count, char **arguments) {
     auto window = sly2::host::DisplayWindow::open(config, error);
     if (!window) { say("no window: %s%lld\n", error.c_str(), 0); return 3; }
     window->connect();
-    sly2::host::DisplayDriver driver([&](const std::function<void()> &after_draw) { window->present(after_draw); }, 60.0);
+    sly2::host::DisplayDriver driver([&](const std::function<void()> &after_draw) {
+        window->present([&] {
+            if (after_draw) after_draw();
+            if (!screenshot || window->last_draws() == 0) return;
+            std::lock_guard<std::mutex> lock(g_frame_mutex);
+            window->read_frame(g_last_frame, g_last_frame_width, g_last_frame_height);
+        });
+    }, 60.0);
     driver.start();
     sly2_host_set_stack_registrar(sly2_host_dma_register_region);
     std::thread guest([] {
@@ -88,11 +114,17 @@ int main(int argument_count, char **arguments) {
     });
     guest.detach();
     auto started = std::chrono::steady_clock::now();
+    auto last_written = started;
     while (!g_game_returned &&
            (seconds == 0 || std::chrono::steady_clock::now() - started < std::chrono::seconds(seconds))) {
         driver.pump(std::chrono::milliseconds(50));
+        if (screenshot && std::chrono::steady_clock::now() - last_written > std::chrono::seconds(1)) {
+            write_screenshot(screenshot);
+            last_written = std::chrono::steady_clock::now();
+        }
     }
     say("vblanks %s%lld\n", "", (long long)driver.vblanks());
     say("presented %s%lld\n", "", (long long)driver.presented());
+    if (screenshot) write_screenshot(screenshot);
     _exit(0);
 }
