@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The Sly 2 native program: opens the window, starts the display driver and the host services, then runs the game's own main
+// (renamed sly2_game_main by the staging) on a guest thread until it returns or dies.
+//
+//     sly2 [--disc IMAGE] [--show] [--seconds N]
+//
+// --disc (or SLY2_DISC) is the retail disc image the game's loader reads; --show (or SLY2_SHOW) opens a visible window; --seconds
+// stops the program after N seconds (the default is to run until the game ends). tools/build_sly2.py builds this file with every
+// staged unit of sly2-decomp (it puts the double-buffer data aliases of tests/sly2_window_build.py in front of it). The game
+// defines printf, so this file writes its own messages with write.
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+#include <atomic>
+#include <chrono>
+#include <functional>
+#include <string>
+#include <thread>
+
+#include "cd_services.h"
+#include "display_driver.h"
+#include "display_window.h"
+#include "dma_address.h"
+#include "gs_bridge.h"
+#include "kernel.h"
+#include "mmio.h"
+#include "openrac/native_gs.h"
+#include "renderer/renderer.h"
+#include "sly2_host_mmio.h"
+
+// the Sly 1 hooks the texture pool offers (live image records) and the adapter sdl_renderer.cpp gives for a multisampled target:
+// stand-ins that say there is nothing
+extern "C" void sly1_native_trace_texture_lookup(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {}
+struct NativeSlyTextureRecords;
+extern "C" int sly1_native_get_texture_records(uint32_t, uint32_t, uint32_t, NativeSlyTextureRecords *) { return 0; }
+namespace openrac::renderer { unsigned readable(const RenderTarget &target) { return target.framebuffer; } }
+
+int sly2_game_main(int, int);
+
+namespace {
+
+std::atomic<bool> g_game_returned{false};
+
+void say(const char *format, const char *text, long long number) {
+    char line[800];
+    int length = snprintf(line, sizeof line, format, text, number);
+    if (length > 0) write(1, line, (size_t)length < sizeof line ? (size_t)length : sizeof line - 1);
+}
+
+}  // namespace
+
+int main(int argument_count, char **arguments) {
+    const char *disc = getenv("SLY2_DISC");
+    bool show = getenv("SLY2_SHOW") != nullptr;
+    long long seconds = 0;
+    for (int index = 1; index < argument_count; index++) {
+        if (!strcmp(arguments[index], "--disc") && index + 1 < argument_count) disc = arguments[++index];
+        else if (!strcmp(arguments[index], "--show")) show = true;
+        else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
+        else { say("usage: sly2 [--disc IMAGE] [--show] [--seconds N]%s%lld\n", "", 0); return 2; }
+    }
+    sly2_host_mmio_reset();
+    sly2_host_dma_reset_regions();
+    openrac_guest_gs_reset();
+    sly2_host_gs_connect();
+    sly2_host_mmio_start();
+    if (disc) say("disc %s: %lld\n", disc, sly2_host_cd_open(disc));
+    std::string error;
+    sly2::host::DisplayWindowConfig config;
+    config.hidden = !show;
+    config.vsync = false;
+    config.picture_width = 512;
+    auto window = sly2::host::DisplayWindow::open(config, error);
+    if (!window) { say("no window: %s%lld\n", error.c_str(), 0); return 3; }
+    window->connect();
+    sly2::host::DisplayDriver driver([&](const std::function<void()> &after_draw) { window->present(after_draw); }, 60.0);
+    driver.start();
+    sly2_host_set_stack_registrar(sly2_host_dma_register_region);
+    std::thread guest([] {
+        sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
+        sly2_game_main(0, 0);
+        g_game_returned = true;
+    });
+    guest.detach();
+    auto started = std::chrono::steady_clock::now();
+    while (!g_game_returned &&
+           (seconds == 0 || std::chrono::steady_clock::now() - started < std::chrono::seconds(seconds))) {
+        driver.pump(std::chrono::milliseconds(50));
+    }
+    say("vblanks %s%lld\n", "", (long long)driver.vblanks());
+    say("presented %s%lld\n", "", (long long)driver.presented());
+    _exit(0);
+}

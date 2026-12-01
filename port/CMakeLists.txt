@@ -12,6 +12,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(OPENTHIEVIUS_SOURCE_SLY1 "${CMAKE_CURRENT_SOURCE_DIR}/../../sly1-decomp" CACHE PATH
     "Path to the sibling sly1-decomp checkout")
+set(OPENTHIEVIUS_SOURCE_SLY2 "${CMAKE_CURRENT_SOURCE_DIR}/../../sly2-decomp" CACHE PATH
+    "Path to the sibling sly2-decomp checkout")
 option(OPENRAC_NATIVE_FUNCTION_TRACE
     "Enable targeted startup state traces in the direct host32 build" OFF)
 option(OPENRAC_NATIVE_NOTIFIER_TRACE
@@ -59,6 +61,14 @@ add_custom_target(port_status
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/sly1.py status
             --source ${OPENTHIEVIUS_SOURCE_SLY1}
     COMMENT "Inspecting the configured Sly 1 decompilation")
+
+# The native Sly 2 program (64-bit host): every staged unit of sly2-decomp, port/sly2/host and port/sly2/main.cpp, built by
+# tools/build_sly2.py into ${CMAKE_CURRENT_BINARY_DIR}/sly2/sly2. Run it with `sly2 --disc IMAGE`.
+add_custom_target(port_sly2
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/build_sly2.py
+            --source ${OPENTHIEVIUS_SOURCE_SLY2}
+            --out ${CMAKE_CURRENT_BINARY_DIR}/sly2
+    COMMENT "Building the native Sly 2 program")
 
 # Standalone native prototype for the Sly catalog and compressed resources.
 # It deliberately does not depend on the experimental guest execution runtime.
