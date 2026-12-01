@@ -125,6 +125,15 @@ function address is a retail address, so the call jumps nowhere. The same repres
 `CancelSwCallbacks`. What would let a host run it: the constants naming their function (a symbol for the member function and the delta beside
 it, as a small struct the code calls), the way the tables of function addresses became symbolic.
 
+### After `0903ae9` (#100): the memory card thread's member function
+
+`UpdatePlayTime` and `func_00147F40` (both added to `HOST_DRAFT_UNITS`) now run: the loop goes through the world update and stops in
+`MemcardThreadMain` (signal 10). `PMF` and `MCPMF` hold `pfn` as a pointer, so they are 16 bytes on a host (8 on the console), but
+`CreateMemcardThread__FP7MEMCARDii` takes the constant as an `s64` (`D_002A6E88.v`, declared `B8`) and `card->pmf = *(MCPMF *)&f.pmf` reads 16
+bytes out of 8: the function pointer is its low half. The constant itself is right (`{0, -1, {FormatMemcard}}`); passing a `const MCPMF *`
+(or the record by value) on a host instead of the `s64` would carry the whole pointer. `CbWrite` and the callbacks that store a `PMF` in a `CB`
+(`QueueSwCallback`) have the same size question.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run

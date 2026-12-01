@@ -104,7 +104,7 @@ DECLARATION = (r"^[ \t]*(?:extern\s+(?:\"C\"\s+)?)?(?:static\s+)?(?!return\b|els
                r"[A-Za-z_]\w*(?:\s+\w+)*[\s*]*\b%s\s*\(")
 GCC_MIN_MAX = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\s*(<\?|>\?)\s*([A-Za-z_]\w*)(?![\w(\[.])")
 OPERATOR_NEW_SIZE = re.compile(r"\boperator new\(unsigned int (\w+)")
-GAME_MAIN = re.compile(r"^int main\(int (\w+), int (\w+)\)", re.MULTILINE)
+GAME_MAIN = re.compile(r"^int main\(int (\w+), (?:int |char \*\*)(\w+)\)", re.MULTILINE)
 STAGEABLE_CLASSES = frozenset({sly2.CLASS_PLAIN, "helper-vu", "helper-mmi", "helper-system"})
 SIZEOF_PADDING = re.compile(
     r"^[ \t]*u8[ \t]+(?P<name>\w+)\[[ \t]*(?P<offset>0x[0-9A-Fa-f]+|\d+)[ \t]*-[ \t]*"
@@ -135,7 +135,7 @@ HOST_SOUND_UNITS = (
 # OnDifficultyEvent, a typed draft that scores 65 (walled: retail keeps four saved registers, the draft five) but is behaviourally the function.
 HOST_DRAFT_UNITS = ("sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp", "new_118d08/bevy_physics_point_118d08.cpp",
                     "new_1942f0/DtSolveJumpLaunch.cpp", "splice-pair-jump/ResetSaveKeepingOptions.cpp",
-                    "new_154a80/OnDifficultyEvent.cpp")
+                    "new_154a80/OnDifficultyEvent.cpp", "new_161458/UpdatePlayTime.cpp", "new_147f40/fun_00147f40.cpp")
 
 
 # Every other near-miss draft that scores this low (nonmatching/MANIFEST.tsv: the instructions that still differ from retail's) is staged too, so
@@ -285,7 +285,7 @@ def adapt_unit(text, relative):
     text, count = OPERATOR_NEW_SIZE.subn(r"operator new(__SIZE_TYPE__ \1", text)
     if count:
         counts["operator new size"] = count
-    text, count = GAME_MAIN.subn(r"int sly2_game_main(int \1, int \2)", text)
+    text, count = GAME_MAIN.subn(r"int sly2_game_main(int \1, char **\2)", text)
     if count:
         counts["game main renamed"] = count
     text, count = MMIO_ADDRESS.subn(mmio_address, text)
