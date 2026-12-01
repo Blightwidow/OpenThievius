@@ -134,6 +134,16 @@ bytes out of 8: the function pointer is its low half. The constant itself is rig
 (or the record by value) on a host instead of the `s64` would carry the whole pointer. `CbWrite` and the callbacks that store a `PMF` in a `CB`
 (`QueueSwCallback`) have the same size question.
 
+### After `b0a36d7` (#101): the sound update
+
+The memory card thread, the queued callbacks, the slot heaps and the option records no longer stop the run; `stage_sly2.py --check` is 4924 of
+4931 units clean. The loop now reaches `UpdateSw` and `UpdateSnd` (the sound system's per-frame update) and stops in
+**`SetSndbankVolumeFactor`** (0x1FEA60, 912 bytes, a draft of score 57 in `nonmatching/light-button/`). The draft reads `SNDSYSTEM` through
+`char *` with retail's offsets (0x13C, 0x1C0, 0x200, 0x204, 0x208, 0x228) and holds the two PMF constants as `Pmf_1FEA60` locals, so on a host
+the offsets are wrong (the object holds pointers) and the PMF is 16 bytes. What would let a host run it: the volume table, the bank objects and
+the pointer list typed in `SNDSYSTEM`, and the call through `PMF` / `PMF_ARG` like the queued callbacks. (`UpdateSnd` called the SDK's cycle
+counter under a file-local name with a clock argument: the port aliases `TickReadCount_1FD830` to its own `TickReadCount`.)
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
