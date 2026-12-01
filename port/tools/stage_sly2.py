@@ -135,7 +135,8 @@ HOST_SOUND_UNITS = (
 # OnDifficultyEvent, a typed draft that scores 65 (walled: retail keeps four saved registers, the draft five) but is behaviourally the function.
 HOST_DRAFT_UNITS = ("sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp", "new_118d08/bevy_physics_point_118d08.cpp",
                     "new_1942f0/DtSolveJumpLaunch.cpp", "splice-pair-jump/ResetSaveKeepingOptions.cpp",
-                    "new_154a80/OnDifficultyEvent.cpp", "new_161458/UpdatePlayTime.cpp", "new_147f40/fun_00147f40.cpp")
+                    "new_154a80/OnDifficultyEvent.cpp", "new_161458/UpdatePlayTime.cpp", "new_147f40/fun_00147f40.cpp",
+                    "light-button/SetSndbankVolumeFactor.cpp")
 
 
 # Every other near-miss draft that scores this low (nonmatching/MANIFEST.tsv: the instructions that still differ from retail's) is staged too, so
