@@ -144,6 +144,17 @@ the offsets are wrong (the object holds pointers) and the PMF is 16 bytes. What 
 the pointer list typed in `SNDSYSTEM`, and the call through `PMF` / `PMF_ARG` like the queued callbacks. (`UpdateSnd` called the SDK's cycle
 counter under a file-local name with a clock argument: the port aliases `TickReadCount_1FD830` to its own `TickReadCount`.)
 
+### After `c5b7d26` (#102): the blip lists
+
+`SetSndbankVolumeFactor`'s typed draft is staged (score 66) and the run goes through `UpdateSnd`. The next frame dies in `RemoveDlEntry`
+(a bad access at 0xF) called by `ClearPendingFrame` from `OpenFrame`: the frame's two lists (`dlBlipg`, `dlBlip`) are created by
+`StartupFrame` with retail's link offsets as literals, `InitDl(B_002DEAF0, 0x454)` and `InitDl(B_002DEB00, 0x1090)`, and `InitBlipg`
+does `InitDl(&pblipg->dlBlips, 0x1090)`. `BLIP` holds two pointers (`psp`, `pblipg`) ahead of its `DLE` (`dle`), so on a host the entry sits
+at 0x1098, not 0x1090, and the list reads and writes the neighbouring words (and `BLIPG`'s entry after `dlBlips` is shifted too).
+`include/swheaps.h` already has `BLIP_SIZE` and `BLIPG_SIZE`; the same header would give `BLIP_DLE_OFFSET` and `BLIPG_DLE_OFFSET`
+(like `WKR_DLE_OFFSET`) for those three call sites, with `BLIPG`'s entry named in the header. `FRMBLIP` (`ClearPendingFrame`'s view of a
+blip, `extra` at 0x1088) needs the same (`extra` is `BLIP::psp`).
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
