@@ -39,6 +39,7 @@ extern "C" int sly1_native_get_texture_records(uint32_t, uint32_t, uint32_t, Nat
 namespace openrac::renderer { unsigned readable(const RenderTarget &target) { return target.framebuffer; } }
 
 int sly2_game_main(int, char **);
+extern "C" void sly2_host_run_global_constructors(void);
 
 namespace {
 
@@ -81,6 +82,7 @@ int main(int argument_count, char **arguments) {
     sly2_host_set_stack_registrar(sly2_host_dma_register_region);
     std::thread guest([] {
         sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
+        sly2_host_run_global_constructors();
         sly2_game_main(0, nullptr);
         g_game_returned = true;
     });
