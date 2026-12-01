@@ -23,7 +23,9 @@ PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 
 # Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
 # the host's C definitions answer them.
-ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"))
+ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
+           # UpdateSnd's file renames the SDK's cycle counter and declares it with a clock argument the function ignores.
+           ("TickReadCount_1FD830", "TickReadCount"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
                      "memcard_services", "pad_services", "pad_source", "sound_services", "backfills")
