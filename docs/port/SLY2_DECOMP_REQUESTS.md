@@ -187,6 +187,15 @@ fails to link; they stay out and their thunks are no-ops. `InitStaticBitmapB_fil
 writes the static initialiser as C++ initialisers (as entry 179), so `constructor_list.tsv` lists entry 3 as `constructs` where it behaves
 like `generated`.
 
+### After `1b3718a` (#107): the menus run, the render thread does not
+
+`CGc_Update` and `BusyMenu_Update` complete: the whole-game run lasts its 30 s and exits 0, with no function missing. The game then waits in
+`OpenFrame` (`WaitSema(g_2deb1c)`) for ever, because `FrameRenderLoop`, which signals it, is never started: `StartupThread` stores the render
+thread's id in `B_004425D0.render` and `StartupFrame` starts the thread from `B_004425D4`. At retail these are one word; on a host each `B_`
+name is its own object, so `StartThread(0, 0)` is called. Writing the id into `B_004425D4` in a debugger makes the thread run. The fix is in
+the decomp (`StartupFrame` reads `B_004425D0.render`); other words read under one name and written under another at a fixed offset would
+split the same way.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
