@@ -35,6 +35,10 @@ void StaticInitClock(void) {
 
 void func_001A7630(void) {}
 
+void StaticInitializeSidebagSlotheaps_thunk(void) {}
+void func_0015CD48(void) {}
+void InitStaticBitmapB_thunk(void) {}
+
 int Vif1InterruptHandler(int) { return -1; }
 void CbWrite__15CQueueOutputIpuiPv(void*, unsigned, void*) {}
 void func_00242E48(void*) {}
