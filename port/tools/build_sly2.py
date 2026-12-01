@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "port" / "tools"))
 import sly2_host_build as host_build  # noqa: E402  (the host build: staging, the link report, traps, aliases)
 
+BUILD_MARKER = ".sly2-build"
 PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 
 # Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
@@ -33,10 +34,11 @@ def build(out, explored=()):
     out = Path(out)
     if not out.is_absolute():
         sys.exit("the build directory must be an absolute path: %s" % out)
-    if out.exists() and (Path.cwd().is_relative_to(out) or (any(out.iterdir()) and not (out / "sly2").exists())):
+    if out.exists() and (Path.cwd().is_relative_to(out) or (any(out.iterdir()) and not (out / BUILD_MARKER).exists())):
         sys.exit("refusing to empty %s: it is not a previous build of this program" % out)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
+    (out / BUILD_MARKER).write_text("a build directory of build_sly2.py: it may be emptied by the next build\n")
     modules = (host_build.HOST_MODULES + tuple((name, host_build.HOST) for name in HOST_MODULE_NAMES)
                + (("disc_reader", host_build.RUNTIME), ("pad", ROOT / "port" / "platform")))
     program = host_build.GS_DATA_ALIASES + PROGRAM.read_text() + "".join('extern "C" void %s() {}\n' % name for name in explored)

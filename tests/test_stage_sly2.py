@@ -113,9 +113,9 @@ class UnitRewriteTest(unittest.TestCase):
 
     def test_operator_new_takes_a_size_t_and_the_games_main_is_renamed(self):
         text, counts = self.adapt("inline void *operator new(unsigned int cb, SLOTHEAP *p) { return 0; }\n"
-                                  "int main(int argc, int argv) { return 0; }\n")
+                                  "int main(int argc, char **argv) { return 0; }\n")
         self.assertIn("operator new(__SIZE_TYPE__ cb, SLOTHEAP *p)", text)
-        self.assertIn("int sly2_game_main(int argc, int argv)", text)
+        self.assertIn("int sly2_game_main(int argc, char **argv)", text)
         self.assertEqual(counts, {"operator new size": 1, "game main renamed": 1})
 
 

@@ -38,7 +38,7 @@ struct NativeSlyTextureRecords;
 extern "C" int sly1_native_get_texture_records(uint32_t, uint32_t, uint32_t, NativeSlyTextureRecords *) { return 0; }
 namespace openrac::renderer { unsigned readable(const RenderTarget &target) { return target.framebuffer; } }
 
-int sly2_game_main(int, int);
+int sly2_game_main(int, char **);
 
 namespace {
 
@@ -81,7 +81,7 @@ int main(int argument_count, char **arguments) {
     sly2_host_set_stack_registrar(sly2_host_dma_register_region);
     std::thread guest([] {
         sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
-        sly2_game_main(0, 0);
+        sly2_game_main(0, nullptr);
         g_game_returned = true;
     });
     guest.detach();
