@@ -233,6 +233,27 @@ TYPED_EDITS = {
         (r"\*pfirst = pentry->first;", "*pfirst = (s32)pentry->first;", 1),
         (r"\*psecond = pentry->second;", "*(sptr *)psecond = pentry->second;", 1),
     ],
+    # The blip lists are created with retail's link offsets (a BLIPG's entry at 0x454, a BLIP's at 0x1090); both types hold pointers ahead of
+    # their entries, so on a host the offsets come from the types.
+    "new_160260/StartupFrame.cpp": [
+        (r"InitDl__FP2DLi\(B_002DEAF0, 0x454\);", "InitDl__FP2DLi(B_002DEAF0, (int)offsetof(BLIPG, unknown_0x454));", 1),
+        (r"InitDl__FP2DLi\(B_002DEB00, 0x1090\);", "InitDl__FP2DLi(B_002DEB00, (int)offsetof(BLIP, dle));", 1),
+        (r"\A", '#include <stddef.h>\n#include "blip.h"\n', 1),
+    ],
+    "blip/InitBlipg.cpp": [
+        (r"InitDl__FP2DLi\(&pblipg->dlBlips, 0x1090\);", "InitDl__FP2DLi(&pblipg->dlBlips, (int)offsetof(BLIP, dle));", 1),
+        (r"\A", "#include <stddef.h>\n", 1),
+    ],
+    # The frame buffers' set-up writes the two FRM of B_002DEA50 through a local view laid out as retail's 32-bit FRM (pointers 4 bytes, stride
+    # 0x50): on a host that view overlaps the frame's lists. It takes the shared FRM (the buffers are pqwGifBuffer and pqwVifBuffer).
+    "new_1c0920/new_1c0920_1c2a78.cpp": [
+        (r"struct DESC \{[^\n]*\};", "typedef FRM DESC;", 1),
+        (r'#include "m2c_macros.h"\n', '#include "m2c_macros.h"\n#include "frm.h"\n', 1),
+        (r"pdesc->pbufA = ([^;]+);", r"pdesc->pqwGifBuffer = (QW *)(\1);", 3),
+        (r"pdesc->pbufB = ([^;]+);", r"pdesc->pqwVifBuffer = (QW *)(\1);", 3),
+        (r"pdesc->cbA\b", "pdesc->cqwGifBuffer", 3),
+        (r"pdesc->cbB\b", "pdesc->cqwVifBuffer", 3),
+    ],
 }
 
 def apply_typed_edits(text, relative):

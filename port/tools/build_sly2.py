@@ -28,7 +28,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
-                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills")
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "global_objects")
 
 
 def build(out, explored=()):

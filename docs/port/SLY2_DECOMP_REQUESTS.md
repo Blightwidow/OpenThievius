@@ -155,6 +155,17 @@ at 0x1098, not 0x1090, and the list reads and writes the neighbouring words (and
 (like `WKR_DLE_OFFSET`) for those three call sites, with `BLIPG`'s entry named in the header. `FRMBLIP` (`ClearPendingFrame`'s view of a
 blip, `extra` at 0x1088) needs the same (`extra` is `BLIP::psp`).
 
+The port now carries local edits for these (`TYPED_EDITS`): the three `InitDl` calls take `offsetof(BLIP, dle)` and `offsetof(BLIPG, unknown_0x454)`,
+and `func_001C2A78` (the frame buffers' set-up) writes the shared `FRM` instead of a local `DESC` laid out as retail's `FRM` (stride 0x50, 4-byte
+pointers), which overlapped each frame's lists. With them `OpenFrame` and `CloseFrame` run. Two more findings behind them:
+
+- `B_002DEA00` (`GIFS`) and `g_2dea28` (`VIFS`) are never constructed on a host: retail's C runtime runs the constructor list (`D_002C85C0`, 210
+  thunks) before `main`, and the port calls `main` directly. The port builds those two itself (`port/sly2/host/global_objects.cpp`). Running
+  the whole list is not possible yet: the static initialisers store vtable addresses as data (`B_003D9E80.vt = D_002D8668` in `StaticInitMenus`),
+  call assembly (`bevy_gfx_screen_22b050`, `func_00201D58`) and `StartupJmt` faults. The next stop is a menu that is never built
+  (`BusyMenu_Update` reads a pointer field that holds 0xFFFFFFFF). What would let a host run the list: the static initialisers setting typed
+  vtables (a constructor, or `new (&B_003D9E80) T()`), the way the DMA and GIFS classes became typed.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
