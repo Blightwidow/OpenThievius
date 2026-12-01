@@ -25,10 +25,7 @@ PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 # the host's C definitions answer them.
 ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
-           ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"),
-           # entry 91 of the constructor list (func_00161238) declares the packet builders' constructors a second time, as C++ functions of an
-           # int pointer; they are the constructors of GIFS and VIFS.
-           ("_Z7__4GIFSPi", "_ZN4GIFSC1Ev"), ("_Z7__4VIFSPi", "_ZN4VIFSC1Ev"))
+           ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
                      "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list")

@@ -173,6 +173,20 @@ that include `swview.h` (`PpoSwFocusBase`, `PpoSwFocus`, `FIsPoSwFocus`, `FIsPoS
 `func_00210120`, `FSwHandsOff`, the `Increment`/`Decrement` counters, `SetSwFogHsv`, ...) have the same problem. What would let a host run them:
 the sources as C++ over `SW` (as `swview.h`'s own note says a C++ source does), or a host `SWVIEW` that is `SW`'s own layout.
 
+### After `33a5865` (#106): the world update runs
+
+The port's two aliases for the packet builders' constructors are gone (the stray overloads are deleted). `PpoSwFocusBase` and the other `SWVIEW`
+readers are C++ over `SW`: `UpdateSw` and `func_00147F40` complete. The next stop is `CGc_Update` calling `BusyMenu_Update` on `B_002E65A0`
+(a bad access reading `pblot`): the menus' flat views (`MENUVIEW`, vtables stored by hand in `StaticInitMenus` and entry 127's constructors), the
+larger menu change `#91` already names. No function is missing before it.
+
+For the decomp's stager question (`InitStaticBitmapB_file.cpp`, `StaticInitializeSidebagSlotheaps_file.cpp`, `InitEmitb_file.cpp`): the port's
+stager leaves out a file whose text has `asm` or `__asm__` (`stage_sly2.py`, `LOCAL_ASSEMBLY`). Two of them declare a symbol label
+(`__asm__("LoadExplgFromBrx")`, `asm("PairHandle_Init")`) that names assembly (`PairHandle_Init`, `PairHandle_Assign`), so staging them
+fails to link; they stay out and their thunks are no-ops. `InitStaticBitmapB_file.cpp` is staged, but its thunk has no function: the file
+writes the static initialiser as C++ initialisers (as entry 179), so `constructor_list.tsv` lists entry 3 as `constructs` where it behaves
+like `generated`.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
