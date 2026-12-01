@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-sys.path.insert(0, str(ROOT / "tests"))
-import sly2_window_build as window_build  # noqa: E402  (the shared host build: staging, the link report, traps, aliases)
+sys.path.insert(0, str(ROOT / "port" / "tools"))
+import sly2_host_build as host_build  # noqa: E402  (the host build: staging, the link report, traps, aliases)
 
 PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 
@@ -37,11 +37,11 @@ def build(out, explored=()):
         sys.exit("refusing to empty %s: it is not a previous build of this program" % out)
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
-    modules = (window_build.HOST_MODULES + tuple((name, window_build.HOST) for name in HOST_MODULE_NAMES)
-               + (("disc_reader", window_build.RUNTIME), ("pad", ROOT / "port" / "platform")))
-    program = window_build.GS_DATA_ALIASES + PROGRAM.read_text() + "".join('extern "C" void %s() {}\n' % name for name in explored)
-    return window_build.build_program(program, out, "sly2", units="all", tables=(), host_modules=modules, stubs=True,
-                                      defined_by_program=tuple(window_build.HEAP_DEFINES) + tuple(explored), allow_failed=True,
+    modules = (host_build.HOST_MODULES + tuple((name, host_build.HOST) for name in HOST_MODULE_NAMES)
+               + (("disc_reader", host_build.RUNTIME), ("pad", ROOT / "port" / "platform")))
+    program = host_build.GS_DATA_ALIASES + PROGRAM.read_text() + "".join('extern "C" void %s() {}\n' % name for name in explored)
+    return host_build.build_program(program, out, "sly2", units="all", tables=(), host_modules=modules, stubs=True,
+                                      defined_by_program=tuple(host_build.HEAP_DEFINES) + tuple(explored), allow_failed=True,
                                       aliases=ALIASES)
 
 
@@ -53,7 +53,7 @@ def main():
     arguments = parser.parse_args()
     if arguments.source:
         os.environ["OPENTHIEVIUS_SOURCE_SLY2"] = str(Path(arguments.source).resolve())
-    if not window_build.available():
+    if not host_build.available():
         sys.exit("needs a sly2-decomp checkout, clang, clang++ and SDL3 (pkg-config)")
     print(build(arguments.out, tuple(name for name in arguments.explore.split(",") if name)))
 
