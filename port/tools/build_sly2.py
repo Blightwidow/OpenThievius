@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Build the native Sly 2 program: every staged unit of sly2-decomp, the host services (port/sly2/host), the renderer and port/sly2/main.cpp.
+
+    python3 port/tools/build_sly2.py --source <sly2-decomp> --out <absolute build directory>
+
+Writes <out>/sly2. The units that do not compile on the host are left out and the functions nothing defines are traps that name the
+function when the game calls one (port/sly2/host/trap.cpp), so the program runs as far as the decompilation lets it and stops there.
+Needs clang, clang++ and SDL3 (pkg-config); the retail disc image is only needed to run (`sly2 --disc IMAGE`).
+"""
+import argparse
+import os
+import shutil
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+import sly2_window_build as window_build  # noqa: E402  (the shared host build: staging, the link report, traps, aliases)
+
+PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
+
+# Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
+# the host's C definitions answer them.
+ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"))
+
+HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills")
+
+
+def build(out, explored=()):
+    """Build into `out` (emptied first: it must be a new directory, an empty one or an earlier build) and return the program's path."""
+    out = Path(out)
+    if not out.is_absolute():
+        sys.exit("the build directory must be an absolute path: %s" % out)
+    if out.exists() and (Path.cwd().is_relative_to(out) or (any(out.iterdir()) and not (out / "sly2").exists())):
+        sys.exit("refusing to empty %s: it is not a previous build of this program" % out)
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    modules = (window_build.HOST_MODULES + tuple((name, window_build.HOST) for name in HOST_MODULE_NAMES)
+               + (("disc_reader", window_build.RUNTIME), ("pad", ROOT / "port" / "platform")))
+    program = window_build.GS_DATA_ALIASES + PROGRAM.read_text() + "".join('extern "C" void %s() {}\n' % name for name in explored)
+    return window_build.build_program(program, out, "sly2", units="all", tables=(), host_modules=modules, stubs=True,
+                                      defined_by_program=tuple(window_build.HEAP_DEFINES) + tuple(explored), allow_failed=True,
+                                      aliases=ALIASES)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--source", help="the sly2-decomp checkout (default: OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-decomp)")
+    parser.add_argument("--out", required=True, help="absolute build directory")
+    parser.add_argument("--explore", default="", help="NAME[,NAME]: functions to treat as doing nothing (an experiment, not the game)")
+    arguments = parser.parse_args()
+    if arguments.source:
+        os.environ["OPENTHIEVIUS_SOURCE_SLY2"] = str(Path(arguments.source).resolve())
+    if not window_build.available():
+        sys.exit("needs a sly2-decomp checkout, clang, clang++ and SDL3 (pkg-config)")
+    print(build(arguments.out, tuple(name for name in arguments.explore.split(",") if name)))
+
+
+if __name__ == "__main__":
+    main()

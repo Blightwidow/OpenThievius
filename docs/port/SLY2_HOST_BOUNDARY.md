@@ -283,8 +283,8 @@ compares the picture with the game's formulas: the first picture the game's own 
 
 ### The whole game on the host
 
-`tests/run_sly2_whole_game.py` stages every unit, compiles them, and links the lot with the host services, the renderer and a main
-program that runs the game's own `main` (`sly2_game_main`) on a guest thread. It needs a few mechanisms the smaller tests did not:
+`port/tools/build_sly2.py` (CMake target `port_sly2`, run by `tests/run_sly2_whole_game.py`) stages every unit, compiles them, and links the lot
+with the host services, the renderer and `port/sly2/main.cpp`, which runs the game's own `main` (`sly2_game_main`) on a guest thread. It needs a few mechanisms the smaller tests did not:
 the game's SDK units that the host replaces (pad, memory card, CD) are left out of the link where the host defines the same names;
 non-static helpers that share a name across units (`T`, `SetBoolRef`) are compiled again renamed; vtables the decompilation lays out as
 data become placeholders that trap by class; constructors are aliased by their retail names. The start-up table's third step, the
