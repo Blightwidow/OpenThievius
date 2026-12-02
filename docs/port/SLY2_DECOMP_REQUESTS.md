@@ -196,6 +196,19 @@ name is its own object, so `StartThread(0, 0)` is called. Writing the id into `B
 the decomp (`StartupFrame` reads `B_004425D0.render`); other words read under one name and written under another at a fixed offset would
 split the same way.
 
+### After `30c257c` (#108): the render thread runs, the movie thread holds the DMA lock
+
+#108 starts `FrameRenderLoop`, and the port aliases the 102 suffixed names of `config/us/suffixed_globals.tsv` to their base objects
+(`port/tools/build_sly2.py`). `presented` stays 1: `FrameRenderLoop` waits in `EnterCritSect(&B_002DFB40)` inside `SendDmaSyncGsFinish`, and
+`MpegDisplayThread` holds that lock waiting for the GS FINISH that `ResetGs` turns into a signal. The thread should be asleep on
+`B_002F66B0.sema` and is not: `func_001B2940` stores the semaphore through its local `MPEGSTATE` (fixed `s32` offsets, `sema` at 0x23C), while
+the thread reads `CMpeg::sema`, which is at 616 (0x268) on a 64-bit host because `CMpeg` holds pointers (`sema` 616, `pending` 620, `pbBuffer` 280,
+size 624, measured with clang). It reads 0, calls `WaitSema(0)`, runs with a null `pbBuffer` and sends a finish packet at `0x3F8E80` (the "console
+address" warning). Typing `func_001B2940` over `CMpeg` in a scratch copy lets the thread sleep and the render thread past the lock.
+
+The next stop is `func_00241728` (SIGSEGV, from `SendDmaSyncGsFinish` in `FrameRenderLoop`): `g_2de594` and `g_2de598`, the DMA channel
+pointers, are `int` in five files and `sceDmaChan *` in others, so a host reads half a pointer. Not yet confirmed by a change.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
