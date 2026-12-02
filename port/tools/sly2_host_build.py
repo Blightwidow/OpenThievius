@@ -154,12 +154,14 @@ def rename_duplicates(objects, build, staged):
 
 
 def build_program(program_source, build, executable, units=UNITS, tables=TABLES, host_modules=HOST_MODULES, stubs=False,
-                  defined_by_program=(), aliases=(), allow_failed=False):
+                  defined_by_program=(), aliases=(), allow_failed=False, data_aliases=()):
     """Stage the decompilation, build `units` of the game, the host, the renderer and `program_source`; returns the binary.
 
     units: a list of paths under the staged src/, or "all" for every staged unit. allow_failed: units that do not compile on the host
     are left out and their functions become traps (the whole game has some), where a short list of units must all compile.
     aliases: (retail name, defined name) pairs the link report cannot find (a definition named differently from the retail symbol).
+    data_aliases: (suffixed name, base name) pairs of data; each is aliased only when the link needs the name (the base then gets
+    the placeholder, so every reader of the object sees one object, as at retail).
     stubs: close the link with traps for the functions nothing defines and zero-filled data (link_report's stubs and placeholders),
     except the names in `defined_by_program` and the host's own (sly2_host_*)."""
     build = Path(build)
@@ -189,6 +191,13 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     with open(build / "aliases.c", "a") as handle:
         for name, target in aliases:
             handle.write('SLY2_ALIAS("%s", "%s");\n' % (name, target))
+    needed = {row["symbol"] for row in result["missing"]}
+    already = (build / "aliases.c").read_text()  # a mismatch the link report settled itself is not aliased twice
+    data_aliases = tuple((name, target) for name, target in data_aliases if name in needed and 'SLY2_ALIAS("%s"' % name not in already)
+    with open(build / "aliases.c", "a") as handle:
+        for name, target in data_aliases:
+            handle.write('__asm__(".globl " SLY2_LABEL("%s") "\\n.set " SLY2_LABEL("%s") ", " SLY2_LABEL("%s"));\n' % (name, name, target))
+    aliases = tuple(aliases) + data_aliases
     result["missing"] = [row for row in result["missing"] if row["symbol"] not in {name for name, _ in aliases}]
     shaders = build / "shaders"
     shaders.mkdir()
@@ -229,6 +238,10 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
         result["missing"] = [row for row in result["missing"]
                              if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in host_defined]
         link_report.write_stubs(str(build / "stubs.c"), result, placeholders=True)
+        stubbed = {row["symbol"] for row in result["missing"]}
+        with open(build / "stubs.c", "a") as handle:  # the base of a data alias that no source needs by itself: weak, so a definition wins
+            for target in sorted({target for _, target in data_aliases} - stubbed):
+                handle.write("unsigned char %s[0x1000] __attribute__((weak, aligned(16)));\n" % target)
         done = subprocess.run(["clang", "-c", "-w", "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")], capture_output=True, text=True)
         assert done.returncode == 0, done.stderr[:2000]
         names.append("stubs.o")

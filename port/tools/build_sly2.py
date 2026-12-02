@@ -31,6 +31,15 @@ HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_
                      "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list")
 
 
+def suffixed_data_aliases():
+    """(suffixed name, base name) from the checkout's config/us/suffixed_globals.tsv: one source names a global by a suffixed copy
+    (`B_003DD490_154E10`) that retail has as the same object; a host has no definition for it, and a placeholder of its own splits it."""
+    path = host_build.source_checkout() / "config" / "us" / "suffixed_globals.tsv"
+    if not path.exists():
+        return ()
+    return tuple((row["alias"], row["base"]) for row in host_build.sly2.read_tsv(path))
+
+
 def build(out, explored=()):
     """Build into `out` (emptied first: it must be a new directory, an empty one or an earlier build) and return the program's path."""
     out = Path(out)
@@ -46,7 +55,7 @@ def build(out, explored=()):
     program = host_build.GS_DATA_ALIASES + PROGRAM.read_text() + "".join('extern "C" void %s() {}\n' % name for name in explored)
     return host_build.build_program(program, out, "sly2", units="all", tables=(), host_modules=modules, stubs=True,
                                       defined_by_program=tuple(host_build.HEAP_DEFINES) + tuple(explored), allow_failed=True,
-                                      aliases=ALIASES)
+                                      aliases=ALIASES, data_aliases=suffixed_data_aliases())
 
 
 def main():
