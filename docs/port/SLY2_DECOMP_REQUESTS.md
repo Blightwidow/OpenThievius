@@ -224,6 +224,12 @@ quadwords from 0x46a2ce0, only 50 in its region` remains (QWC 0x6D10), so a `ret
 suspects #112 left are `struct L` in `LoadGlobsetBndTreeFromBrx_file.cpp`, `PqwVifsBitmapUpload`, the other `GIFS` stubs with typed fields and the
 hand-written `ret` tags. Not traced.
 
+Traced afterwards: the warning was the port's, not the decompilation's. The chain is `BlendPrevFrame`'s packet (a `QW aqw[100]` local, `cnt` of 77
+quadwords then an `end` tag), intact when STR is written. The port raised GS FINISH while the walk was still delivering the FINISH quadword, which
+woke `SendDmaSyncGsFinish`; `BlendPrevFrame` returned and its stack was reused before the walk read the end tag. The port now raises FINISH when the
+transfer has been read to its end: 12 of 12 whole-game runs present 1799 of 1800 frames with no DMA warning (it varied from 141 to 1799 before).
+Nothing to change in the decompilation for it.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
