@@ -217,6 +217,13 @@ data address (0x46a2cf0), so an address (the cursor or a tag pointer) is still O
 ones. Not traced yet. Suspects from #91: the hand-written `ret` tags in `BuildBlotDmaHeader`, `CMovieText_Draw` and `fun_00217298` (each
 stores a `s64` 0x60000000 through a pointer-typed cursor field), and the `s32 dmas` / `s32 vifs` writers in `LoadGlobsetBndTreeFromBrx_file.cpp`.
 
+### After `9334f3c9` (#112): host-sized GIFS and VIFS locals, 1479 frames
+
+Whole-game run at `9334f3c9`: exit 0, `presented` 1479 of 1800 vblanks (was 3 at `42d3bf9c`). One `[warn] DMA tag at 0x46a2cd0 (id 6): 27920
+quadwords from 0x46a2ce0, only 50 in its region` remains (QWC 0x6D10), so a `ret` tag is still written wrong, now at a different place. The
+suspects #112 left are `struct L` in `LoadGlobsetBndTreeFromBrx_file.cpp`, `PqwVifsBitmapUpload`, the other `GIFS` stubs with typed fields and the
+hand-written `ret` tags. Not traced.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
