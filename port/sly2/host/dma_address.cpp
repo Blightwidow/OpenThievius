@@ -39,6 +39,8 @@ alignas(4096) uint8_t g_scratchpad[SLY2_HOST_SCRATCHPAD_SIZE];
 
 Sly2GifSink g_sink = nullptr;
 void* g_sink_context = nullptr;
+void (*g_transfer_end)(void*) = nullptr;
+void* g_transfer_end_context = nullptr;
 std::atomic<int> g_gif_transfers{0};
 
 constexpr uintptr_t kConsoleRamFirst = 0x100000;  // below it are the console's null page and kernel, not memory a game addresses
@@ -252,6 +254,7 @@ void GifHandler(void*, const Sly2DmaTransfer* transfer) {
         const void* data = Resolve(transfer->address);
         if (data != nullptr) g_sink(g_sink_context, data, transfer->quadwords);
     }
+    if (g_transfer_end != nullptr) g_transfer_end(g_transfer_end_context);
     g_gif_transfers++;
 }
 
@@ -262,6 +265,7 @@ void VifHandler(void*, const Sly2DmaTransfer* transfer) {
         const void* data = Resolve(transfer->address);
         if (data != nullptr) ToVif(data, transfer->quadwords);
     }
+    if (g_transfer_end != nullptr) g_transfer_end(g_transfer_end_context);
 }
 
 }  // namespace
@@ -317,6 +321,11 @@ uint32_t sly2_host_dma_address(const void* pointer) {
 }
 
 void* sly2_host_dma_pointer(uint32_t address) { return Resolve(address); }
+
+void sly2_host_gif_set_transfer_end(void (*done)(void*), void* context) {
+    g_transfer_end = done;
+    g_transfer_end_context = context;
+}
 
 void sly2_host_gif_attach(Sly2GifSink sink, void* context) {
     g_sink = sink;
