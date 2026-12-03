@@ -39,6 +39,14 @@ static void Start(uint32_t tag_address) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
+static void StartVif1(uint32_t tag_address) {
+    sly2_host_mmio_write32(0x10009030, tag_address);
+    sly2_host_mmio_write32(0x10009020, 0);
+    sly2_host_mmio_write32(0x10009000, 0x105);
+    for (int attempt = 0; attempt < 2000 && (sly2_host_mmio_read32(0x10009000) & 0x100); attempt++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
 static void Print() {
     for (auto &run : g_runs) { for (uint8_t byte : run) printf("%02x", byte); printf(" "); }
     printf("(%zu runs, %d transfers)\n", g_runs.size(), sly2_host_gif_transfers());
@@ -111,6 +119,23 @@ int main(int, char **argv) {
             Start(base);
         } else if (!strcmp(scenario, "bad_tag")) {
             Start(0x6FFF0000);
+        } else if (!strcmp(scenario, "vif_direct")) {
+            // VIF1: a quadword of codes (NOP, NOP, STCYCL, DIRECT of two quadwords), the two, then an UNPACK of 4 words
+            // (V4-32, NUM 1: one quadword) whose data must be skipped, then a one-quadword DIRECT split over two runs
+            uint32_t *words = reinterpret_cast<uint32_t *>(g_buffer);
+            g_buffer[0] = Tag(3, 1, 0);                                                    // cnt: 3 quadwords
+            words[4] = 0; words[5] = 0; words[6] = 0x01000101; words[7] = 0x50000002;      // codes
+            g_buffer[4] = 0xA1; g_buffer[5] = 0xA2; g_buffer[6] = 0xA3; g_buffer[7] = 0xA4; // the DIRECT's data
+            g_buffer[8] = Tag(3, 1, 0);                                                    // cnt: UNPACK + its quadword + DIRECT code
+            words[20] = 0; words[21] = 0; words[22] = 0; words[23] = 0x6C010000;           // UNPACK V4-32 (0x6C), NUM 1; its data is the next quadword
+            words[24] = 0xDEAD; words[25] = 0xDEAD; words[26] = 0xDEAD; words[27] = 0xDEAD; // skipped data
+            words[28] = 0; words[29] = 0; words[30] = 0; words[31] = 0x50000001;           // DIRECT of one quadword
+            g_buffer[16] = Tag(1, 7, 0);                                                   // end: the DIRECT's data
+            g_buffer[18] = 0xB1; g_buffer[19] = 0xB2;
+            StartVif1(base);
+        } else if (!strcmp(scenario, "short_region")) {
+            g_buffer[0] = Tag(1000, 1, 0);                                                 // more quadwords than the region holds
+            Start(base);
         }
         sly2_host_mmio_stop();
         Print();
@@ -132,6 +157,7 @@ EXPECTED = {
     "normal_mode": quadword(0xCAFE, 0xF00D) + " (1 runs, 1 transfers)",
     "detach": "(0 runs, 0 transfers)",
     "bad_tag": "(0 runs, 1 transfers)",
+    "vif_direct": quadword(0xA1, 0xA2) + quadword(0xA3, 0xA4) + " " + quadword(0xB1, 0xB2) + " (2 runs, 0 transfers)",
 }
 
 
@@ -195,6 +221,14 @@ class DmaAddressTest(unittest.TestCase):
 
     def test_normal_mode_delivers_the_run_at_madr(self):
         self.assertEqual(self.chain("normal_mode"), EXPECTED["normal_mode"])
+
+    def test_vif1_passes_only_the_direct_data_to_the_sink_and_skips_an_unpack(self):
+        self.assertEqual(self.chain("vif_direct"), EXPECTED["vif_direct"])  # the UNPACK data (0xDEAD words) never reaches the sink
+
+    def test_a_tag_longer_than_its_region_is_clamped_and_reported(self):
+        result = self.run_scenario("short_region")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("only", result.stderr)
 
     def test_a_detached_sink_gets_nothing_and_an_unreachable_tag_ends_the_chain(self):
         self.assertEqual(self.chain("detach"), EXPECTED["detach"])
