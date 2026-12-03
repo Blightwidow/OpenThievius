@@ -209,6 +209,14 @@ address" warning). Typing `func_001B2940` over `CMpeg` in a scratch copy lets th
 The next stop is `func_00241728` (SIGSEGV, from `SendDmaSyncGsFinish` in `FrameRenderLoop`): `g_2de594` and `g_2de598`, the DMA channel
 pointers, are `int` in five files and `sceDmaChan *` in others, so a host reads half a pointer. Not yet confirmed by a change.
 
+### After `42d3bf9c` (#111): the DMA builders pass `this`, one bad tag is left
+
+Whole-game run at `42d3bf9c`: exit 0, `presented` 3 (was 2 at `4d65dd8`). The `[warn] DMA tag at ... (id 6)` line is still there but changed: the
+`ret` tag at 0x46a2ce0 now claims 11504 quadwords (0x2CF0), where it claimed 27888 (0x6CF0) before. 0x2CF0 is the low 16 bits of the tag's own
+data address (0x46a2cf0), so an address (the cursor or a tag pointer) is still ORed into the QWC field by some writer other than the six fixed
+ones. Not traced yet. Suspects from #91: the hand-written `ret` tags in `BuildBlotDmaHeader`, `CMovieText_Draw` and `fun_00217298` (each
+stores a `s64` 0x60000000 through a pointer-typed cursor field), and the `s32 dmas` / `s32 vifs` writers in `LoadGlobsetBndTreeFromBrx_file.cpp`.
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
