@@ -40,9 +40,23 @@ constexpr uint32_t kGsCsr = 0x12001000;
 constexpr uint32_t kGsImr = 0x12001010;
 constexpr uint64_t kFinishRegister = 0x61;
 
-void RaiseFinish() {
+// A FINISH found in the data is raised when the transfer has been read to its end, not at once: the game's waiter wakes on the
+// interrupt and may reuse the chain's memory (BlendPrevFrame's packet is a local array), while the DMA still has to read the tag
+// after the FINISH data. On the console the DMA has fetched that tag long before the GS finishes the primitive.
+std::atomic<int> g_finish_pending{0};
+
+void RaiseFinish() { g_finish_pending++; }
+
+void RaiseFinishNow() {
     sly2_host_mmio_write64(kGsCsr, sly2_host_mmio_read64(kGsCsr) | 2);
     if ((sly2_host_mmio_read64(kGsImr) & 0x200) == 0) sly2_host_raise_intc(0);
+}
+
+void RaisePendingFinishes(void*) {
+    while (g_finish_pending.load() > 0) {
+        --g_finish_pending;
+        RaiseFinishNow();
+    }
 }
 
 void WalkGifForFinish(const void* data, uint32_t quadwords) {
@@ -97,10 +111,15 @@ void sly2_host_gs_connect(void) {
     openrac_guest_base = reinterpret_cast<uint8_t*>(reinterpret_cast<uintptr_t>(sly2_host_mmio) - SLY2_HOST_MMIO_BASE);
     g_quadwords = 0;
     g_walk = GifWalk();
+    g_finish_pending = 0;
+    sly2_host_gif_set_transfer_end(RaisePendingFinishes, nullptr);
     sly2_host_gif_attach(Sink, nullptr);
 }
 
-void sly2_host_gs_disconnect(void) { sly2_host_gif_attach(nullptr, nullptr); }
+void sly2_host_gs_disconnect(void) {
+    sly2_host_gif_attach(nullptr, nullptr);
+    sly2_host_gif_set_transfer_end(nullptr, nullptr);
+}
 
 void sly2_host_gs_set_renderer(Sly2GsRenderer renderer, void* context) {
     g_renderer = renderer;

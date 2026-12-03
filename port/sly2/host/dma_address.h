@@ -34,6 +34,9 @@ void *sly2_host_dma_pointer(uint32_t address);                    /* NULL for 0 
 
 /* the GIF channel */
 typedef void (*Sly2GifSink)(void *context, const void *data, uint32_t quadwords);
+/* called when a DMA transfer that fed the sink has been read to its end (after the last tag), on the thread that ran it: what a GS
+   FINISH waits for, since the game may reuse the chain's memory as soon as its waiter wakes */
+void sly2_host_gif_set_transfer_end(void (*done)(void *context), void *context);
 void sly2_host_gif_attach(Sly2GifSink sink, void *context);       /* the GIF channel (2) feeds the sink; NULL detaches */
 int sly2_host_gif_transfers(void);                                /* chains and runs the GIF channel has delivered */
 
