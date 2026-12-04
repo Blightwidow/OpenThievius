@@ -28,6 +28,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
            ("_Z21FInvertMatrix__FiPfT1iiPvS_", "FInvertMatrix__FiPfT1"),
            # one caller declares the world search with ints for every argument (its pointers are null there); the host defines it as C
            ("_Z24CploFindSwObjectsByClassP2SWiiiii", "CploFindSwObjectsByClass"),
+           ("_Z12CM_ConstructP2CM", "CM_Construct"),
            # CloneCloth declares the by-value matrix inverse as a C++ function (no extern "C"); the staging renames it, the host defines it as C.
            ("_Z26InvertMatrix4AffineByValuePK7MATRIX4", "InvertMatrix4AffineByValue"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
