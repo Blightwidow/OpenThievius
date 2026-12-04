@@ -228,6 +228,14 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
+    # AddSuck takes the difficulty record as an `s32` and calls GetSuck without it (retail's a0 is still the record): a pointer truncated to 32 bits
+    # on a host, and a call with no argument.
+    "difficulty/OnDifficultyGameLoad_file.cpp": [
+        (r"s32 ChangeSuck__FfP10DIFFICULTY_154D88\(s32, f32\);", "s32 ChangeSuck__FfP10DIFFICULTY_154D88(void *, f32);", 1),
+        (r"f32 GetSuck_154D88\(\);", "f32 GetSuck_154D88(void *);", 1),
+        (r"void AddSuck\(s32 arg0, f32 fparg0\) \{\n    ChangeSuck__FfP10DIFFICULTY_154D88\(arg0, GetSuck_154D88\(\) \+ fparg0\);",
+         "void AddSuck(void *arg0, f32 fparg0) {\n    ChangeSuck__FfP10DIFFICULTY_154D88(arg0, GetSuck_154D88(arg0) + fparg0);", 1),
+    ],
     # InitXfm_file.cpp declares g_2a2dd0 twice, once with C++ linkage and once extern "C": a host compiler refuses (config/us/host_syntax.tsv).
     "alo-lo/InitXfm_file.cpp": [
         (r"(?m)^extern QW g_2a2dd0;", 'extern "C" QW g_2a2dd0;', 1),
@@ -242,6 +250,10 @@ TYPED_EDITS = {
     "slotheap/PvAllocSlotheapClearImpl_file.cpp": [
         (r'extern "C" void CopyAb__FPvT0Ui\(void \*, int, int\);', 'extern "C" void CopyAb__FPvT0Ui(void *, const void *, unsigned);', 1),
         (r"void \*PvAllocCopyImpl\(ALLOCATOR \*arg0, int arg1, int arg2, int arg3\)", "void *PvAllocCopyImpl(ALLOCATOR *arg0, int arg1, const void *arg2, int arg3)", 1),
+        # StaticInitMemory stores retail's vtable table in the global allocator g_2dd590, whose PvAlloc the game's C++ then calls as a virtual
+        # (PvAllocCopyImpl): a host reads its own vtable format there (vtable_services.h).
+        (r"g_2dd590\.field_0x0 = &D_002CA578;", "sly2_host_set_vptr(&g_2dd590, (void *const *)&D_002CA578);", 1),
+        (r"\A", 'extern "C" void sly2_host_set_vptr(void *, void *const *);\n', 1),
     ],
     # The matrix inversions take their two matrices as `s32`: a pointer truncated to 32 bits on a host. FInvertMatrix is the host's (backfills.h).
     "jsg/FInvertMatrix3_file.cpp": [
