@@ -28,7 +28,7 @@ def main():
         sys.exit(__doc__)
     program = build_sly2.build(sys.argv[1], explore_names())
     command = [str(program), "--seconds", "30"] + (["--show"] if "--show" in sys.argv else [])
-    done = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    done = subprocess.run(command, capture_output=True, text=True, errors="replace", timeout=120)
     print("exit status", done.returncode)
     print(done.stdout[-800:])
     print("\n".join(line for line in done.stderr.splitlines() if "graphics:" not in line)[-1500:])

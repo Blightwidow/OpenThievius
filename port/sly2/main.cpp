@@ -24,6 +24,7 @@
 #include <vector>
 #include <thread>
 
+#include "call_trace.h"
 #include "cd_services.h"
 #include "display_driver.h"
 #include "display_window.h"
@@ -75,14 +76,16 @@ int main(int argument_count, char **arguments) {
     bool show = getenv("SLY2_SHOW") != nullptr;
     long long seconds = 0;
     bool threads = false;
+    const char *calls = nullptr;
     const char *screenshot = nullptr;
     for (int index = 1; index < argument_count; index++) {
         if (!strcmp(arguments[index], "--disc") && index + 1 < argument_count) disc = arguments[++index];
         else if (!strcmp(arguments[index], "--show")) show = true;
         else if (!strcmp(arguments[index], "--threads")) threads = true;
+        else if (!strcmp(arguments[index], "--calls") && index + 1 < argument_count) calls = arguments[++index];
         else if (!strcmp(arguments[index], "--screenshot") && index + 1 < argument_count) screenshot = arguments[++index];
         else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
-        else { say("usage: sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm] [--threads]%s%lld\n", "", 0); return 2; }
+        else { say("usage: sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm] [--threads] [--calls FILE]%s%lld\n", "", 0); return 2; }
     }
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
@@ -100,6 +103,7 @@ int main(int argument_count, char **arguments) {
     window->connect();
     sly2::host::DisplayDriver driver([&](const std::function<void()> &after_draw) {
         window->present([&] {
+            sly2_host_call_trace_frame();
             if (after_draw) after_draw();
             if (!screenshot || window->last_draws() == 0) return;
             std::lock_guard<std::mutex> lock(g_frame_mutex);
@@ -128,6 +132,7 @@ int main(int argument_count, char **arguments) {
     say("vblanks %s%lld\n", "", (long long)driver.vblanks());
     say("presented %s%lld\n", "", (long long)driver.presented());
     if (screenshot) write_screenshot(screenshot);
+    if (calls) say("functions called %s%lld\n", "", (long long)sly2_host_call_trace_dump(calls));
     if (threads) {
         say("gs quadwords %s%lld\n", "", (long long)sly2_host_gs_quadwords());
         say("draws in the last frame %s%lld\n", "", (long long)window->last_draws());

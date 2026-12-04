@@ -33,6 +33,27 @@ class SymbolNamesTest(unittest.TestCase):
         self.assertEqual(overloads[("Set", "CRef")], ["Set__4CRefPc", "Set__4CRefi"])
         self.assertNotIn(("AddIntcHandler", ""), methods)
 
+    def test_a_c_plus_plus_function_with_a_gcc2_name_is_indexed_by_its_base_name(self):
+        methods = link_report.gcc2_methods({"_Z31FSpooling__18CBinaryAsyncStreamP18CBinaryAsyncStream"})
+        self.assertEqual(methods[("FSpooling", "CBinaryAsyncStream")], ["_Z31FSpooling__18CBinaryAsyncStreamP18CBinaryAsyncStream"])
+
+    def test_a_read_only_table_named_ro_aliases_the_definition_at_its_address(self):
+        defined = {"D_002A3868", "D_002A38A8", "other"}
+        self.assertEqual(link_report.same_address_data("RO_002A3868", defined), "D_002A3868")
+        self.assertEqual(link_report.same_address_data("RO_002a38a8", defined), "D_002A38A8")
+
+    def test_a_written_variable_or_an_ambiguous_address_gets_no_data_alias(self):
+        defined = {"D_002A3868", "g_2a3868_x", "D_002C0000", "E_002C0000"}
+        self.assertIsNone(link_report.same_address_data("B_002A3868", defined))
+        self.assertIsNone(link_report.same_address_data("RO_002C0000", defined))
+        self.assertIsNone(link_report.same_address_data("RO_002A9999", defined))
+
+    def test_a_function_recorded_under_another_name_aliases_the_definition_of_that_name(self):
+        defined = {"_Z13func_0011CDB8P8SLOTHEAP"}
+        mangled_defined = {"func_0011CDB8": ["_Z13func_0011CDB8P8SLOTHEAP"]}
+        self.assertEqual(link_report.alias_target("ResetSlotheap", defined, mangled_defined, {}, renamed={"ResetSlotheap": "func_0011CDB8"}),
+                         "_Z13func_0011CDB8P8SLOTHEAP")
+
     def test_nm_output_gives_defined_and_undefined_symbols(self):
         output = "                 U needed\n0000000000000000 T made\n0000000000000010 D table\n                 w optional\n"
         self.assertEqual(link_report.parse_nm(output), ({"made", "table"}, {"needed"}))
