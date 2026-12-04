@@ -12,9 +12,5 @@ struct SO;
 /* Push a camera policy onto the manager's priority-ordered stack (0x14E328); the first record is the current one. */
 void SetCmPolicy(struct CM *pcm, int priority, struct CPLCY *pcplcy, struct SO *psoFocus, void *pv);
 
-/* The camera manager's constructor on the C++ view of CM (0x14D3D8): the C callers pass the object as a pointer, the C++ ones as CM (an alias). */
-extern "C" {
-void *CM_Construct(void *pcm);
-}
 
 #endif

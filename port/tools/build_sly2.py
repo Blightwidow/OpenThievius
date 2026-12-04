@@ -28,14 +28,13 @@ ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
            ("_Z21FInvertMatrix__FiPfT1iiPvS_", "FInvertMatrix__FiPfT1"),
            # one caller declares the world search with ints for every argument (its pointers are null there); the host defines it as C
            ("_Z24CploFindSwObjectsByClassP2SWiiiii", "CploFindSwObjectsByClass"),
-           ("_Z12CM_ConstructP2CM", "CM_Construct"),
            # CloneCloth declares the by-value matrix inverse as a C++ function (no extern "C"); the staging renames it, the host defines it as C.
            ("_Z26InvertMatrix4AffineByValuePK7MATRIX4", "InvertMatrix4AffineByValue"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
-                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services")
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services")
 
 
 def suffixed_data_aliases():
