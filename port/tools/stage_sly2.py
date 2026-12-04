@@ -228,6 +228,14 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
+    # PrimeSlotheap takes the slot heap as an `s32` and calls PvAllocSlotheapImpl without it (retail's a0 is still the heap): a pointer truncated to
+    # 32 bits on a host, and a call with no argument.
+    "util-alo/CreateSlotheapSwAlign_file.cpp": [
+        (r"s32 FreeSlotheapPv\(s32, s32\);[^\n]*", "void FreeSlotheapPv(SLOTHEAP *, void **);", 1),
+        (r"s32 PvAllocSlotheapImpl\(\);[^\n]*", "char *PvAllocSlotheapImpl(SLOTHEAP *);", 1),
+        (r"void PrimeSlotheap\(s32 arg0\) \{\n    FreeSlotheapPv\(arg0, PvAllocSlotheapImpl\(\)\);",
+         "void PrimeSlotheap(SLOTHEAP *arg0) {\n    FreeSlotheapPv(arg0, (void **)PvAllocSlotheapImpl(arg0));", 1),
+    ],
     # AddSuck takes the difficulty record as an `s32` and calls GetSuck without it (retail's a0 is still the record): a pointer truncated to 32 bits
     # on a host, and a call with no argument.
     "difficulty/OnDifficultyGameLoad_file.cpp": [
