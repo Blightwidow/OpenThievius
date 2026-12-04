@@ -89,7 +89,8 @@ def gcc2_methods(defined):
     Overloads share a key, which is why the value is a list."""
     methods = collections.defaultdict(list)
     for symbol in sorted(defined):
-        match = GCC2_METHOD.match(symbol)
+        # a C function named that way is `Decref__4CRef`; one a C++ unit defines without extern "C" is `_Z15Decref__4CRefP4CRef`
+        match = GCC2_METHOD.match(mangled_base(symbol) or symbol)
         if match:
             length = int(match.group("length"))
             methods[(match.group("method"), match.group("rest")[:length])].append(symbol)
@@ -209,10 +210,13 @@ def compile_unit(clang, staged, out, unit, target):
     relative = unit.relative_to(staged / "src")
     obj = out / (relative.as_posix().replace("/", "__") + ".o")
     language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
+    # The console has no read-only memory: the game writes to tables its symbols call rodata (SetRgba stores into a static bitmap's colours),
+    # so the data files that define them are compiled as writable data.
+    language += WRITABLE_RODATA if relative.parts[0] == "rodata" else []
     result = subprocess.run(
         [clang] + (["--target=" + target] if target else []) + ["-c", "-O0", "-w", "-ferror-limit=0", "-fno-exceptions",
          "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0", "-I", str(staged / "include"), "-I", str(staged / "src")] + language
-        + [str(unit), "-o", str(obj)],
+        + (["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []) + [str(unit), "-o", str(obj)],
         capture_output=True, text=True)
     if result.returncode:
         errors = re.findall(r"error: (.*)", result.stderr)
@@ -231,11 +235,13 @@ def read_symbols(nm, obj, strip_underscore):
 
 def load_metadata(source):
     """What sly2-decomp records about its functions: matched name -> file, blocker name -> kind, unmatched names."""
-    metadata = {"matched": {}, "blockers": {}, "unmatched": set(), "address": {}}
+    metadata = {"matched": {}, "blockers": {}, "unmatched": set(), "address": {}, "renamed": {}}
     manifest = source / sly2.MANIFEST
     if manifest.is_file():
         rows = sly2.read_tsv(manifest)
         metadata["matched"] = {row["name"]: row["file"] for row in rows}
+        # a function the records name one way and its source defines under the old name (ResetSlotheap, defined as func_0011CDB8)
+        metadata["renamed"] = {row["name"]: row["symbol"] for row in rows if row.get("symbol") and row["symbol"] != row["name"]}
         metadata["address"] = {row["name"]: row["address"].upper().replace("0X", "").zfill(6) for row in rows if row.get("address")}
     blockers = source / sly2.BLOCKERS
     if blockers.is_file():
@@ -280,6 +286,24 @@ def named_definition(name, defined, mangled_defined):
     return None
 
 
+WRITABLE_RODATA = ["-Dconst="]
+READ_ONLY_DATA_SYMBOL = re.compile(r"^RO_(?P<address>[0-9A-Fa-f]{6,8})$")
+DATA_DEFINITION = re.compile(r"^[A-Za-z]+_(?P<address>[0-9A-Fa-f]{6,8})$")
+
+
+def same_address_data(symbol, defined):
+    """The one definition of read-only data at the retail address `symbol` names, under another prefix, else None. The code calls a table
+    `RO_002A3868` where the data file defines it as `D_002A3868`: one object at retail, and a zero-filled stand-in on a host when the link
+    does not see it. Read-only names only: a name for a variable the game writes must not alias a const definition."""
+    named = READ_ONLY_DATA_SYMBOL.match(symbol)
+    if named is None:
+        return None
+    address = int(named.group("address"), 16)
+    found = [name for name in defined if name != symbol and (match := DATA_DEFINITION.match(name)) is not None
+             and int(match.group("address"), 16) == address]
+    return found[0] if len(found) == 1 else None
+
+
 def address_definition(symbol, defined, address):
     """The one definition named with the retail address of `symbol` (`GTrunc_11D7F0` for GTrunc__Ff at 0x11D7F0), else None. It tells
     apart overloads that the names alone cannot (GTrunc of a float and of a double)."""
@@ -300,7 +324,7 @@ def suffixed_definition(symbol, defined, mangled_defined=None):
     return found[0] if len(found) == 1 else None
 
 
-def alias_target(symbol, defined, mangled_defined, methods, members=None, address=None):
+def alias_target(symbol, defined, mangled_defined, methods, members=None, address=None, renamed=None):
     """The one symbol a linkage mismatch should be an alias of, or None when it is ambiguous or not a mismatch.
 
     A call as C++ of a function defined as C aliases to that C name; a call as C of a function defined as C++ aliases to the
@@ -309,6 +333,10 @@ def alias_target(symbol, defined, mangled_defined, methods, members=None, addres
     exact = address_definition(symbol, defined, address)
     if exact is not None:
         return exact
+    if renamed and symbol in renamed:
+        found = named_definition(renamed[symbol], defined, mangled_defined)
+        if found is not None:
+            return found
     constructor = constructor_definition(symbol, defined)
     if constructor is not None:
         return constructor
@@ -352,6 +380,11 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
         found = methods.get((parts[-1], parts[-2]))
         if found:
             return CATEGORY_MISMATCH, "called as a C++ method, defined as " + (found[0] if len(found) == 1 else "%d overloads" % len(found))
+    renamed = metadata.get("renamed", {}).get(symbol)
+    if renamed is not None:
+        found = named_definition(renamed, defined, mangled_defined)
+        if found is not None:
+            return CATEGORY_MISMATCH, "recorded under another name, defined as " + found
     constructor = constructor_definition(symbol, defined)
     if constructor is not None:
         return CATEGORY_MISMATCH, "a constructor called by its gcc 2.95 name, defined as " + constructor
@@ -429,7 +462,9 @@ def analyse(source, staged, out, left_out_files, target=TARGET):
         category, detail = classify(symbol, defined, mangled_defined, host_names, metadata, set(failed), left_out_files, methods, members)
         row = {"symbol": symbol, "category": category, "detail": detail, "units": referenced_by[symbol], "alias": ""}
         if category == CATEGORY_MISMATCH:
-            row["alias"] = alias_target(symbol, defined, mangled_defined, methods, members, metadata["address"]) or ""
+            row["alias"] = alias_target(symbol, defined, mangled_defined, methods, members, metadata["address"], metadata.get("renamed")) or ""
+        if category == CATEGORY_DATA:
+            row["data_alias"] = same_address_data(symbol, defined) or ""
         missing.append(row)
     return {"units": len(units), "objects": len(objects), "failed": failed, "defined": len(defined), "missing": missing}
 

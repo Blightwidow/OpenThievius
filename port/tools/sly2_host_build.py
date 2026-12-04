@@ -112,7 +112,7 @@ def without_host_replaced(objects, build):
     kept = []
     for obj in objects:
         defined, _ = link_report.read_symbols(nm, obj, sys.platform == "darwin")
-        replaced = sorted(name for name in defined if name in host_names)
+        replaced = sorted(name for name in defined if name in host_names or link_report.mangled_base(name) in host_names)
         if replaced:
             print("host replaces %s (%s)" % (Path(obj).name, ", ".join(replaced[:3])))
         else:
@@ -145,8 +145,10 @@ def rename_duplicates(objects, build, staged):
             flags += ["-D%s=%s_%s" % (base, base, relative.as_posix().replace(".", "_").replace("-", "_"))]
             print("renaming %s in %s" % (base, relative))
         language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
+        language += link_report.WRITABLE_RODATA if relative.parts[0] == "rodata" else []
         done = subprocess.run([clang, "-c", "-O0", "-w", "-fno-exceptions", "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0",
-                               "-I", str(staged / "include"), "-I", str(staged / "src"), *flags, *language, str(unit), "-o", obj],
+                               "-I", str(staged / "include"), "-I", str(staged / "src"), *flags,
+                               *(["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []), *language, str(unit), "-o", obj],
                               capture_output=True, text=True)
         assert done.returncode == 0, done.stderr[:1500]
         result.append(obj)
@@ -191,6 +193,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     with open(build / "aliases.c", "a") as handle:
         for name, target in aliases:
             handle.write('SLY2_ALIAS("%s", "%s");\n' % (name, target))
+    data_aliases = tuple(data_aliases) + tuple((row["symbol"], row["data_alias"]) for row in result["missing"] if row.get("data_alias"))
     needed = {row["symbol"] for row in result["missing"]}
     already = (build / "aliases.c").read_text()  # a mismatch the link report settled itself is not aliased twice
     data_aliases = tuple((name, target) for name, target in data_aliases if name in needed and 'SLY2_ALIAS("%s"' % name not in already)
