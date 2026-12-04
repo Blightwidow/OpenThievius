@@ -121,6 +121,27 @@ void func_00242E48(void*) {}
 
 }  // extern "C"
 
+extern "C" float RadNormalize__Ff(float angle);
+
+extern "C" void DecomposeSphere(__int128 vector, float* yaw, float* pitch, float* distance) {
+    float lanes[4];
+    std::memcpy(lanes, &vector, sizeof(lanes));
+    const float x = lanes[0];
+    const float y = lanes[1];
+    const float z = lanes[2];
+    // the vector unit squares and adds in single precision: (x*x + y*y) first, then z*z on top
+    const float horizontal_squared = x * x + y * y;
+    const float horizontal = std::sqrt(std::fabs(horizontal_squared));
+    if (yaw != nullptr) *yaw = RadNormalize__Ff(static_cast<float>(std::atan2(static_cast<double>(y), static_cast<double>(x))));
+    if (pitch != nullptr) *pitch = RadNormalize__Ff(static_cast<float>(std::atan2(static_cast<double>(z), static_cast<double>(horizontal))));
+    if (distance != nullptr) {
+        const float squared_x = x * x;
+        const float squared_y = y * y;
+        const float squared_z = z * z;
+        *distance = std::sqrt(std::fabs((squared_x + squared_y) + squared_z));
+    }
+}
+
 namespace {
 
 // A vector unit's vdiv by a zero divisor leaves the largest finite float, signed like the dividend over the divisor.
@@ -212,6 +233,16 @@ int OSTRM::CbWrite(void* source, int count) {
 struct MATRIX4 {
     float element[16];
 };
+
+struct MATRIX3Q { __int128 row[3]; };
+
+extern "C" void* LoadRotateMatrixRad(void* matrix, __int128 axis, float radians);
+
+extern "C" MATRIX3Q LoadRotateMatrixRadByValue(__int128 axis, float radians) {
+    MATRIX3Q rows;
+    LoadRotateMatrixRad(&rows, axis, radians);
+    return rows;
+}
 
 extern "C" MATRIX4 InvertMatrix4AffineByValue(const MATRIX4* source) {
     MATRIX4 inverse;
