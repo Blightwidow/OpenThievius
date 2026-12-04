@@ -74,13 +74,15 @@ int main(int argument_count, char **arguments) {
     const char *disc = getenv("SLY2_DISC");
     bool show = getenv("SLY2_SHOW") != nullptr;
     long long seconds = 0;
+    bool threads = false;
     const char *screenshot = nullptr;
     for (int index = 1; index < argument_count; index++) {
         if (!strcmp(arguments[index], "--disc") && index + 1 < argument_count) disc = arguments[++index];
         else if (!strcmp(arguments[index], "--show")) show = true;
+        else if (!strcmp(arguments[index], "--threads")) threads = true;
         else if (!strcmp(arguments[index], "--screenshot") && index + 1 < argument_count) screenshot = arguments[++index];
         else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
-        else { say("usage: sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm]%s%lld\n", "", 0); return 2; }
+        else { say("usage: sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm] [--threads]%s%lld\n", "", 0); return 2; }
     }
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
@@ -126,5 +128,17 @@ int main(int argument_count, char **arguments) {
     say("vblanks %s%lld\n", "", (long long)driver.vblanks());
     say("presented %s%lld\n", "", (long long)driver.presented());
     if (screenshot) write_screenshot(screenshot);
+    if (threads) {
+        say("gs quadwords %s%lld\n", "", (long long)sly2_host_gs_quadwords());
+        say("draws in the last frame %s%lld\n", "", (long long)window->last_draws());
+        uint64_t sectors = 0;
+        uint32_t last_lsn = 0;
+        long long reads = (long long)sly2_host_cd_reads(&sectors, &last_lsn);
+        say("cd reads %s%lld\n", "", reads);
+        say("cd sectors %s%lld\n", "", (long long)sectors);
+        say("cd last lsn %s%lld\n", "", (long long)last_lsn);
+        sly2_host_dump_threads(stdout);
+    }
+    fflush(stdout);
     _exit(0);
 }

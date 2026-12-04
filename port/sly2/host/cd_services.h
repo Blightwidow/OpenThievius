@@ -22,6 +22,7 @@ extern "C" {
 int sly2_host_cd_open(const char *image_path); /* 0, or -1 if the image cannot be opened or is not a disc image */
 void sly2_host_cd_close(void);
 uint32_t sly2_host_cd_sector_count(void);
+uint64_t sly2_host_cd_reads(uint64_t *sectors, uint32_t *last_lsn); /* calls of sceCdRead so far, the sectors asked for, the last start sector */
 
 /* the calls */
 int sceCdRead(uint32_t lsn, uint32_t sectors, void *buffer, const void *read_mode); /* the mode is three bytes (retries, spindle, data pattern) and unused */

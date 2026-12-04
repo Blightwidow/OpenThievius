@@ -130,6 +130,10 @@ uint64_t TickReadCount(void); /* the CPU cycle counter, 294.912 MHz */
 void FlushCache(int mode);    /* the host has no caches to flush */
 int GetMemorySize(void);
 
+/* the port's diagnostics: one line per guest thread (id, state, priority, entry, the semaphore it waits on and that semaphore's
+   count) to a stdio stream; what a run that does not stop is waiting for */
+void sly2_host_dump_threads(void *stdio_stream);
+
 #ifdef __cplusplus
 }
 #endif

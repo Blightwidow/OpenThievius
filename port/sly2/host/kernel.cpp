@@ -3,9 +3,12 @@
 
 #include "kernel.h"
 
+#include <dlfcn.h>
 #include <pthread.h>
 
+#include <algorithm>
 #include <array>
+#include <cstdio>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -13,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -39,6 +43,7 @@ struct Thread {
     void* argument = nullptr;
     int wakeup_count = 0;
     int waiting_semaphore = 0;
+    const void* waiting_from = nullptr;  // the caller of the WaitSema the thread is blocked in (diagnostics)
     bool delaying = false;  // waiting for a timer, not a semaphore
     bool wait_failed = false;
     unsigned generation = 0;  // changes when the thread starts, ends or is terminated: an older host thread must leave
@@ -50,6 +55,10 @@ struct Semaphore {
     int count = 0;
     int max_count = 0;
     int initial_count = 0;
+    const void* created_from = nullptr;  // the caller of CreateSema (diagnostics)
+    const void* last_signal_from = nullptr;  // the caller of the last SignalSema (diagnostics)
+    long signals = 0;  // calls of SignalSema and iSignalSema, and of WaitSema (diagnostics)
+    long waits = 0;
     std::deque<Thread*> waiters;
 };
 
@@ -85,6 +94,7 @@ bool g_timer_thread_started = false;
 
 thread_local Thread* t_self = nullptr;
 thread_local bool t_in_interrupt = false;
+thread_local const void* t_signal_from = nullptr;
 
 using Lock = std::unique_lock<std::mutex>;
 
@@ -436,6 +446,8 @@ int signal(int semaphore_id, bool from_interrupt) {
         return kErrorUnknownId;
     }
     Semaphore& semaphore = found->second;
+    ++semaphore.signals;
+    semaphore.last_signal_from = t_signal_from;
     if (!semaphore.waiters.empty()) {
         Thread* waiter = semaphore.waiters.front();
         semaphore.waiters.pop_front();
@@ -698,6 +710,7 @@ int CreateSema(void* param) {
     semaphore.id = id;
     semaphore.count = semaphore.initial_count = parameters->initCount;
     semaphore.max_count = parameters->maxCount;
+    semaphore.created_from = __builtin_return_address(0);
     return id;
 }
 
@@ -719,8 +732,8 @@ int DeleteSema(int semaphore_id) {
     return 0;
 }
 
-int SignalSema(int semaphore) { return signal(semaphore, false); }
-int iSignalSema(int semaphore) { return signal(semaphore, true); }
+int SignalSema(int semaphore) { t_signal_from = __builtin_return_address(0); return signal(semaphore, false); }
+int iSignalSema(int semaphore) { t_signal_from = __builtin_return_address(0); return signal(semaphore, true); }
 
 int WaitSema(int semaphore_id) {
     Lock lock(g_mutex);
@@ -730,12 +743,14 @@ int WaitSema(int semaphore_id) {
         return kErrorUnknownId;
     }
     Semaphore& semaphore = found->second;
+    ++semaphore.waits;
     if (semaphore.count > 0) {
         --semaphore.count;
         return semaphore_id;
     }
     semaphore.waiters.push_back(self);
     self->waiting_semaphore = semaphore_id;
+    self->waiting_from = __builtin_return_address(0);
     self->wait_failed = false;
     block(lock, self, State::Waiting);
     return self->wait_failed ? kErrorUnknownId : semaphore_id;
@@ -743,6 +758,45 @@ int WaitSema(int semaphore_id) {
 
 // The status the game reads: current count, maximum, initial count, threads waiting, then the attribute and option words
 // (the layout the matched C declares for it; only the count is used there). The attribute and option are not kept.
+static std::string symbol_of(const void* address) {
+    Dl_info symbol{};
+    if (address == nullptr || !dladdr(address, &symbol) || symbol.dli_sname == nullptr) return "?";
+    char text[512];
+    std::snprintf(text, sizeof text, "%s+%#lx", symbol.dli_sname, static_cast<unsigned long>(static_cast<const char*>(address) - static_cast<const char*>(symbol.dli_saddr)));
+    return text;
+}
+
+void sly2_host_dump_threads(void* stdio_stream) {
+    FILE* stream = static_cast<FILE*>(stdio_stream);
+    Lock lock(g_mutex);
+    static const char* const names[] = {"dormant", "ready", "running", "waiting", "sleeping", "suspended", "waiting+suspended"};
+    std::vector<const Thread*> ordered;
+    for (const auto& entry : g_threads) ordered.push_back(entry.second.get());
+    std::sort(ordered.begin(), ordered.end(), [](const Thread* left, const Thread* right) { return left->id < right->id; });
+    for (const Thread* thread : ordered) {
+        Dl_info symbol{};
+        const bool named = thread->entry != nullptr && dladdr(reinterpret_cast<void*>(thread->entry), &symbol) && symbol.dli_sname != nullptr;
+        std::fprintf(stream, "thread %2d %-17s priority %3d entry %s (%p)", thread->id, names[static_cast<int>(thread->state)], thread->priority,
+                     named ? symbol.dli_sname : "?", reinterpret_cast<void*>(thread->entry));
+        if (thread->delaying) std::fprintf(stream, " in a delay");
+        if (thread->waiting_semaphore != 0) {
+            const auto semaphore = g_semaphores.find(thread->waiting_semaphore);
+            std::fprintf(stream, " on semaphore %d (count %d)", thread->waiting_semaphore,
+                         semaphore == g_semaphores.end() ? -1 : semaphore->second.count);
+            std::fprintf(stream, ", waiting in %s, created in %s", symbol_of(thread->waiting_from).c_str(),
+                         semaphore == g_semaphores.end() ? "?" : symbol_of(semaphore->second.created_from).c_str());
+        }
+        std::fprintf(stream, "\n");
+    }
+    std::vector<const Semaphore*> semaphores;
+    for (const auto& entry : g_semaphores) semaphores.push_back(&entry.second);
+    std::sort(semaphores.begin(), semaphores.end(), [](const Semaphore* left, const Semaphore* right) { return left->id < right->id; });
+    for (const Semaphore* semaphore : semaphores)
+        std::fprintf(stream, "semaphore %2d count %d/%d waits %ld signals %ld created in %s, last signalled from %s\n", semaphore->id, semaphore->count,
+                     semaphore->max_count, semaphore->waits, semaphore->signals, symbol_of(semaphore->created_from).c_str(),
+                     symbol_of(semaphore->last_signal_from).c_str());
+}
+
 int ReferSemaStatus(int semaphore_id, void* status) {
     Lock lock(g_mutex);
     enter(lock);
