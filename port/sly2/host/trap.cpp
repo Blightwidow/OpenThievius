@@ -3,7 +3,8 @@
 
 #include "trap.h"
 
-#include "call_trace.h"
+// A program that does not link the call trace (the small test programs) has no dump to write: this empty one is weak and call_trace.cpp's replaces it.
+extern "C" __attribute__((weak)) int sly2_host_call_trace_dump(const char*) { return 0; }
 
 #include <execinfo.h>
 #include <signal.h>
@@ -37,7 +38,9 @@ void CrashBoundary(int signal_number) {
     backtrace_symbols_fd(frames, backtrace(frames, 32), 2);  // where it happened (not strictly signal-safe, and the program is leaving anyway)
     // A run built with SLY2_TRACE_CALLS that names a file in SLY2_CALLS_ON_CRASH leaves the functions it had called there, as --calls does
     // at a normal end (the order of the first call, with the frame; not signal-safe either).
-    if (const char* path = getenv("SLY2_CALLS_ON_CRASH")) sly2_host_call_trace_dump(path);
+    if (const char* path = getenv("SLY2_CALLS_ON_CRASH")) {
+        sly2_host_call_trace_dump(path);
+    }
     _exit(128 + signal_number);
 }
 
