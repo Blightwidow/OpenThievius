@@ -284,15 +284,21 @@ def placeholder_data(text, relative):
 # Retail's InvertMatrix4Affine takes the result's address in the first argument register, so a caller either passes two pointers (a void
 # function) or writes `MATRIX4 InvertMatrix4Affine(const MATRIX4 *)` and the compiler passes the hidden result pointer there. A host has
 # two conventions for these and one symbol cannot serve both: a unit that declares the by-value form calls InvertMatrix4AffineByValue.
-INVERSE_BY_VALUE = re.compile(r"^(?:extern \"C\" )?(?:MATRIX4|M4)\s+InvertMatrix4Affine\(", re.MULTILINE)
-INVERSE_NAME = re.compile(r"\bInvertMatrix4Affine\b")
+# The same holds for any function that returns a matrix of quadwords by value: retail passes the result's address in the first argument
+# register, an arm64 host in x8. The by-value declarations name the host's wrapper (backfills.h), the pointer ones keep the game's function.
+BY_VALUE_RETURNS = (("(?:MATRIX4|M4)", "InvertMatrix4Affine"), ("MATRIX3Q", "LoadRotateMatrixRad"))
+BY_VALUE_DECLARATIONS = tuple((re.compile(r"^(?:extern \"C\" )?%s\s+%s\(" % (type_name, name), re.MULTILINE), re.compile(r"\b%s\b" % name), name)
+                              for type_name, name in BY_VALUE_RETURNS)
 
 
 def inverse_by_value(text):
-    """(text, number of names changed): the by-value inverse's callers use the host's by-value function."""
-    if INVERSE_BY_VALUE.search(text) is None:
-        return text, 0
-    return INVERSE_NAME.subn("InvertMatrix4AffineByValue", text)
+    """(text, number of names changed): callers that declare a by-value matrix result use the host's by-value function."""
+    total = 0
+    for declaration, name_pattern, name in BY_VALUE_DECLARATIONS:
+        if declaration.search(text) is not None:
+            text, count = name_pattern.subn(name + "ByValue", text)
+            total += count
+    return text, total
 
 
 def adapt_unit(text, relative):

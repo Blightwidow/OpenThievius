@@ -74,6 +74,14 @@ class RewriteTest(unittest.TestCase):
         text, count = stage_sly2.inverse_by_value("MATRIX4 InvertMatrix4Affine(const MATRIX4 *);\nx = InvertMatrix4Affine(&m);\n")
         self.assertEqual((text.count("InvertMatrix4AffineByValue"), count), (2, 2))
 
+    def test_a_unit_that_returns_the_rotation_rows_by_value_calls_the_by_value_function(self):
+        text, count = stage_sly2.inverse_by_value("MATRIX3Q LoadRotateMatrixRad(QW axis, float rad);\nMATRIX3Q m = LoadRotateMatrixRad(a, 1.0f);\n")
+        self.assertEqual((text.count("LoadRotateMatrixRadByValue"), count), (2, 2))
+
+    def test_a_unit_that_passes_a_rotation_result_pointer_keeps_the_name(self):
+        text, count = stage_sly2.inverse_by_value('extern "C" void LoadRotateMatrixRad(M3 *, float, QW);\n')
+        self.assertEqual(count, 0)
+
     def test_a_unit_that_passes_two_pointers_keeps_the_inverse_name(self):
         text, count = stage_sly2.inverse_by_value("void InvertMatrix4Affine(float *, float *);\n")
         self.assertEqual(count, 0)

@@ -58,9 +58,20 @@ int FInvertMatrix__FiPfT1(int stride, int count, float *source, float *inverse);
    The fourth lane of a row is what the vector unit leaves there: the cross product writes x, y and z only. */
 void BuildFrustrum(float horizontal, float vertical, const float *matrix, float *planes);
 
+/* A vector as angles and a length (0x11EFB0). `vector` is a quadword whose first three floats are x, y and z (the fourth is ignored);
+   each of the three results is written only when its pointer is not null. Yaw is the angle of (x, y) from the x axis, atan2(y, x), pitch is
+   atan2(z, length of (x, y)), and both go through RadNormalize (0x11CF60) before they are stored; distance is the length of (x, y, z). */
+void DecomposeSphere(__int128 vector, float *yaw, float *pitch, float *distance);
+
 /* the same for callers that take the inverse as a return value (backfills.cpp defines MATRIX4 and the function) */
 struct MATRIX4;
 struct MATRIX4 InvertMatrix4AffineByValue(const struct MATRIX4 *matrix);
+
+/* The rotation about an axis by an angle in radians (0x11B500), for the callers that take the three rows by value: retail returns them through a
+   hidden address in the first argument register, a host in another, so the staging sends those callers here and this calls the game's
+   pointer form. */
+struct MATRIX3Q;
+struct MATRIX3Q LoadRotateMatrixRadByValue(__int128 axis, float radians);
 
 #ifdef __cplusplus
 }
