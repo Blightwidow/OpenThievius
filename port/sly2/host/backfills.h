@@ -39,6 +39,29 @@ void StaticInitializeSidebagSlotheaps_thunk(void);
 void func_0015CD48(void);
 void InitStaticBitmapB_thunk(void);
 
+/* The inverse of an affine matrix (0x11C318, vector unit code: the decompilation has no C for it). Both are 4 x 4 float matrices in rows
+   of four floats: the first three rows hold the linear part (the fourth float of each is 0), the fourth row the translation (its fourth
+   float is 1). The linear part's inverse is the transposed cofactors (the cross products of its rows) divided by the determinant, the
+   inverse's translation is the negated translation carried through it; the inverse's fourth column is 0, 0, 0, 1. A singular matrix
+   divides by zero as the vector unit does (an infinity of the sign of the numerator, or not a number). */
+void InvertMatrix4Affine(float *inverse, const float *matrix);
+/* Inversion of a square matrix of floats (0x11C500: the decompilation has a draft that does not match retail's instructions). `count` is
+   the matrix's size and `stride` its row length in floats; `source` is left alone and the inverse is written to `inverse` with the same
+   stride. Gauss-Jordan elimination with the largest pivot of the column; it gives up when the pivot is smaller than 0.0001 in magnitude
+   (the draft's threshold), leaving `inverse` partly written. Returns 1 for an inverse, 0 for none. The wider declarations some callers
+   write (four ints) are retyped by the staging (port/tools/stage_sly2.py TYPED_EDITS). */
+int FInvertMatrix__FiPfT1(int stride, int count, float *source, float *inverse);
+
+/* The four side planes of a camera's view frustum (0x14DA08). `matrix` holds three rows of four floats (the camera's axes), `planes` receives
+   four rows. Each plane normal is a cross product of one axis with a normalised mix of two others: row 0 is axis 2 x unit(axis 0 + axis 1 * horizontal),
+   row 1 is unit(axis 0 - axis 1 * horizontal) x axis 2, row 2 is unit(axis 0 + axis 2 * vertical) x axis 1, row 3 is axis 1 x unit(axis 0 - axis 2 * vertical).
+   The fourth lane of a row is what the vector unit leaves there: the cross product writes x, y and z only. */
+void BuildFrustrum(float horizontal, float vertical, const float *matrix, float *planes);
+
+/* the same for callers that take the inverse as a return value (backfills.cpp defines MATRIX4 and the function) */
+struct MATRIX4;
+struct MATRIX4 InvertMatrix4AffineByValue(const struct MATRIX4 *matrix);
+
 #ifdef __cplusplus
 }
 #endif

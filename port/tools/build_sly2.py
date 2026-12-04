@@ -24,6 +24,10 @@ PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 # Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
 # the host's C definitions answer them.
 ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
+           # the matrix inversions call FInvertMatrix as a C++ function of two ints and two pointers; the host defines it as C
+           ("_Z21FInvertMatrix__FiPfT1iiPvS_", "FInvertMatrix__FiPfT1"),
+           # CloneCloth declares the by-value matrix inverse as a C++ function (no extern "C"); the staging renames it, the host defines it as C.
+           ("_Z26InvertMatrix4AffineByValuePK7MATRIX4", "InvertMatrix4AffineByValue"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
