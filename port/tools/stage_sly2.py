@@ -228,6 +228,21 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
+    # InitXfm_file.cpp declares g_2a2dd0 twice, once with C++ linkage and once extern "C": a host compiler refuses (config/us/host_syntax.tsv).
+    "alo-lo/InitXfm_file.cpp": [
+        (r"(?m)^extern QW g_2a2dd0;", 'extern "C" QW g_2a2dd0;', 1),
+    ],
+    # cmhost.h binds each retail function to an alias with an asm label: macOS puts an underscore in front of every C symbol, a label does not.
+    "include/cmhost.h": [
+        (r'#define CPHOST_ALIAS\(retail\) extern "C" void host_##retail\(void \*, void \*, void \*\) __asm__\(#retail\)',
+         '#ifdef __APPLE__\n#define CPHOST_LABEL(retail) "_" #retail\n#else\n#define CPHOST_LABEL(retail) #retail\n#endif\n'
+         '#define CPHOST_ALIAS(retail) extern "C" void host_##retail(void *, void *, void *) __asm__(CPHOST_LABEL(retail))', 1),
+    ],
+    # PvAllocCopyImpl takes the bytes to copy as an `int`, and DMAS_DetachCopy hands it a buffer: a pointer truncated to 32 bits on a host.
+    "slotheap/PvAllocSlotheapClearImpl_file.cpp": [
+        (r'extern "C" void CopyAb__FPvT0Ui\(void \*, int, int\);', 'extern "C" void CopyAb__FPvT0Ui(void *, const void *, unsigned);', 1),
+        (r"void \*PvAllocCopyImpl\(ALLOCATOR \*arg0, int arg1, int arg2, int arg3\)", "void *PvAllocCopyImpl(ALLOCATOR *arg0, int arg1, const void *arg2, int arg3)", 1),
+    ],
     # The matrix inversions take their two matrices as `s32`: a pointer truncated to 32 bits on a host. FInvertMatrix is the host's (backfills.h).
     "jsg/FInvertMatrix3_file.cpp": [
         (r"s32 FInvertMatrix__FiPfT1\(s32, s32, s32, s32\);", "s32 FInvertMatrix__FiPfT1(s32, s32, void *, void *);", 1),
@@ -510,6 +525,7 @@ def stage(source, out, classified):
             text, dropped = drop_layout_assertions(text)
             if dropped:
                 assertions_dropped[relative] = dropped
+            text, _ = apply_typed_edits(text, relative)
         (staged_root / relative).write_text(text)
 
     for name in HOST_HELPER_FILES[2:]:
