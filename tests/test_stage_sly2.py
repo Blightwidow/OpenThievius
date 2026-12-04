@@ -47,6 +47,14 @@ class SelectionTest(unittest.TestCase):
 
 
 class RewriteTest(unittest.TestCase):
+    def test_a_unit_that_returns_the_inverse_by_value_calls_the_by_value_function(self):
+        text, count = stage_sly2.inverse_by_value("MATRIX4 InvertMatrix4Affine(const MATRIX4 *);\nx = InvertMatrix4Affine(&m);\n")
+        self.assertEqual((text.count("InvertMatrix4AffineByValue"), count), (2, 2))
+
+    def test_a_unit_that_passes_two_pointers_keeps_the_inverse_name(self):
+        text, count = stage_sly2.inverse_by_value("void InvertMatrix4Affine(float *, float *);\n")
+        self.assertEqual(count, 0)
+
     def test_address_integers_become_pointer_wide_and_assertion_macros_are_defined(self):
         text = stage_sly2.widen_address_integers(TYPES)
         self.assertIn("typedef __INTPTR_TYPE__ sptr;", text)

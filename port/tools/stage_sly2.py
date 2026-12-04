@@ -133,10 +133,12 @@ HOST_SOUND_UNITS = (
 # against retail; it is used only while the matched file does not exist, and the report says so.
 # Three score 0 against retail in nonmatching/MANIFEST.tsv (their whole files do not compile yet, so they are not landed), and
 # OnDifficultyEvent, a typed draft that scores 65 (walled: retail keeps four saved registers, the draft five) but is behaviourally the function.
+# UpdateCmMat4 (score 93, a VU0 function: the draft follows the camera's matrices step by step with the shared vector helpers) builds the
+# camera's matrices, which InitCm needs before the first frame of a level.
 HOST_DRAFT_UNITS = ("sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp", "new_118d08/bevy_physics_point_118d08.cpp",
                     "new_1942f0/DtSolveJumpLaunch.cpp", "splice-pair-jump/ResetSaveKeepingOptions.cpp",
                     "new_154a80/OnDifficultyEvent.cpp", "new_161458/UpdatePlayTime.cpp", "new_147f40/fun_00147f40.cpp",
-                    "light-button/SetSndbankVolumeFactor.cpp")
+                    "light-button/SetSndbankVolumeFactor.cpp", "cm_14d478/UpdateCmMat4.cpp")
 
 
 # Every other near-miss draft that scores this low (nonmatching/MANIFEST.tsv: the instructions that still differ from retail's) is staged too, so
@@ -226,6 +228,12 @@ TYPED_EDITS = {
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
+    # The matrix inversions take their two matrices as `s32`: a pointer truncated to 32 bits on a host. FInvertMatrix is the host's (backfills.h).
+    "jsg/FInvertMatrix3_file.cpp": [
+        (r"s32 FInvertMatrix__FiPfT1\(s32, s32, s32, s32\);", "s32 FInvertMatrix__FiPfT1(s32, s32, void *, void *);", 1),
+        (r"void FInvertMatrix3__FP7MATRIX3T0\(s32 arg0, s32 arg1\)", "void FInvertMatrix3__FP7MATRIX3T0(void *arg0, void *arg1)", 1),
+        (r"void FInvertMatrix4__FP7MATRIX4T0\(s32 arg0, s32 arg1\)", "void FInvertMatrix4__FP7MATRIX4T0(void *arg0, void *arg1)", 1),
+    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
@@ -273,12 +281,29 @@ def placeholder_data(text, relative):
     return text, count
 
 
+# Retail's InvertMatrix4Affine takes the result's address in the first argument register, so a caller either passes two pointers (a void
+# function) or writes `MATRIX4 InvertMatrix4Affine(const MATRIX4 *)` and the compiler passes the hidden result pointer there. A host has
+# two conventions for these and one symbol cannot serve both: a unit that declares the by-value form calls InvertMatrix4AffineByValue.
+INVERSE_BY_VALUE = re.compile(r"^(?:extern \"C\" )?(?:MATRIX4|M4)\s+InvertMatrix4Affine\(", re.MULTILINE)
+INVERSE_NAME = re.compile(r"\bInvertMatrix4Affine\b")
+
+
+def inverse_by_value(text):
+    """(text, number of names changed): the by-value inverse's callers use the host's by-value function."""
+    if INVERSE_BY_VALUE.search(text) is None:
+        return text, 0
+    return INVERSE_NAME.subn("InvertMatrix4AffineByValue", text)
+
+
 def adapt_unit(text, relative):
     """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
     counts = {}
     text, count = placeholder_data(text, relative)
     if count:
         counts["placeholder data"] = count
+    text, count = inverse_by_value(text)
+    if count:
+        counts["by-value matrix inverse"] = count
     text, count = GCC_MIN_MAX.subn(lambda match: "((%s %s %s) ? %s : %s)" % (
         match.group(1), "<" if match.group(2) == "<?" else ">", match.group(3), match.group(1), match.group(3)), text)
     if count:
