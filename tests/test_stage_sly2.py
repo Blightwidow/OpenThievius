@@ -46,6 +46,29 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual(staged, {"a.cpp": 1})
 
 
+class ClassTableTest(unittest.TestCase):
+    def records(self):
+        base, size = stage_sly2.CLASS_TABLE_ADDRESS, stage_sly2.CLASS_TABLE_SIZE
+        records = {base: ["0", "0", "199", "16", "0"]}
+        for index in range(1, stage_sly2.CLASS_TABLE_COUNT - 1):
+            records[base + index * size] = ["(void *)D_%08X" % base, "(void *)%d" % index, "(void *)%d" % (index + 1), "(void *)32", "(void *)func_%08X" % index]
+        return records
+
+    def test_a_parent_record_becomes_an_element_of_the_array(self):
+        text = stage_sly2.class_table_unit(self.records(), ["(void *)D_002BAAE8", "(void *)198", "(void *)199", "(void *)64", "(void *)func_000000C6"])
+        self.assertIn("{&D_002BAAE8[0], 1, 2, 32, (void *(*)(void))func_00000001},", text)
+
+    def test_every_record_but_the_first_and_last_is_aliased_into_the_array(self):
+        text = stage_sly2.class_table_unit(self.records(), ["0", "198", "199", "64", "0"])
+        self.assertEqual(text.count(".set "), stage_sly2.CLASS_TABLE_COUNT - 2)
+
+    def test_a_gap_in_the_records_is_refused(self):
+        records = self.records()
+        del records[stage_sly2.CLASS_TABLE_ADDRESS + stage_sly2.CLASS_TABLE_SIZE]
+        with self.assertRaises(AssertionError):
+            stage_sly2.class_table_unit(records, ["0", "198", "199", "64", "0"])
+
+
 class RewriteTest(unittest.TestCase):
     def test_a_unit_that_returns_the_inverse_by_value_calls_the_by_value_function(self):
         text, count = stage_sly2.inverse_by_value("MATRIX4 InvertMatrix4Affine(const MATRIX4 *);\nx = InvertMatrix4Affine(&m);\n")
