@@ -230,6 +230,21 @@ woke `SendDmaSyncGsFinish`; `BlendPrevFrame` returned and its stack was reused b
 transfer has been read to its end: 12 of 12 whole-game runs present 1799 of 1800 frames with no DMA warning (it varied from 141 to 1799 before).
 Nothing to change in the decompilation for it.
 
+## The camera manager has two layouts on a 64-bit host
+
+Found when the whole-game run reached `SetCmPolicy` (`InitCm`, the first frame of the level load). `CM_Construct` is C and writes through
+`cplcy.h`'s C view of `CM`; everything else reads `cm.h`'s C++ `CM : BASIC`. On the PS2 the two are one layout (retail's 4-byte pointers).
+On a 64-bit host they are not: a C file that includes `cplcy.h` gets `offsetof(CM, cpman) == 944` and `offsetof(CM, vtable) == 24`, a C++ file
+gets `cpman` at 1104 and the vptr at 0 (clang, x86-64 and arm64 alike). `CM_Construct` and `InitCpman` run (the call trace shows them), and the
+camera manager the C++ side reads is still all zero.
+
+What the port did meanwhile: `SetCmPolicy` has host code over the real `CM`, `CPR` and `CPLCY` types, and calls the policy's virtuals through the
+vtable the C code stored (`{delta, function}` pairs from slot 1), as the C++ view's vptr is never set.
+
+What would help, in order of preference: (1) one layout for both views, e.g. the C view of `CPLCY` and `CM` generated from the C++ class with the
+vptr first, so `CM_Construct` and `InitCpman` write where the C++ code reads; (2) `CM_Construct` and the `Init*` functions of the policies as
+C++ constructors of the real classes. Either way the same applies to every class whose constructor is C (`CPTN`, `CPLOOK`, `CPLCYCAMOBJ`, ...).
+
 ## What the port can offer back
 
 - `port/tools/width_debt.py --game sly2` and `stage_sly2.py --check` list the remaining cast sites and which units fail for what; both run
