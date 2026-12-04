@@ -21,6 +21,8 @@ constexpr int kDiskNotReady = 6;
 std::mutex g_mutex;
 std::unique_ptr<openrac::DiscReader> g_reader;  // the image reader shared with the other ports (runtime/disc_reader.cpp)
 int g_error = kErrorNone;
+std::uint64_t g_read_calls = 0, g_read_sectors = 0;
+std::uint32_t g_last_lsn = 0;
 
 }  // namespace
 
@@ -48,8 +50,18 @@ std::uint32_t sly2_host_cd_sector_count(void) {
     return g_reader ? g_reader->sectors() : 0;
 }
 
+std::uint64_t sly2_host_cd_reads(std::uint64_t* sectors, std::uint32_t* last_lsn) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    *sectors = g_read_sectors;
+    *last_lsn = g_last_lsn;
+    return g_read_calls;
+}
+
 int sceCdRead(std::uint32_t lsn, std::uint32_t sectors, void* buffer, const void*) {
     std::lock_guard<std::mutex> lock(g_mutex);
+    ++g_read_calls;  // diagnostics: what the game asked for, failures included
+    g_read_sectors += sectors;
+    g_last_lsn = lsn;
     if (!g_reader) {
         g_error = kErrorNoDisc;
         return 0;
