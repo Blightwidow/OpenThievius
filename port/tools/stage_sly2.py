@@ -424,7 +424,8 @@ def class_table_unit(records, last_record_words):
              '#include "classinfo.h"', 'extern "C" {']
     lines += ["void %s(void);" % name for name in sorted(functions)]
     lines += ["CLASSINFO D_002BAAE8[%d] = {" % CLASS_TABLE_COUNT] + rows + ["};", "}",
-              "static_assert(sizeof(CLASSINFO) == %d, \"the aliases below assume this record size\");" % CLASS_HOST_RECORD_SIZE]
+              "/* the aliases below assume this record size (checked by a typedef: the units build as C++98) */",
+              "typedef char class_record_size_check[sizeof(CLASSINFO) == %d ? 1 : -1];" % CLASS_HOST_RECORD_SIZE]
     lines += ['#ifdef __APPLE__', '#define SLY2_PREFIX "_"', '#else', '#define SLY2_PREFIX ""', '#endif']
     for address in sorted(records):
         index = (address - CLASS_TABLE_ADDRESS) // CLASS_TABLE_SIZE
