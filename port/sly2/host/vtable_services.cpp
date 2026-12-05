@@ -4,6 +4,7 @@
 // vptr at the start of the object that points at the functions in slot order. Where the game's code stores a retail table into an object that C++ code
 // then calls through a virtual, this makes the host's table from the retail one and stores it in the vptr.
 
+#include <stdlib.h>
 #include <unistd.h>
 
 #include "vtable_services.h"
@@ -39,4 +40,34 @@ extern "C" void sly2_host_set_vptr(void* object, void* const* retail) {
     }
     built[used++] = retail;
     *static_cast<void***>(object) = table + 2;
+}
+
+// The same for a table whose length is known (`words` entries, from its definition): every slot of the class, not the first few.
+extern "C" void sly2_host_set_vptr_sized(void* object, void* const* retail, int words) {
+    static constexpr int kLimit = 256;
+    static void* const* built[kLimit];
+    static void** tables[kLimit];
+    static int used = 0;
+    for (int index = 0; index < used; ++index) {
+        if (built[index] == retail) {
+            *static_cast<void***>(object) = tables[index] + 2;
+            return;
+        }
+    }
+    if (used == kLimit) Refuse("sly2: sly2_host_set_vptr_sized: out of host vtables\n");
+    int slots = words / 2 - 1;
+    void** table = static_cast<void**>(calloc(2 + slots, sizeof(void*)));
+    for (int slot = 1; slot <= slots; ++slot) {
+        if (retail[2 * slot] != nullptr) Refuse("sly2: sly2_host_set_vptr_sized: a vtable slot with a this adjustment has no host code\n");
+        table[2 + slot - 1] = retail[2 * slot + 1];
+    }
+    built[used] = retail;
+    tables[used++] = table;
+    *static_cast<void***>(object) = table + 2;
+}
+
+// A class factory's new object on a host: zeroed (the factory's own stores of retail's layout then land in zeros).
+extern "C" void* sly2_host_object(void* object, unsigned size) {
+    __builtin_memset(object, 0, size);
+    return object;
 }

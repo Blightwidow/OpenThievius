@@ -10,6 +10,12 @@ extern "C" {
 /* Store in the object's vptr a host vtable made from the game's table of {delta, function} pairs (the same table gives the same vtable). */
 void sly2_host_set_vptr(void *object, void *const *retail);
 
+/* The same for a table of `words` entries: all its slots. */
+void sly2_host_set_vptr_sized(void *object, void *const *retail, int words);
+
+/* A class factory's new object, zeroed. */
+void *sly2_host_object(void *object, unsigned size);
+
 #ifdef __cplusplus
 }
 #endif
