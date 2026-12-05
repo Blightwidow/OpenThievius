@@ -58,6 +58,10 @@ class ClassTableTest(unittest.TestCase):
         text = stage_sly2.class_table_unit(self.records(), ["(void *)D_002BAAE8", "(void *)198", "(void *)199", "(void *)64", "(void *)func_000000C6"])
         self.assertIn("{&D_002BAAE8[0], 1, 2, 32, (void *(*)(void))func_00000001},", text)
 
+    def test_the_unit_builds_as_cplusplus98(self):
+        text = stage_sly2.class_table_unit(self.records(), ["0", "198", "199", "64", "0"])
+        self.assertNotIn("static_assert", text)
+
     def test_every_record_but_the_first_and_last_is_aliased_into_the_array(self):
         text = stage_sly2.class_table_unit(self.records(), ["0", "198", "199", "64", "0"])
         self.assertEqual(text.count(".set "), stage_sly2.CLASS_TABLE_COUNT - 2)
@@ -295,7 +299,8 @@ class TypedEditsAgainstTheCheckoutTest(unittest.TestCase):
         if source is None:
             self.skipTest("needs a sly2-decomp checkout")
         for file, edits in stage_sly2.TYPED_EDITS.items():
-            _, applied = stage_sly2.apply_typed_edits((source / "src" / file).read_text(errors="replace"), file)
+            location = source / file if file.startswith("include/") else source / "src" / file
+            _, applied = stage_sly2.apply_typed_edits(location.read_text(errors="replace"), file)
             self.assertEqual(applied, len(edits), file)
 
 
