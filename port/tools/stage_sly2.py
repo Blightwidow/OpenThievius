@@ -336,6 +336,43 @@ def inverse_by_value(text):
     return text, total
 
 
+VTABLE_STORE = re.compile(r"(?:pvtbl|vtable|vtbl)\s*=\s*(D_[0-9A-F]{8})\s*;")
+VTABLE_DEFINITION = re.compile(r"^void \*(D_[0-9A-F]{8})\[(\d+)\]", re.M)
+FACTORY_ALLOCATION = re.compile(r"__builtin_new\((0x[0-9A-Fa-f]+|\d+)\)")
+FACTORY_RETURN = re.compile(r"^([ \t]*)return (\w+);", re.M)
+HOST_FACTORY_DECLARATIONS = (
+    "#ifdef __cplusplus\nextern \"C\" {\n#endif\n"
+    "void *sly2_host_object(void *, unsigned);\n"
+    "void sly2_host_set_vptr_sized(void *, void *const *, int);\n"
+    "#ifdef __cplusplus\n}\n#endif\n")
+
+
+def vtable_lengths(texts):
+    """{table name: words} of the vtables the data files define as `void *D_xxxxxxxx[words]`."""
+    return {match.group(1): int(match.group(2)) for text in texts for match in VTABLE_DEFINITION.finditer(text)}
+
+
+def host_factory(text, lengths):
+    """(text, rewrites) of a class factory written for retail's object (the vtable stored by hand at 0xC, then BASIC's two words cleared):
+    on a host the object has its vptr first, 8-byte pointers and a different size, so it is allocated twice as large and zeroed, and the
+    vptr is built from retail's table (the whole of it) just before the factory returns. Leaves a host form (`__mips__`) and unknown tables alone."""
+    stores = VTABLE_STORE.findall(text)
+    returns = list(FACTORY_RETURN.finditer(text))
+    if "__mips__" in text or not stores or not returns or stores[-1] not in lengths:
+        return text, 0
+    table = stores[-1]
+    sizes = FACTORY_ALLOCATION.findall(text)
+    if len(sizes) != 1:
+        return text, 0
+    text = FACTORY_ALLOCATION.sub(lambda match: "__builtin_new(%s * 2)" % match.group(1), text)
+    last = list(FACTORY_RETURN.finditer(text))[-1]  # the allocation's rewrite moved the text
+    # retail's stores (the vtable at 0xC, BASIC's two words) land inside the host object's own fields: clear them all, then set the vptr
+    call = "%ssly2_host_object(%s, %s * 2);\n%ssly2_host_set_vptr_sized(%s, (void *const *)%s, %d);\n" % (
+        last.group(1), last.group(2), sizes[0], last.group(1), last.group(2), table, lengths[table])
+    text = text[:last.start()] + call + text[last.start():]
+    return HOST_FACTORY_DECLARATIONS + text, 1
+
+
 def adapt_unit(text, relative):
     """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
     counts = {}
@@ -552,11 +589,18 @@ def stage(source, out, classified):
     for name in HOST_HELPER_FILES[2:]:
         shutil.copyfile(HOST_HELPERS / name, staged_root / "include" / name)
     unit_rewrites = collections.Counter()
+    lengths = vtable_lengths(read_source(file) for file in staged_data)
+    factory_path = source / "config" / "us" / "class_factories.tsv"
+    plain_factories = {row["source"] for row in sly2.read_tsv(factory_path) if row["shape"] == "plain"} if factory_path.is_file() else set()
     for file in list(staged_files) + staged_data:
         destination = staged_root / "src" / file
         destination.parent.mkdir(parents=True, exist_ok=True)
         original = read_source(file)
         edited, edits = apply_typed_edits(original, file)
+        if file in plain_factories:
+            edited, count = host_factory(edited, lengths)
+            if count:
+                unit_rewrites["host class factories"] += count
         text, counts = adapt_unit(edited, file)
         if edits:
             counts["typed edits"] = 1

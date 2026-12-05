@@ -162,6 +162,34 @@ class UnitRewriteTest(unittest.TestCase):
         self.assertEqual(counts, {"operator new size": 1, "game main renamed": 1})
 
 
+class HostFactoryTest(unittest.TestCase):
+    FACTORY = ("struct Obj { int first; int second; int pad0x8; void *vtable; };\n"
+               "extern \"C\" void *__builtin_new(unsigned int);\n"
+               "extern char D_002CE2F8[];\n"
+               "Obj *func_001129A8()\n{\n"
+               "    Obj *object = (Obj *)__builtin_new(0x70);\n"
+               "    object->vtable = D_002CE2F8;\n"
+               "    object->first = 0;\n"
+               "    return object;\n}\n")
+    LENGTHS = {"D_002CE2F8": 100}
+
+    def test_vtable_lengths_come_from_the_definitions(self):
+        text = "void *D_002CE2F8[100] = {0, 0};\nvoid *D_002D33A0[104] = {0};\nchar other[3];\n"
+        self.assertEqual(stage_sly2.vtable_lengths([text]), {"D_002CE2F8": 100, "D_002D33A0": 104})
+
+    def test_the_vptr_is_set_from_the_whole_table_after_the_stores(self):
+        text, count = stage_sly2.host_factory(self.FACTORY, self.LENGTHS)
+        self.assertEqual(count, 1)
+        self.assertIn("__builtin_new(0x70 * 2)", text)
+        self.assertLess(text.index("object->first = 0;"), text.index("sly2_host_object(object, 0x70 * 2);"))
+        self.assertLess(text.index("sly2_host_object(object, 0x70 * 2);"), text.index("sly2_host_set_vptr_sized(object, (void *const *)D_002CE2F8, 100);"))
+        self.assertLess(text.index("sly2_host_set_vptr_sized(object"), text.rindex("return object;"))
+
+    def test_a_host_form_or_an_unknown_table_is_left_alone(self):
+        self.assertEqual(stage_sly2.host_factory("#ifndef __mips__\n" + self.FACTORY, self.LENGTHS), ("#ifndef __mips__\n" + self.FACTORY, 0))
+        self.assertEqual(stage_sly2.host_factory(self.FACTORY, {}), (self.FACTORY, 0))
+
+
 class VariableArgumentsTest(unittest.TestCase):
     def adapt(self, text):
         return stage_sly2.adapt_unit(text, "sdk/example.c")
