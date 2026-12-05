@@ -199,9 +199,9 @@ int main(int argc, char **argv) {
     } else if (!strcmp(scenario, "delay")) {
         done = MakeSemaphore(0, 4);
         StartThread(Make(ReportThenFinish, 30), (void *)"worker ran during the delay");
-        uint64_t before = TickReadCount();
+        uint64_t before = sly2_host_count_register();
         int result = func_00235518(20000);
-        uint64_t elapsed = TickReadCount() - before;
+        uint64_t elapsed = sly2_host_count_register() - before;
         printf("delay returned %d, waited at least 20 ms %d\n", result, elapsed >= 20ull * 294912ull);
     } else if (!strcmp(scenario, "delay_wakes_a_higher_priority_thread_when_all_wait")) {
         done = MakeSemaphore(0, 4);
@@ -302,8 +302,8 @@ int main(int argc, char **argv) {
         _Exit(7);
         Say("not reached");
     } else if (!strcmp(scenario, "clock")) {
-        uint64_t first = TickReadCount();
-        uint64_t second = TickReadCount();
+        uint64_t first = sly2_host_count_register();
+        uint64_t second = sly2_host_count_register();
         printf("monotonic %d\n", second >= first);
         printf("memory %d\n", GetMemorySize());
         FlushCache(0);

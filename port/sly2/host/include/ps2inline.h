@@ -161,4 +161,15 @@ static inline void MultiplyUnsignedWide(u32 left, u32 right, u32 *high, u32 *low
     *low = (u32)product;
 }
 
+/* mfc0 Count: the EE's cycle counter, 294.912 MHz (callers mask it to 32 bits). A host reads the monotonic clock
+   (port/sly2/host/kernel.cpp), so the game's clock sees real time. */
+#ifdef __cplusplus
+extern "C" {
+#endif
+uint64_t sly2_host_count_register(void);
+#ifdef __cplusplus
+}
+#endif
+static inline uint64_t ReadCountRegister(void) { return sly2_host_count_register(); }
+
 #endif

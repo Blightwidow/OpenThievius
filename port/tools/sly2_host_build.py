@@ -190,6 +190,8 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     result = link_report.analyse(source, mini, build / "objects", set())  # the checkout's own records name the overloads by address
     assert allow_failed or not result["failed"], result["failed"]
     link_report.write_aliases(str(build / "aliases.c"), result)
+    settled = (build / "aliases.c").read_text()  # a name the link report aliased itself (its function now builds) is not aliased twice
+    aliases = tuple((name, target) for name, target in aliases if 'SLY2_ALIAS("%s"' % name not in settled)
     with open(build / "aliases.c", "a") as handle:
         for name, target in aliases:
             handle.write('SLY2_ALIAS("%s", "%s");\n' % (name, target))

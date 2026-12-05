@@ -126,7 +126,7 @@ void func_0023B3A8(void);
 void func_00239A40(unsigned address, int value);
 
 /* the machine */
-uint64_t TickReadCount(void); /* the CPU cycle counter, 294.912 MHz */
+uint64_t sly2_host_count_register(void); /* the CPU cycle counter, 294.912 MHz */
 void FlushCache(int mode);    /* the host has no caches to flush */
 int GetMemorySize(void);
 

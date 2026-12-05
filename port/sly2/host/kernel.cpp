@@ -837,7 +837,8 @@ int RemoveDmacHandler(int channel, int handler) { return remove_handler(Domain::
 int EnableDmac(int channel) { return set_enabled(Domain::Dmac, channel, true); }
 int DisableDmac(int channel) { return set_enabled(Domain::Dmac, channel, false); }
 
-uint64_t TickReadCount(void) {
+// The EE's Count register (294.912 MHz); the game's own TickReadCount(CLOCK *) reads it through ReadCountRegister (host ps2inline.h).
+uint64_t sly2_host_count_register(void) {
     const auto elapsed = std::chrono::steady_clock::now().time_since_epoch();
     const uint64_t nanoseconds = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count());
     return static_cast<uint64_t>((static_cast<unsigned __int128>(nanoseconds) * kTicksPerSecond) / 1000000000ull);
