@@ -23,9 +23,9 @@ void StaticInitClock(void) {
     constexpr std::size_t kTicks = 0x48;
     constexpr std::size_t kStartCount = 0x50;
 
-    const std::uint64_t start_count = TickReadCount();
+    const std::uint64_t start_count = sly2_host_count_register();
     std::memcpy(g_2dded0 + kStartCount, &start_count, sizeof start_count);
-    const std::uint64_t ticks = TickReadCount();
+    const std::uint64_t ticks = sly2_host_count_register();
     std::memcpy(g_2dded0 + kTicks, &ticks, sizeof ticks);
     const float one = 1.0f;
     for (int index = 0; index < kRateFactorCount; ++index) {

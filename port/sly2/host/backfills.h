@@ -10,9 +10,9 @@ extern "C" {
 #endif
 
 /* The game clock's start-up (0x14CFE0, in the whole file of InitClock). Retail reads the CPU's cycle counter into the
-   clock at +0x50, reads it again through TickReadCount into +0x48 (the tick count MarkClockTick differences), sets the
+   clock at +0x50, reads it again through sly2_host_count_register into +0x48 (the tick count MarkClockTick differences), sets the
    nine rate factors at +0x18, `rateCopy` at +0xC and `rate` at +0x8 to 1.0, and calls InitClock. The host reads the
-   counter through TickReadCount. The two tick fields are written at retail's offsets because the decompilation's
+   counter through sly2_host_count_register. The two tick fields are written at retail's offsets because the decompilation's
    CLOCK type does not hold them yet (MarkClockTick reads +0x48 the same way), so the clock object must be at least
    0x58 bytes. */
 void StaticInitClock(void);
