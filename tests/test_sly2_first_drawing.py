@@ -36,6 +36,10 @@ PROGRAM = build_tools.GS_DATA_ALIASES + r"""
 #include <string.h>
 #include <string>
 #include "display_driver.h"
+
+// the world search the game's OnGameLoad unit calls (the host's lives in world_services, which this program does not link); nothing here reaches it
+extern "C" int CploFindSwObjectsByClass(void*, unsigned, int, void*, int, void*) { return 0; }
+
 #include "display_window.h"
 #include "dma_address.h"
 #include "gs_bridge.h"

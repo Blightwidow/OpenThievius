@@ -17,6 +17,10 @@ PROGRAM = r"""
 #include "sdk_services.h"
 #include "backfills.h"
 
+// the game's own functions backfills.cpp calls, which this program does not link
+extern "C" float RadNormalize__Ff(float angle) { return angle; }
+extern "C" void* LoadRotateMatrixRad(void* matrix, __int128, float) { return matrix; }
+
 unsigned char g_2dded0[0x60];
 static int init_clock_calls;
 extern "C" void InitClock(int *clock) {
