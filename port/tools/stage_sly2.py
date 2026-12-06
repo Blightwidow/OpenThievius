@@ -102,6 +102,9 @@ LIBC_DECLARATIONS = {"fabsf": "float fabsf(float);", "strcpy": "char *strcpy(cha
 # a line shaped like a declaration of NAME (type words, stars, the name, an opening parenthesis), not a call or a return
 DECLARATION = (r"^[ \t]*(?:extern\s+(?:\"C\"\s+)?)?(?:static\s+)?(?!return\b|else\b|if\b|while\b|do\b|case\b|goto\b)"
                r"[A-Za-z_]\w*(?:\s+\w+)*[\s*]*\b%s\s*\(")
+# A loop with no body that waits on a global another thread or an interrupt sets (FlushFrames waits for the render thread's flag). The EE preempts it;
+# the host kernel switches threads and delivers interrupts only inside a kernel call, so the loop calls the host's poll to let them happen.
+EMPTY_POLL = re.compile(r"^([ \t]*while \([^()\n]*\)) \{[ \t]*\n[ \t]*\}[ \t]*$", re.MULTILINE)
 GCC_MIN_MAX = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\s*(<\?|>\?)\s*([A-Za-z_]\w*)(?![\w(\[.])")
 OPERATOR_NEW_SIZE = re.compile(r"\boperator new\(unsigned int (\w+)")
 GAME_MAIN = re.compile(r"^int main\(int (\w+), (?:int |char \*\*)(\w+)\)", re.MULTILINE)
@@ -386,6 +389,10 @@ def adapt_unit(text, relative):
         match.group(1), "<" if match.group(2) == "<?" else ">", match.group(3), match.group(1), match.group(3)), text)
     if count:
         counts["gcc min and max"] = count
+    text, count = EMPTY_POLL.subn(r"\1 { sly2_host_poll(); }", text)
+    if count:
+        counts["empty poll loops"] = count
+        text = ('extern "C" ' if relative.endswith(".cpp") else "") + "void sly2_host_poll(void);\n" + text
     text, count = OPERATOR_NEW_SIZE.subn(r"operator new(__SIZE_TYPE__ \1", text)
     if count:
         counts["operator new size"] = count
