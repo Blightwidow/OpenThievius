@@ -112,3 +112,126 @@ extern "C" void* BuildOrthonormalMatrixY__FP6VECTORT0P7MATRIX3(float* matrix, Qu
     Store(matrix + 8, Cross(row0, row1));
     return matrix;
 }
+
+namespace {
+
+// A VU register as four floats. A VU0 multiply-add with the .xyz field leaves the destination's w lane as it was; `Row` keeps it the same way.
+struct Row {
+    float x, y, z, w;
+};
+
+struct Rows3 {
+    Row row[3];
+} __attribute__((aligned(16)));
+
+// vmulax.xyz acc, A, Bx; vmadday.xyz acc, C, By; vmaddz.xyz dest, E, Bz: B times the matrix of rows A, C, E (a row vector on the left). The w lane is
+// that of the destination register's earlier value, `previous`.
+Row Transform(const Row& previous, const Row& a, const Row& c, const Row& e, const Row& b) {
+    Row result;
+    result.x = (a.x * b.x + c.x * b.y) + e.x * b.z;
+    result.y = (a.y * b.x + c.y * b.y) + e.y * b.z;
+    result.z = (a.z * b.x + c.z * b.y) + e.z * b.z;
+    result.w = previous.w;
+    return result;
+}
+
+Vec3 CrossRow(const Row& a, const Row& b) { return Cross({a.x, a.y, a.z}, {b.x, b.y, b.z}); }
+
+}  // namespace
+
+// InvertMatrix3 (0x11B340, 144 bytes): writes the inverse of the 3x3 rotation held as three quadword rows of the second argument into the first
+// (returned too: retail leaves it in v0). The cross products of the row pairs (b x c, c x a, a x b), the determinant a . (b x c) as one lane (vmul.xyz
+// and vmulax.w, vmadday.w, vmaddz.w), 1/det by vdiv, the cofactors transposed and scaled. The fourth lanes are left 0 (retail's hold stale words).
+extern "C" float* InvertMatrix3(float* inverse, const float* matrix) {
+    const Row a = {matrix[0], matrix[1], matrix[2], 0.0f};
+    const Row b = {matrix[4], matrix[5], matrix[6], 0.0f};
+    const Row c = {matrix[8], matrix[9], matrix[10], 0.0f};
+    const Vec3 bc = CrossRow(b, c);
+    const Vec3 ca = CrossRow(c, a);
+    const Vec3 ab = CrossRow(a, b);
+    const float determinant = (a.x * bc.x + a.y * bc.y) + a.z * bc.z;
+    const float scale = 1.0f / determinant;
+    Store(inverse, {bc.x * scale, ca.x * scale, ab.x * scale});
+    Store(inverse + 4, {bc.y * scale, ca.y * scale, ab.y * scale});
+    Store(inverse + 8, {bc.z * scale, ca.z * scale, ab.z * scale});
+    return inverse;
+}
+
+// ConvertXfMat (0x22FD38, 520 bytes): a 3x4 matrix (three rows) returned by value (retail: the hidden pointer in a0; the caller's int is `from`, the
+// next two the XF of that matrix and of the parent, the last the matrix to convert). With a source XF (from) and a parent XF, the source's world matrix
+// (rows at +0x40) is taken into the parent's frame (times the inverse of the parent's world rotation) and `matrix` by that, row by row; with only one XF,
+// that XF's rotation (the source's, or the parent's inverse) is applied; with none `matrix` is returned as it is. The fourth lanes follow the VU0 code's
+// leftovers (see `Transform`).
+extern "C" Rows3 ConvertXfMat(int, const char* from, const char* parent, const Rows3* matrix) {
+    Rows3 result;
+    const Rows3& m = *matrix;
+    if (from != nullptr) {
+        const Row* source = reinterpret_cast<const Row*>(from + 0x40);
+        if (parent != nullptr) {
+            Rows3 inverse;
+            InvertMatrix3(&inverse.row[0].x, reinterpret_cast<const float*>(parent + 0x40));
+            const Row& i0 = inverse.row[0];
+            const Row& i1 = inverse.row[1];
+            const Row& i2 = inverse.row[2];
+            const Row p0 = Transform(source[0], i0, i1, i2, source[0]);
+            const Row p1 = Transform(source[1], i0, i1, i2, source[1]);
+            const Row p2 = Transform(i0, i0, i1, i2, source[2]);
+            result.row[2] = Transform(m.row[2], p0, p1, p2, m.row[2]);
+            result.row[0] = Transform(m.row[0], p0, p1, p2, m.row[0]);
+            result.row[1] = Transform(p0, p0, p1, p2, m.row[1]);
+        } else {
+            result.row[2] = Transform(m.row[2], source[0], source[1], source[2], m.row[2]);
+            result.row[0] = Transform(m.row[0], source[0], source[1], source[2], m.row[0]);
+            result.row[1] = Transform(source[0], source[0], source[1], source[2], m.row[1]);
+        }
+    } else if (parent != nullptr) {
+        Rows3 inverse;
+        InvertMatrix3(&inverse.row[0].x, reinterpret_cast<const float*>(parent + 0x40));
+        const Row& i0 = inverse.row[0];
+        const Row& i1 = inverse.row[1];
+        const Row& i2 = inverse.row[2];
+        result.row[2] = Transform(m.row[2], i0, i1, i2, m.row[2]);
+        result.row[0] = Transform(m.row[0], i0, i1, i2, m.row[0]);
+        result.row[1] = Transform(i0, i0, i1, i2, m.row[1]);
+    } else {
+        result = m;
+    }
+    return result;
+}
+
+// HookupCg__FP2CG (0x1C0880, 160 bytes): the path graph's vertices each keep a list of the vertices they connect to, an entry a pointer and a word;
+// this fills each word with the flat (x, y) distance between the two vertices: vsub.xyzw of the positions, vmul.xy, vaddy.x for dx*dx + dy*dy, vsqrt,
+// and the result stored (the low word of the register) into the entry. The structures here are the host's own natural layout, the one the staged
+// SetupDefaultPathzone builds (a CGV, 0x30 bytes, is its position, the count of its list, the list's pointer and two words; an entry a vertex pointer and a word: 16 bytes with
+// the padding), not retail's 4-byte pointers.
+namespace {
+
+struct GraphVertex;
+struct GraphLink {
+    GraphVertex* vertex;
+    float distance;
+};
+struct GraphVertex {
+    float position[4];
+    int linkCount;
+    GraphLink* links;
+    int padding[2];
+} __attribute__((aligned(16)));
+struct Graph {
+    int vertexCount;
+    GraphVertex* vertices;
+};
+
+}  // namespace
+
+extern "C" void HookupCg__FP2CG(Graph* graph) {
+    for (int index = 0; index < graph->vertexCount; ++index) {
+        GraphVertex& vertex = graph->vertices[index];
+        for (int link = 0; link < vertex.linkCount; ++link) {
+            const float* other = vertex.links[link].vertex->position;
+            const float dx = vertex.position[0] - other[0];
+            const float dy = vertex.position[1] - other[1];
+            vertex.links[link].distance = std::sqrt(dx * dx + dy * dy);
+        }
+    }
+}
