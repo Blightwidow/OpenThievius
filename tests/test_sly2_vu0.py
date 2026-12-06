@@ -112,6 +112,49 @@ int main(int, char** arguments) {
         Graph graph = {2, vertices};
         HookupCg__FP2CG(&graph);
         printf("%.4f %.4f\n", links[0][0].distance, links[1][0].distance);
+    } else if (!strcmp(name, "mul4")) {  // translations compose, row 3 of the left carries the translation through the right
+        MATRIX4 left, right;
+        __builtin_memset(&left, 0, sizeof left);
+        __builtin_memset(&right, 0, sizeof right);
+        for (int i = 0; i < 4; ++i) left.mat[i][i] = right.mat[i][i] = 1.0f;
+        right.mat[0][0] = right.mat[1][1] = right.mat[2][2] = 2;
+        left.mat[3][0] = 1; left.mat[3][1] = 2; left.mat[3][2] = 3;
+        right.mat[3][0] = 4; right.mat[3][1] = 5; right.mat[3][2] = 6;
+        MATRIX4 product = left * right, same = __ml__FRC7MATRIX4T0(left, right), pointers;
+        __ml__FRC7MATRIX4T0(&pointers, &left, &right);
+        printf("%.1f %.1f %.1f %.1f same %d pointers %d\n", product.mat[3][0], product.mat[3][1], product.mat[3][2], product.mat[3][3],
+               !__builtin_memcmp(&product, &same, sizeof product), !__builtin_memcmp(&product, &pointers, sizeof product));
+    } else if (!strcmp(name, "transposed")) {  // transpose(R) x R = identity for a rotation; transpose(R) x S has S's rows mixed by R's columns
+        Matrix product;
+        MatMulMatTransMat(product, kRotation, kRotation);
+        printf("identity %.4f", distance(product, kIdentity));
+        MatMulMatTransMat(product, kRotation, kScale);
+        printf(" x %.4f y %.4f\n", fabsf(product[0] - 0.36f * 2), fabsf(product[5] - 0.6f * 3));
+    } else if (!strcmp(name, "normalize")) {  // a rotation with rows scaled and bent comes back orthonormal and keeps its first row's direction
+        Matrix matrix = {0.72f, 0.96f, -1.6f, 0, -0.8f, 0.7f, 0.1f, 0, 0.9f, 0.1f, 0.7f, 0};
+        NormalizeRotateMatrix3__FP7MATRIX3(matrix);
+        Matrix transposed = {matrix[0], matrix[4], matrix[8], 0, matrix[1], matrix[5], matrix[9], 0, matrix[2], matrix[6], matrix[10], 0}, product;
+        multiply(matrix, transposed, product);
+        printf("orthonormal %.4f first %.4f\n", distance(product, kIdentity), fabsf(matrix[0] - 0.36f) + fabsf(matrix[1] - 0.48f) + fabsf(matrix[2] + 0.8f));
+        Matrix rotation;
+        __builtin_memcpy(rotation, kRotation, sizeof rotation);
+        for (int i = 0; i < 12; ++i) rotation[i] *= 3;
+        NormalizeRotateMatrix3__FP7MATRIX3(rotation);
+        printf("scaled %.4f\n", distance(rotation, kRotation));
+    } else if (!strcmp(name, "bezier")) {
+        const float p0[4] = {0, 0, 0, 1}, m0[4] = {1, 0, 0, 0}, p1[4] = {4, 2, 0, 1}, m1[4] = {0, 1, 0, 0};
+        Quad a, b, c, d, position, velocity, acceleration;
+        __builtin_memcpy(&a, p0, 16); __builtin_memcpy(&b, m0, 16); __builtin_memcpy(&c, p1, 16); __builtin_memcpy(&d, m1, 16);
+        float lanes[4], speed[4];
+        EvaluateBezierPos__FfffP6VECTORN63(2.0f, 0.0f, 1.0f, a, b, c, d, &position, &velocity, nullptr);
+        __builtin_memcpy(lanes, &position, 16); __builtin_memcpy(speed, &velocity, 16);
+        printf("start %.3f %.3f w %.1f velocity %.3f %.3f\n", lanes[0], lanes[1], lanes[3], speed[0], speed[1]);
+        EvaluateBezierPos__FfffP6VECTORN63(2.0f, 2.0f, 1.0f, a, b, c, d, &position, &velocity, &acceleration);
+        __builtin_memcpy(lanes, &position, 16); __builtin_memcpy(speed, &velocity, 16);
+        printf("end %.3f %.3f velocity %.3f %.3f\n", lanes[0], lanes[1], speed[0], speed[1]);
+        EvaluateBezierPos__FfffP6VECTORN63(2.0f, 1.0f, 1.0f, a, b, c, d, &position, nullptr, nullptr);
+        __builtin_memcpy(lanes, &position, 16);
+        printf("middle %.3f %.3f\n", lanes[0], lanes[1]);  // (p0 + p1) / 2 + T (m0 - m1) / 8
     }
     return 0;
 }
@@ -125,6 +168,10 @@ EXPECTED = {
     "basis": ["orthonormal 0.0000 first 0.0000"],
     "perpendicular": ["dot 0.0000 length 1.0000"],
     "graph": ["5.0000 5.0000"],
+    "mul4": ["6.0 9.0 12.0 1.0 same 1 pointers 1"],
+    "transposed": ["identity 0.0000 x 0.0000 y 0.0000"],
+    "normalize": ["orthonormal 0.0000 first 0.0000", "scaled 0.0000"],
+    "bezier": ["start 0.000 0.000 w 1.0 velocity 1.000 0.000", "end 4.000 2.000 velocity 0.000 1.000", "middle 2.250 0.750"],
 }
 
 
