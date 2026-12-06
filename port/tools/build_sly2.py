@@ -23,7 +23,9 @@ PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 
 # Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
 # the host's C definitions answer them.
-ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
+ALIASES = (("_Z7sceReadiii", "sceRead"),
+           # PumpFile passes the buffer as the integer it keeps its address in (sptr, a long on a host): same register as the host's pointer
+           ("_Z7sceReadili", "sceRead"), ("_Z8sceClosei", "sceClose"),
            # the matrix inversions call FInvertMatrix as a C++ function of two ints and two pointers; the host defines it as C
            ("_Z21FInvertMatrix__FiPfT1iiPvS_", "FInvertMatrix__FiPfT1"),
            # one caller declares the world search with ints for every argument (its pointers are null there); the host defines it as C
@@ -38,7 +40,11 @@ ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
-                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services")
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services")
+
+
+# the load request's read buffer and the two buffers retail names inside it (stream_services.cpp)
+STREAM_DEFINES = ("B_002F7980", "B_00303980", "B_003B3980")
 
 
 def suffixed_data_aliases():
@@ -64,7 +70,7 @@ def build(out, explored=()):
                + (("disc_reader", host_build.RUNTIME), ("pad", ROOT / "port" / "platform")))
     program = host_build.GS_DATA_ALIASES + PROGRAM.read_text() + "".join('extern "C" void %s() {}\n' % name for name in explored)
     return host_build.build_program(program, out, "sly2", units="all", tables=(), host_modules=modules, stubs=True,
-                                      defined_by_program=tuple(host_build.HEAP_DEFINES) + tuple(explored), allow_failed=True,
+                                      defined_by_program=tuple(host_build.HEAP_DEFINES) + STREAM_DEFINES + tuple(explored), allow_failed=True,
                                       aliases=ALIASES, data_aliases=suffixed_data_aliases())
 
 
