@@ -359,6 +359,19 @@ class HostSoundUnitsTest(unittest.TestCase):
             self.assertTrue(file.startswith(("sdk/", "data/")), file)
 
 
+class EmptyPollTest(unittest.TestCase):
+    def test_an_empty_loop_on_a_global_calls_the_host_poll(self):
+        text, counts = stage_sly2.adapt_unit("void f(void)\n{\n    while (g_2deb20 == 0) {\n    }\n}\n", "frm/example.cpp")
+        self.assertIn("while (g_2deb20 == 0) { sly2_host_poll(); }", text)
+        self.assertIn('extern "C" void sly2_host_poll(void);', text)
+        self.assertEqual(counts["empty poll loops"], 1)
+
+    def test_a_loop_with_a_call_or_a_body_is_left_alone(self):
+        text, counts = stage_sly2.adapt_unit("void f(void)\n{\n    while (g() != 0) {\n    }\n    while (x) {\n        y();\n    }\n}\n", "frm/example.cpp")
+        self.assertNotIn("sly2_host_poll", text)
+        self.assertNotIn("empty poll loops", counts)
+
+
 class HostDraftUnitsTest(unittest.TestCase):
     DRAFT = "sdk/sceGsSetDefClear.c"
 

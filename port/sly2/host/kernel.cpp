@@ -627,6 +627,12 @@ int TerminateThread(int thread) { return terminate(thread, false); }
 int iTerminateThread(int thread) { return terminate(thread, true); }
 int ChangeThreadPriority(int thread, int priority) { return change_priority(thread, priority, false); }
 int iChangeThreadPriority(int thread, int priority) { return change_priority(thread, priority, true); }
+// A loop with no body that waits on a flag (staged: FlushFrames) calls this: queued interrupts arrive and a higher thread they made ready runs.
+void sly2_host_poll(void) {
+    Lock lock(g_mutex);
+    enter(lock);
+}
+
 int RotateThreadReadyQueue(int priority) { return rotate_queue(priority, false); }
 int iRotateThreadReadyQueue(int priority) { return rotate_queue(priority, true); }
 

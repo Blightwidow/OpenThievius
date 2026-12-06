@@ -30,6 +30,8 @@ ALIASES = (("_Z7sceReadiii", "sceRead"), ("_Z8sceClosei", "sceClose"),
            ("_Z24CploFindSwObjectsByClassP2SWiiiii", "CploFindSwObjectsByClass"),
            # SetupDefaultPathzone declares HookupCg as a C++ function; the host's version (vu0_services) is C
            ("_Z8HookupCgP2CG", "HookupCg__FP2CG"),
+           # the load request calls the file stream's FOpenLocation as a C function; the decompilation defines it as a method of its own class
+           ("CBinaryFileStream_FOpenLocation", "_ZN24CBinaryFileStream_184D6013FOpenLocationEP3Loc"),
            # CloneCloth declares the by-value matrix inverse as a C++ function (no extern "C"); the staging renames it, the host defines it as C.
            ("_Z26InvertMatrix4AffineByValuePK7MATRIX4", "InvertMatrix4AffineByValue"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
