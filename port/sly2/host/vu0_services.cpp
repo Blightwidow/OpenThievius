@@ -235,3 +235,170 @@ extern "C" void HookupCg__FP2CG(Graph* graph) {
         }
     }
 }
+
+// ---- matrix helpers (read from retail's bytes, 2026-12-06) ----------------------------------------------------------------------------------
+// The VU0 accumulates a product as ((a*b + c*d) + e*f) + g*h in float, one rounding per step: the loops below keep that order and stop the compiler
+// from fusing a multiply and an add.
+#pragma clang fp contract(off)
+
+// operator*(const MATRIX4&, const MATRIX4&) (0x11C168, 64 bytes; symbol __ml__FRC7MATRIX4T0): retail loads the two matrices' rows into vf1-vf4 and
+// vf5-vf8, calls the VU0 microprogram at 0xC and stores vf5-vf8 as the result (its address comes in a0, the operands in a1 and a2). The microprogram is
+// not in the executable's code, so this is the general 4x4 product, row i of the left times the right: a row vector times a matrix, translation in
+// row 3, the convention of every other matrix function here. A caller that returns the matrix by value (`MATRIX4 f(const MATRIX4&, const MATRIX4&)`)
+// takes the host compiler's convention for a 64-byte result, not retail's hidden first argument; callers that pass the result's address first use the
+// void overload.
+static void Multiply4(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) {
+    float product[4][4];
+    for (int row = 0; row < 4; ++row)
+        for (int column = 0; column < 4; ++column) {
+            float sum = left->mat[row][0] * right->mat[0][column];
+            sum = sum + left->mat[row][1] * right->mat[1][column];
+            sum = sum + left->mat[row][2] * right->mat[2][column];
+            sum = sum + left->mat[row][3] * right->mat[3][column];
+            product[row][column] = sum;
+        }
+    __builtin_memcpy(out->mat, product, sizeof product);
+}
+
+MATRIX4 operator*(const MATRIX4& left, const MATRIX4& right) {
+    MATRIX4 out;
+    Multiply4(&out, &left, &right);
+    return out;
+}
+void __ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
+extern "C" MATRIX4 __ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
+// The staging gives each unit that declares the function its own name (cADDRESS__ml__FRC7MATRIX4T0), because the units declare it with different
+// argument lists: the result by value, or its address first.
+extern "C" MATRIX4 c14D8F8__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
+extern "C" MATRIX4 c1A71B0__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
+extern "C" MATRIX4 c1CD098__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
+extern "C" void c1A5EE8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
+extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
+
+// MatMulMatTransMat (0x11BC00, 136 bytes): out = transpose(first) x second, three rows each (a0 = out, a1 = first, a2 = second; it returns a0). Row k of the
+// result is the sum over i of second.row[i] * first[i][k] (vmulaz / vmaddaz / vmaddz for k = 2, the x and y lanes the same way), in the four lanes
+// of the rows, so a fourth lane of second's rows is carried (the result's is then not 0 unless second's are). Retail builds the rows on the stack and
+// copies 48 bytes to out.
+extern "C" float* MatMulMatTransMat(float* out, const float* first, const float* second) {
+    float product[3][4];
+    for (int k = 0; k < 3; ++k)
+        for (int lane = 0; lane < 4; ++lane) {
+            float sum = second[0 * 4 + lane] * first[0 * 4 + k];
+            sum = sum + second[1 * 4 + lane] * first[1 * 4 + k];
+            sum = sum + second[2 * 4 + lane] * first[2 * 4 + k];
+            product[k][lane] = sum;
+        }
+    __builtin_memcpy(out, product, sizeof product);
+    return out;
+}
+
+// NormalizeRotateMatrix3__FP7MATRIX3 (0x11B3D0, 160 bytes): makes three rows an orthonormal basis in place, keeping the first row's direction: row 0 is
+// divided by its length (all four lanes, as vmulq does), row 2 becomes the normalised row0 x row1, and row 1 the normalised row2 x row0. A length is
+// sqrt((x*x + y*y) + z*z) and the division is 1 / length once, then a multiply, as retail's vsqrt / vdiv pair. The cross products write x, y and z only, so
+// the fourth lane of row 2 and row 1 is the lane of the row that held it, scaled by the normalisation (0 for a rotation).
+namespace {
+float Length3(const float* row) { return std::sqrt((row[0] * row[0] + row[1] * row[1]) + row[2] * row[2]); }
+void Scale4(float* row, float factor) {
+    for (int lane = 0; lane < 4; ++lane) row[lane] = row[lane] * factor;
+}
+void Cross3(float* out, const float* left, const float* right) {  // x, y, z of left x right; out's fourth lane stays
+    const float x = left[1] * right[2] - left[2] * right[1];
+    const float y = left[2] * right[0] - left[0] * right[2];
+    const float z = left[0] * right[1] - left[1] * right[0];
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+}
+}  // namespace
+
+extern "C" void NormalizeRotateMatrix3__FP7MATRIX3(float* matrix) {
+    float* row0 = matrix;
+    float* row1 = matrix + 4;
+    float* row2 = matrix + 8;
+    float first[4], second[4], third[4];
+    __builtin_memcpy(first, row0, sizeof first);
+    Scale4(first, 1.0f / Length3(first));                       // row 0, normalised
+    __builtin_memcpy(second, row1, sizeof second);              // the old row 1, whose fourth lane the cross product keeps
+    Cross3(second, first, row1);                                // row0 x row1
+    __builtin_memcpy(third, second, sizeof third);
+    Scale4(third, 1.0f / Length3(third));                       // row 2, normalised
+    float basis[4];
+    __builtin_memcpy(basis, first, sizeof basis);               // vf3 still holds row 0: the cross product's destination keeps its fourth lane
+    Cross3(basis, third, first);                                // row2 x row0
+    Scale4(basis, 1.0f / Length3(basis));                       // row 1, normalised
+    __builtin_memcpy(row0, first, sizeof first);
+    __builtin_memcpy(row2, third, sizeof third);
+    __builtin_memcpy(row1, basis, sizeof basis);
+}
+
+// EvaluateBezierPos__FfffP6VECTORN63 (0x117120, 488 bytes): a cubic Hermite segment. T is the segment's duration, t the time into it, u = t / T, s = 1 - u,
+// and p0, m0, p1, m1 the end points and their tangents (four 128-bit values, all four lanes computed). `scale` is the third float (the callers pass 1.0
+// or a speed factor). Each output is written when its pointer is not null:
+//   position     = p0*(s^3 + 3*u*s^2) + m0*(T*u*s^2) + m1*(-T*u^2*s) + p1*(u^3 + 3*u^2*s)
+//   velocity     = scale * ((p1 - p0)*(6u(1-u)/T) + m0*(1 - 4u + 3u^2) + m1*(u(3u - 2)))
+//   acceleration = scale^2/T * ((p1 - p0)*((6 - 12u)/T) + m0*(6u - 4) + m1*(6u - 2))
+// each sum taken in that order (the accumulator first takes the p0 / p1 - p0 term).
+namespace {
+void Combine4(float* out, const float* a, float ca, const float* b, float cb, const float* c, float cc, const float* d, float cd) {
+    for (int lane = 0; lane < 4; ++lane) {
+        float sum = a[lane] * ca;
+        sum = sum + b[lane] * cb;
+        sum = sum + c[lane] * cc;
+        sum = sum + d[lane] * cd;
+        out[lane] = sum;
+    }
+}
+void Combine3(float* out, const float* a, float ca, const float* b, float cb, const float* c, float cc) {
+    for (int lane = 0; lane < 4; ++lane) {
+        float sum = a[lane] * ca;
+        sum = sum + b[lane] * cb;
+        sum = sum + c[lane] * cc;
+        out[lane] = sum;
+    }
+}
+void Unpack(float* lanes, Quad quad) { __builtin_memcpy(lanes, &quad, 16); }
+}  // namespace
+
+extern "C" void EvaluateBezierPos__FfffP6VECTORN63(float duration, float time, float scale, Quad start, Quad startTangent, Quad end, Quad endTangent,
+                                                   Quad* position, Quad* velocity, Quad* acceleration) {
+    float p0[4], m0[4], p1[4], m1[4];
+    Unpack(p0, start);
+    Unpack(m0, startTangent);
+    Unpack(p1, end);
+    Unpack(m1, endTangent);
+    const float u = time / duration;
+    const float s = 1.0f - u;
+    if (position) {
+        float uss = (u * s) * s;
+        float uus = (u * u) * s;
+        float sss = (s * s) * s;
+        const float coefficientStart = sss + uss * 3.0f;
+        const float coefficientStartTangent = uss * duration;
+        const float coefficientEndTangent = (-uus) * duration;
+        const float coefficientEnd = (u * u) * u + uus * 3.0f;
+        float result[4];
+        Combine4(result, p0, coefficientStart, m0, coefficientStartTangent, m1, coefficientEndTangent, p1, coefficientEnd);
+        __builtin_memcpy(position, result, 16);
+    }
+    float delta[4];
+    for (int lane = 0; lane < 4; ++lane) delta[lane] = p1[lane] - p0[lane];
+    if (velocity) {
+        const float chord = (u * (6.0f - u * 6.0f)) / duration;
+        const float tangentStart = 1.0f - u * (4.0f - u * 3.0f);
+        const float tangentEnd = u * (u * 3.0f + -2.0f);
+        float sum[4];
+        Combine3(sum, delta, chord, m0, tangentStart, m1, tangentEnd);
+        for (int lane = 0; lane < 4; ++lane) sum[lane] = sum[lane] * scale;
+        __builtin_memcpy(velocity, sum, 16);
+    }
+    if (acceleration) {
+        const float speed = (scale * scale) / duration;
+        const float chord = (6.0f - u * 12.0f) / duration;
+        const float tangentStart = u * 6.0f - 4.0f;
+        const float tangentEnd = u * 6.0f - 2.0f;
+        float sum[4];
+        Combine3(sum, delta, chord, m0, tangentStart, m1, tangentEnd);
+        for (int lane = 0; lane < 4; ++lane) sum[lane] = sum[lane] * speed;
+        __builtin_memcpy(acceleration, sum, 16);
+    }
+}

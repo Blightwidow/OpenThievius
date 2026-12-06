@@ -216,7 +216,7 @@ def write_classified(path, classified):
             writer.writerow([row["address"], row["name"], row["size"], row["file"], name])
 
 
-HOST_HEADERS = tuple(Path(__file__).resolve().parents[1] / "sly2" / "host" / name for name in ("kernel.h", "sdk_services.h", "backfills.h", "pad_services.h", "memcard_services.h", "cd_services.h", "sound_services.h", "gs_services.h", "movie_services.h", "world_services.h", "camera_services.h", "window_services.h", "difficulty_services.h", "vtable_services.h", "trap.h"))
+HOST_HEADERS = tuple(Path(__file__).resolve().parents[1] / "sly2" / "host" / name for name in ("kernel.h", "sdk_services.h", "backfills.h", "pad_services.h", "memcard_services.h", "cd_services.h", "sound_services.h", "gs_services.h", "movie_services.h", "world_services.h", "camera_services.h", "window_services.h", "difficulty_services.h", "vtable_services.h", "vu0_services.h", "trap.h"))
 SERVICE_DECLARATION = re.compile(r"^(?:[A-Za-z_]\w*[ \t*]+)+\**(\w+)\(", re.MULTILINE)
 SERVICE_CONTROLS = "sly2_host_"
 
