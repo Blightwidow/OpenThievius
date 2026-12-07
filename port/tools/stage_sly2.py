@@ -115,6 +115,8 @@ SIZEOF_PADDING = re.compile(
     re.MULTILINE,
 )
 LOCAL_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\b")
+# An asm label on a declaration (`extern char forward_D_002B0000[] asm("D_002B0000");`: data/brx.cpp names a symbol of its own) is not assembly.
+ASM_LABEL = re.compile(r'(\bextern\b[^;{]*?)\basm\s*\(\s*"[\w.$]+"\s*\)')
 
 REASON_NOT_STAGEABLE = "holds a function that is also a blocker"
 REASON_LOCAL_ASSEMBLY = "carries inline assembly of its own"
@@ -265,6 +267,8 @@ TYPED_EDITS = {
         # (PvAllocCopyImpl): a host reads its own vtable format there (vtable_services.h).
         (r"g_2dd590\.field_0x0 = &D_002CA578;", "sly2_host_set_vptr(&g_2dd590, (void *const *)&D_002CA578);", 1),
         (r"\A", 'extern "C" void sly2_host_set_vptr(void *, void *const *);\n', 1),
+        # InitArena stores retail's vtable table in the arena's first word, which a host reads as its own vtable pointer (PvAlloc is a virtual)
+        (r"a->vt = D_002CA550;", "sly2_host_set_vptr(a, (void *const *)D_002CA550);", 1),
     ],
     # The matrix inversions take their two matrices as `s32`: a pointer truncated to 32 bits on a host. FInvertMatrix is the host's (backfills.h).
     "jsg/FInvertMatrix3_file.cpp": [
@@ -299,6 +303,39 @@ TYPED_EDITS = {
     # retail's constructor zeroes them, and the first read pumps from a wild pointer. Parentheses value-initialise (zero) a class with no constructor of its own.
     "hide-splice-gc/CBinaryInputStream_ConstructFromBuffer_file.cpp": [
         (r"new \(pstream\) CBinaryFileStream;", "new (pstream) CBinaryFileStream();", 1),
+    ],
+    # The emitters store their vtable at retail's offset 0xC (`((AMBVPTR *)pamb)->vptr = D_002D9C70;`): on a host that lands in the middle of the object's
+    # own fields, and the vptr, first in the host object, stays whatever the allocator held. The host vtable is built from retail's table (vtable_services.h).
+    "new_1fbf20/InitStreamAmb.cpp": [
+        (r"\(\(AMBVPTR \*\)(\w+)\)->vptr = (\w+);", r"sly2_host_set_vptr(\1, (void *const *)\2);", 1),
+        (r"\A", 'extern "C" void sly2_host_set_vptr(void *, void *const *);\n', 1),
+    ],
+    "sound/InitAmbBase.cpp": [
+        (r"\(\(AMBVPTR \*\)(\w+)\)->vptr = (\w+);", r"sly2_host_set_vptr(\1, (void *const *)\2);", 1),
+        (r"\A", 'extern "C" void sly2_host_set_vptr(void *, void *const *);\n', 1),
+    ],
+    "sound/InitAmb.cpp": [
+        (r"\(\(AMBVPTR \*\)(\w+)\)->vptr = (\w+);", r"sly2_host_set_vptr(\1, (void *const *)\2);", 1),
+        (r"\A", 'extern "C" void sly2_host_set_vptr(void *, void *const *);\n', 1),
+    ],
+    # ResolveStringTable's local arena is the four 4-byte words of retail's Arena; a host's (slotheap/PvAllocSlotheapClearImpl_file.cpp) holds two pointers, and
+    # InitArena writes all of it: over the stack beside the arena, here the table pointer.
+    "po-screen/ResolveStringTable.cpp": [
+        (r"struct ARENA \{ int a, b, c, d; \};", "struct ARENA { void *a; int b; void *c; int d; };", 1),
+    ],
+    # LoadOptionsFromBrx indexes the option records as 0x28-byte words; a host's are EOPIDs (include/eopid.h: 16-byte PMFs), laid one after another in
+    # data/brx.cpp, so the table steps by sizeof(EOPID). LoadOptionFromBrx is the port's (option_services.cpp).
+    "brx/LoadOptionsFromBrx__FPvP18CBinaryInputStream.cpp": [
+        (r"struct Option_13F810 \{ int pad0; unsigned int flags; u8 unknown_0x8\[0x20\]; \};", '#include "eopid.h"\ntypedef EOPID Option_13F810;\nextern EOPID *g_host_option_table[];', 1),
+        (r"option->flags", "option->grfeopid", 1),
+        (r"Option_13F810 \*option = &D_002AC880\[index\];", "Option_13F810 *option = g_host_option_table[index];", 1),
+    ],
+    # LoadRefFromBrx writes a CRef as two 4-byte words (retail) and takes the stream as an `int`: a host's CRef is a tag and an 8-byte payload, and a stream
+    # is a pointer.
+    "new_13d8b8/LoadRefFromBrx.cpp": [
+        (r"struct Ref_13E690 \{ int type; int value; \};", "struct Ref_13E690 { int type; int pad; int value; int pad2; };", 1),
+        (r"(\w+Read__18CBinaryInputStream)\(int\);", r"\1(void *);", 5),
+        (r"unsigned int kind, int stream\)", "unsigned int kind, void *stream)", 1),
     ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
@@ -466,6 +503,31 @@ CLASS_RECORD = re.compile(r"^(?:void \*|unsigned int )D_([0-9A-F]{8})\[5\] = \{(
 CLASS_LAST_RECORD = re.compile(r"^BSPCLASSDATA D_002BBA60 = \{\{((?:[^,]*,){4}[^,]*),", re.MULTILINE)
 
 
+# The option records (include/eopid.h; data/brx.cpp): retail's index (what a level's stream names, LoadOptionsFromBrx) is the record's place in a table of
+# 0x28-byte words from 0x2AC880. A host's records are separate globals of another size (16-byte PMFs), and a record that Splat cut in two is one of them, so
+# the host cannot step from the first by the index: the staging builds the table of pointers, by the retail address each record's name carries.
+OPTION_TABLE_FIRST = 0x2AC880
+OPTION_TABLE_END = 0x2BAAE8
+OPTION_TABLE_STRIDE = 0x28
+OPTION_TABLE_FILE = "data/host_option_table.cpp"
+OPTION_RECORD = re.compile(r"^EOPID D_([0-9A-F]{8})\b", re.MULTILINE)
+
+
+def option_table_unit(text):
+    """The source of the table of pointers to the host's option records by retail index, or None when the text defines none."""
+    present = {int(match.group(1), 16) for match in OPTION_RECORD.finditer(text)}
+    if not present:
+        return None
+    count = (OPTION_TABLE_END - OPTION_TABLE_FIRST) // OPTION_TABLE_STRIDE
+    addresses = [OPTION_TABLE_FIRST + OPTION_TABLE_STRIDE * index for index in range(count)]
+    lines = ['// Generated by port/tools/stage_sly2.py: the host option records by retail index.', '#include "eopid.h"']
+    lines += ["extern EOPID D_%08X;" % address for address in addresses if address in present]
+    lines.append("EOPID *g_host_option_table[%d] = {" % count)
+    lines += ["    %s," % ("&D_%08X" % address if address in present else "0") for address in addresses]
+    lines += ["};", "int g_host_option_count = %d;" % count]
+    return "\n".join(lines) + "\n"
+
+
 def class_record_words(text):
     """[(address, [five words])] of the class records a data file defines (the words as written, casts and all)."""
     found = []
@@ -576,7 +638,7 @@ def stage(source, out, classified):
     staged_files, left_out = select_files(classified, read_source)
     staged_data = []
     for file in data_files(source, {row["file"] for row, _ in classified}):
-        if LOCAL_ASSEMBLY.search(width_debt.without_comments(read_source(file))):
+        if LOCAL_ASSEMBLY.search(ASM_LABEL.sub(r"\1", width_debt.without_comments(read_source(file)))):
             left_out[file] = REASON_LOCAL_ASSEMBLY
         else:
             staged_data.append(file)
@@ -647,6 +709,11 @@ def stage(source, out, classified):
     if class_unit is not None:
         (staged_root / "src" / CLASS_TABLE_FILE).write_text(class_unit)
         staged_data.append(CLASS_TABLE_FILE)
+
+    option_unit = option_table_unit(read_source("data/brx.cpp")) if "data/brx.cpp" in staged_data else None
+    if option_unit is not None:
+        (staged_root / "src" / OPTION_TABLE_FILE).write_text(option_unit)
+        staged_data.append(OPTION_TABLE_FILE)
 
     drafts = []
     for file in (*HOST_DRAFT_UNITS, *near_miss_drafts(source)):
