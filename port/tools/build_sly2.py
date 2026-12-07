@@ -36,6 +36,8 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("CBinaryFileStream_FOpenLocation", "_ZN24CBinaryFileStream_184D6013FOpenLocationEP3Loc"),
            # CloneCloth declares the by-value matrix inverse as a C++ function (no extern "C"); the staging renames it, the host defines it as C.
            ("_Z26InvertMatrix4AffineByValuePK7MATRIX4", "InvertMatrix4AffineByValue"),
+           # ConvertXfMatrix4 (the #127 draft) declares the matrix product by value over its own 64-byte type, as a C++ function; the host's is C
+           ("_Z19__ml__FRC7MATRIX4T0RK9M4_22FF40S1_", "__ml__FRC7MATRIX4T0"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
