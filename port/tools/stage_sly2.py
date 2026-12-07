@@ -449,6 +449,54 @@ TYPED_EDITS = {
         (r"struct EMITB \{ u8 unknown_0x0\[0x10\]; int emitok; u8 unknown_0x14\[0x1C\]; EMITMESH \*pemitmesh; \};\nstruct EMITTER \{ u8 unknown_0x0\[0xE4\]; EMITB \*pemitb; \};\n",
          '#include "emitter.h"\n', 1),
     ],
+    # The script-heap varb and sidebag nodes: each file kept a view of its own (`int count; ... char ref[8]; ... next`), which is retail's layout only.
+    # They use the shared types of sidebag.h (a host's CRef and pointers are wider).
+    "new_256f48/VarbPtr_Destructor.cpp": [
+        (r"struct Varb;\nstruct VarbPtr \{ Varb \*p; \};\nstruct Varb \{[^\n]*\};\n", '#include "sidebag.h"\ntypedef struct VARB Varb;\nstruct VarbPtr { Varb *p; };\n', 1),
+        (r"--varb->count", "--varb->node.cref", 1),
+        (r"VarbPtr_Destructor\(&varb->next, 2\)", "VarbPtr_Destructor((VarbPtr *)&varb->pvarbNext, 2)", 1),
+        (r"CRef_Destruct\(varb->ref\)", "CRef_Destruct(&varb->ref)", 1),
+    ],
+    "bis-memcard/VarbPtr_Assign.cpp": [
+        (r"struct Varb;\nstruct CVarbPtr \{ Varb \*p; \};\nstruct Varb \{[^\n]*\};\n", '#include "sidebag.h"\ntypedef struct VARB Varb;\nstruct CVarbPtr { Varb *p; };\n', 1),
+        (r"pair->count\+\+", "pair->node.cref++", 1),
+        (r"--old->count", "--old->node.cref", 1),
+        (r"VarbPtr_Destructor\(&old->next, 2\)", "VarbPtr_Destructor((CVarbPtr *)&old->pvarbNext, 2)", 1),
+        (r"CRef_Destruct\(old->ref\)", "CRef_Destruct(&old->ref)", 1),
+    ],
+    "memcard-suv/BASIC_Destruct.cpp": [
+        (r"struct Varb \{[^\n]*\};\n", '#include "sidebag.h"\ntypedef struct VARB Varb;\ntypedef struct SIDEBAG Sidebag;\n', 1),
+        (r"struct Sidebag \{[^\n]*\};\n", "", 1),
+        (r"--sidebag->count", "--sidebag->node.cref", 1),
+        (r"sidebag->varb;", "sidebag->pvarb;", 1),
+        (r"--varb->count", "--varb->node.cref", 1),
+        (r"VarbPtr_Destructor\(&varb->next, 2\)", "VarbPtr_Destructor(&varb->pvarbNext, 2)", 1),
+        (r"CRef_Destruct\(varb->ref\)", "CRef_Destruct(&varb->ref)", 1),
+    ],
+    "new_12ae28/new_12ae28_12b0e8.cpp": [
+        (r"struct Varb \{[^\n]*\};\n", '#include "sidebag.h"\ntypedef struct VARB Varb;\n', 1),
+        (r"char \*dst = h\.p->ref;", "void *dst = &h.p->ref;", 1),
+        (r"CRef_RefClone\(refClone, src->ref, frame, arg\)", "CRef_RefClone(refClone, &src->ref, frame, arg)", 1),
+        (r"src->next", "src->pvarbNext", 2),
+        (r"VarbPtr_Assign\(&cur->next, next\.p\)", "VarbPtr_Assign(&cur->pvarbNext, next.p)", 1),
+        (r"--t->cref", "--t->node.cref", 2),
+        (r"VarbPtr_Destructor\(&t->next, 2\)", "VarbPtr_Destructor(&t->pvarbNext, 2)", 2),
+        (r"CRef_Destruct\(t->ref\)", "CRef_Destruct(&t->ref)", 2),
+    ],
+    # CLo_Clone reads the object's two script handles through a view of its first words (retail's BASIC starts with them; a host's starts with the vptr) and calls
+    # the two cloners as functions returning a handle by value (arm64 passes that address in x8; the cloners take it as their first argument, as retail's ABI does).
+    "light-stepguard/light_stepguard_1a53e0.cpp": [
+        (r"SIDEBAGPTR_1A6730 PsidebagClone\(SIDEBAG \*psidebag, LO \*plo\);", "void *PsidebagClone(void *result, SIDEBAG *psidebag, u64 plo);", 1),
+        (r"FRAMEPTR_1A6730 PframeClone\(FRAME_1A6730 \*pframe, LO \*plo\);", "void *PframeClone(void *result, FRAME_1A6730 *pframe, u64 plo);", 1),
+        (r"LOHANDLES_1A6730 \*phandles = \(LOHANDLES_1A6730 \*\)plo;", "LOHANDLES_1A6730 *phandles = (LOHANDLES_1A6730 *)&plo->pframe;", 1),
+        (r"LOHANDLES_1A6730 \*phandlesBase = \(LOHANDLES_1A6730 \*\)ploBase;", "LOHANDLES_1A6730 *phandlesBase = (LOHANDLES_1A6730 *)&ploBase->pframe;", 1),
+        (r"            SIDEBAGPTR_1A6730 sidebagptr = PsidebagClone\(phandlesBase->psidebag, plo\);\n            SidebagPtr_Assign\(&phandles->psidebag, sidebagptr\.psidebag\);\n",
+         "            char sidebagStorage[16] __attribute__((aligned(16)));\n            SIDEBAGPTR_1A6730 &sidebagptr = *(SIDEBAGPTR_1A6730 *)sidebagStorage;\n"
+         "            PsidebagClone(&sidebagptr, phandlesBase->psidebag, (u64)(sptr)plo);\n            SidebagPtr_Assign(&phandles->psidebag, sidebagptr.psidebag);\n            sidebagptr.~SIDEBAGPTR_1A6730();\n", 1),
+        (r"        CFramePtr_Assign\(&phandles->pframe, PframeClone\(phandlesBase->pframe, plo\)\.pframe\);\n",
+         "        char frameStorage[16] __attribute__((aligned(16)));\n        FRAMEPTR_1A6730 &frameptr = *(FRAMEPTR_1A6730 *)frameStorage;\n"
+         "        PframeClone(&frameptr, phandlesBase->pframe, (u64)(sptr)plo);\n        CFramePtr_Assign(&phandles->pframe, frameptr.pframe);\n        frameptr.~FRAMEPTR_1A6730();\n", 1),
+    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
