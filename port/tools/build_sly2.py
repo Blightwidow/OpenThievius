@@ -24,6 +24,8 @@ PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 # Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
 # the host's C definitions answer them.
 ALIASES = (("_Z7sceReadiii", "sceRead"),
+           # the id table lookup at 0x1ED5D0 is defined as ...A_1ed5d0 (the data's second table) and called as ...B_1ed5d0 by the bitmap and palette code
+           ("PidFindInIdTableB_1ed5d0", "PidFindInIdTableA_1ed5d0"),
            # PumpFile passes the buffer as the integer it keeps its address in (sptr, a long on a host): same register as the host's pointer
            ("_Z7sceReadili", "sceRead"), ("_Z8sceClosei", "sceClose"),
            # the matrix inversions call FInvertMatrix as a C++ function of two ints and two pointers; the host defines it as C
