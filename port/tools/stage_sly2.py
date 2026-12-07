@@ -317,8 +317,53 @@ TYPED_EDITS = {
         (r"_117ED0\(arg0, arg1 \+ 0x10\);", "_117ED0(arg0, arg1 + 0x10);", 1),
         (r"_117ED0\(arg0, arg1 \+ 0x20\);", "_117ED0(arg0, arg1 + 0x20);", 1),
         (r'extern "C" void CBinaryInputStream_ReadMatrix_117F18\(\); /\* extern \*/', 'extern "C" void CBinaryInputStream_ReadMatrix_117F18(void *, void *); /* extern */', 1),
-        (r"    CBinaryInputStream_ReadMatrix_117F18\(\);\n", "    CBinaryInputStream_ReadMatrix_117F18(stream, matrix);\n", 1),
+        (r"    CBinaryInputStream_ReadMatrix_117F18\(\);\n", "    CBinaryInputStream_ReadMatrix_117F18(stream, matrix);\n", 1),        # the mesh's arrays are allocated by the host's record sizes (planes and edges and BSP nodes hold pointers)
+        (r"pgeom->cplane << 5;", "pgeom->cplane * (int)sizeof(GEOMPLANE_117FD0);", 1),
+        (r"cedge \* 0x10;", "cedge * (int)sizeof(GEOMEDGE_117FD0);", 1),
+        (r"pbspc->cbsp \* 0xC;", "pbspc->cbsp * (int)sizeof(BSPNODE);", 1),
     ],
+    # GEOM's three blocks (the BSP tree and the two meshes) hold pointers: wider on a host.
+    "include/geom.h": [
+        (r"field_0x68\[0x10\]", "field_0x68[0x18]", 1),
+        (r"field_0x78\[0x18\]", "field_0x78[0x30]", 1),
+        (r"field_0x90\[0x18\]", "field_0x90[0x30]", 1),
+    ],
+    # CSo_LoadFromBrx writes retail's record (0xB0 bytes, a local view of GEOM); a host's GEOM is wider, so it writes the shared type.
+    "sm-so/CSo_LoadFromBrx.cpp": [
+        (r"struct GEOMDATA \{ int word\[6\]; \};", "#include \"geom.h\"\nstruct GEOMDATA { int word[6]; };\nstatic inline void SetGeomBit(GEOM *geom, int bit, int value) { geom->grf = (geom->grf & ~(1ULL << bit)) | ((u64)(value & 1) << bit); }", 1),
+        (r"\(count \+ extra\) \* 0xB0;", "(count + extra) * (int)sizeof(GEOM);", 1),
+        (r"            rec = &\(\(SOREC \*\)pso->ageom\)\[index\];[\s\S]*?rec->flagC = S8Read__18CBinaryInputStream\(pbis\);\n",
+         """            GEOM *geomRecord = &pso->ageom[index];
+            geomRecord->pso = pso;
+            int shapeId = S16Read__18CBinaryInputStream(pbis);
+            geomRecord->pxf = (XF *)pso->PxfFromRef(shapeId);
+            geomRecord->alo = S32Read__18CBinaryInputStream(pbis);
+            SetGeomBit(geomRecord, 48, S8Read__18CBinaryInputStream(pbis));
+            SetGeomBit(geomRecord, 49, S8Read__18CBinaryInputStream(pbis));
+            geomRecord->radius = F32Read__18CBinaryInputStream(pbis);
+            CBinaryInputStream_ReadGeom(pbis, (GEOMDATA *)geomRecord->field_0x78);
+            if (geomRecord->pxf == 0) {
+                geomRecord->pxf = (XF *)D_002C44F0;
+                __builtin_memcpy(geomRecord->field_0x90, geomRecord->field_0x78, sizeof geomRecord->field_0x90);
+            } else {
+                CloneGeom((GEOMDATA *)geomRecord->field_0x78, 0, (GEOMDATA *)geomRecord->field_0x90);
+            }
+            CBinaryInputStream_ReadBspc(pbis, (GEOMDATA *)geomRecord->field_0x90, geomRecord->field_0x68);
+            index++;
+            geomRecord->grftak = U32Read__18CBinaryInputStream(pbis);
+            geomRecord->ashGrf[2] = S16Read__18CBinaryInputStream(pbis);
+            geomRecord->cfixed = S16Read__18CBinaryInputStream(pbis);
+            SetGeomBit(geomRecord, 50, S8Read__18CBinaryInputStream(pbis));
+""", 1),
+        (r"req.cb = 0xE0;", "req.cb = (int)sizeof(PHYS);", 1),
+        (r"        int offset = index \* 0xB0;[\s\S]*?\} while \(index < pso->cgeom \+ extra\);\n",
+         """        do {
+            pso->ageom[index].ashGrf[2] = -10;
+            index++;
+        } while (index < pso->cgeom + extra);
+""", 1),
+    ],
+
     "po-screen/PrepareBlotMovie.cpp": [
         (r"void func_001179D8\(STREAM \*, int, int\);", "void func_001179D8(STREAM *, int, sptr);", 1),
         (r"func_001179D8\(&stream, 0x4000, 0x70000000\);", "func_001179D8(&stream, 0x4000, (sptr)sly2_host_scratchpad());", 1),
@@ -427,6 +472,16 @@ TYPED_EDITS = {
     # SHD is wider on a host (pointers in it): its table is allocated by size, not by retail's 0x2C.
     "shd/LoadShadersFromBrx.cpp": [
         (r"B_003DCFE8 \* 0x2C;", "B_003DCFE8 * (int)sizeof(SHD);", 1),
+    ],
+    # AdjustSoMomint (a near-miss draft) reads the object's physics block through a local retail-layout view of SO (pphys at 0xE8): the shared types.
+    "so/AdjustSoMomint__FP2SOf.cpp": [
+        (r"struct PHYS \{ MATRIX3Q momint; MATRIX3 inverse; \};\nstruct SO \{ char pad\[0xE8\]; PHYS \*phys; \};",
+         '#include "so.h"\n#include "phys.h"\nstatic inline MATRIX3Q *MomintOf(PHYS *phys) { return (MATRIX3Q *)phys; }', 1),
+        (r"so->phys\b", "so->pphys", 3),
+        (r"&phys->momint", "MomintOf(phys)", 1),
+        (r"phys->momint = copy;", "*MomintOf(phys) = copy;", 1),
+        (r"\(MATRIX3 \*\)&so->pphys->momint, &so->pphys->inverse", "(MATRIX3 *)MomintOf(so->pphys), (MATRIX3 *)&so->pphys->matTorqueScale", 1),
+        (r"memset\(&so->pphys->inverse,", "memset(&so->pphys->matTorqueScale,", 1),
     ],
     "new_1e7a28/fun_001eae40.cpp": [
         (r"B_003DCFF8 << 5;", "B_003DCFF8 * (int)sizeof(PALETTE);", 1),
