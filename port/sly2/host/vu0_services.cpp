@@ -4,9 +4,12 @@
 
 #include <cmath>
 
+#include "alo.h"
 #include "clq.h"
 #include "sly2.h"
+#include "so.h"
 #include "sw.h"
+#include "xf.h"
 
 extern "C" {
 extern SW B_003DD490;
@@ -274,6 +277,24 @@ extern "C" MATRIX4 c1A71B0__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4
 extern "C" MATRIX4 c1CD098__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
 extern "C" void c1A5EE8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
 extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
+
+// UpdateAloXfWorld (0x22FAA0): the world matrix of every transform of an object, matWorld = mat x parent's matWorld (the VU0 microprogram at 0x60 is the
+// same product as operator*), in the order of the pool so a parent that is an earlier entry of it is current. A transform with no parent takes the identity
+// (retail's table at 0x2A2D30), and takes the parent's generation when that is newer. The function ends in func_0022FA20, which is C.
+extern "C" void func_0022FA20(ALO* alo);
+extern "C" void UpdateAloXfWorld(SO* object) {
+    static MATRIX4 identity;
+    for (int row = 0; row < 4; ++row)
+        for (int column = 0; column < 4; ++column) identity.mat[row][column] = row == column ? 1.0f : 0.0f;
+    XF* transforms = reinterpret_cast<XF*>(object->axf);
+    for (int index = 0; index < object->cxf; ++index) {
+        XF* transform = &transforms[index];
+        XF* parent = transform->pxfParent;
+        Multiply4(&transform->matWorld, &transform->mat, parent != nullptr ? &parent->matWorld : &identity);
+        if (parent != nullptr && transform->generation < parent->generation) transform->generation = parent->generation;
+    }
+    func_0022FA20(static_cast<ALO*>(object));
+}
 
 // MatMulMatTransMat (0x11BC00, 136 bytes): out = transpose(first) x second, three rows each (a0 = out, a1 = first, a2 = second; it returns a0). Row k of the
 // result is the sum over i of second.row[i] * first[i][k] (vmulaz / vmaddaz / vmaddz for k = 2, the x and y lanes the same way), in the four lanes

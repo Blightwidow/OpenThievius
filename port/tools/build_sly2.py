@@ -40,11 +40,13 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("_Z26InvertMatrix4AffineByValuePK7MATRIX4", "InvertMatrix4AffineByValue"),
            # ConvertXfMatrix4 (the #127 draft) declares the matrix product by value over its own 64-byte type, as a C++ function; the host's is C
            ("_Z19__ml__FRC7MATRIX4T0RK9M4_22FF40S1_", "__ml__FRC7MATRIX4T0"),
+           # the SDK math units (asinf and kin) call fabsf by its address name (0x244EF8); libm has it
+           ("func_00244EF8", "fabsf"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
-                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members")
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services")
 
 
 # the load request's read buffer and the two buffers retail names inside it (stream_services.cpp)
