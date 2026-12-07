@@ -31,6 +31,19 @@ alignas(64) unsigned char B_002F7980[0xD8000];
 SLY2_DATA_ALIAS(B_00303980, B_002F7980, 0xC000);
 SLY2_DATA_ALIAS(B_003B3980, B_002F7980, 0xBC000);
 
+// The loading screen's frame buffers (func_001C2A78 case 2): both frames' GIF buffers (0x1800 each) and VIF buffers (0x800 each) in 0x4000 bytes from
+// 0x3CF980, up to the next symbol, B_003D3980. A placeholder of 0x1000 bytes would be written over into the symbols after it (the logo's part table).
+extern "C" {
+alignas(64) unsigned char B_003CF980[0x4000];
+}
+
+// The file stream's virtuals: retail's table has CBinaryFileStream_Pump in slot 1 and CBinaryFileStream_Close in slot 2 (the staged bislayout.h declares the
+// overrides). They call the decompilation's own functions.
+void CBinaryFileStream_Pump(CBinaryFileStream* stream);
+void CBinaryFileStream_Close(CBinaryFileStream* stream);
+void CBinaryFileStream::RawPump() { CBinaryFileStream_Pump(this); }
+void CBinaryFileStream::Close() { CBinaryFileStream_Close(this); }
+
 namespace {
 
 int ChunkOf(int quotient) { return quotient > 0x8000 ? (quotient & -0x8000) : (quotient & -0x800); }

@@ -272,6 +272,34 @@ TYPED_EDITS = {
         (r"void FInvertMatrix3__FP7MATRIX3T0\(s32 arg0, s32 arg1\)", "void FInvertMatrix3__FP7MATRIX3T0(void *arg0, void *arg1)", 1),
         (r"void FInvertMatrix4__FP7MATRIX4T0\(s32 arg0, s32 arg1\)", "void FInvertMatrix4__FP7MATRIX4T0(void *arg0, void *arg1)", 1),
     ],
+    # The stream's decompression window (func_001179D8's second argument, the word at 0x24) is the console's scratchpad address, 0x70000000, which a host
+    # cannot map (macOS arm64 has no memory below 4 GB): the word is pointer-wide and the callers pass the host's scratchpad block.
+    "include/bislayout.h": [
+        (r"/\* 0x24 \*/ s32 field_0x24;", "/* 0x24 */ sptr field_0x24;", 1),
+        # the file stream's two virtuals (retail's table D_002D2918 slots 1 and 2, CBinaryFileStream_Pump and _Close) are overridden by the port
+        # (stream_services.cpp): the base's bodies trap, and Decompress calls RawPump when it needs more of the file
+        (r"(class CBinaryFileStream : public CBinaryInputStream \{\npublic:\n)",
+         r"\1#ifndef __mips__\n    virtual void RawPump();\n    virtual void Close();\n#endif\n", 1),
+    ],
+    "geom/InitGeom_file.cpp": [
+        (r"void func_001179D8\(CBinaryInputStream \*object, s32 arg1, s32 arg2\)", "void func_001179D8(CBinaryInputStream *object, s32 arg1, sptr arg2)", 1),
+        (r"new \(holder\) CBinaryInputStreamMem;", "new (holder) CBinaryInputStreamMem();", 1),
+    ],
+    "po-screen/PrepareBlotMovie.cpp": [
+        (r"void func_001179D8\(STREAM \*, int, int\);", "void func_001179D8(STREAM *, int, sptr);", 1),
+        (r"func_001179D8\(&stream, 0x4000, 0x70000000\);", "func_001179D8(&stream, 0x4000, (sptr)sly2_host_scratchpad());", 1),
+        (r"\A", 'extern "C" void *sly2_host_scratchpad(void);\n', 1),
+    ],
+    "new_20e040/ExecuteSwLoadRequest.cpp": [
+        (r"void func_001179D8\(STREAM \*, int, int\);", "void func_001179D8(STREAM *, int, sptr);", 1),
+        (r"func_001179D8\(&stream, 0x4000, 0x70000000\);", "func_001179D8(&stream, 0x4000, (sptr)sly2_host_scratchpad());", 1),
+        (r"\A", 'extern "C" void *sly2_host_scratchpad(void);\n', 1),
+    ],
+    # A stream built by placement new with no parentheses is default-initialised: its cursors (flags, pb, cb, pbRaw, cbRaw) stay whatever the stack held, where
+    # retail's constructor zeroes them, and the first read pumps from a wild pointer. Parentheses value-initialise (zero) a class with no constructor of its own.
+    "hide-splice-gc/CBinaryInputStream_ConstructFromBuffer_file.cpp": [
+        (r"new \(pstream\) CBinaryFileStream;", "new (pstream) CBinaryFileStream();", 1),
+    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
@@ -626,7 +654,8 @@ def stage(source, out, classified):
         if draft.exists() and not (source / "src" / file).exists():
             destination = staged_root / "src" / file
             destination.parent.mkdir(parents=True, exist_ok=True)
-            text, counts = adapt_unit(draft.read_text(errors="replace"), file)
+            draft_text, _ = apply_typed_edits(draft.read_text(errors="replace"), file)
+            text, counts = adapt_unit(draft_text, file)
             destination.write_text(text)
             unit_rewrites.update(counts)
             drafts.append(file)
