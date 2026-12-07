@@ -497,6 +497,11 @@ TYPED_EDITS = {
          "        char frameStorage[16] __attribute__((aligned(16)));\n        FRAMEPTR_1A6730 &frameptr = *(FRAMEPTR_1A6730 *)frameStorage;\n"
          "        PframeClone(&frameptr, phandlesBase->pframe, (u64)(sptr)plo);\n        CFramePtr_Assign(&phandles->pframe, frameptr.pframe);\n        frameptr.~FRAMEPTR_1A6730();\n", 1),
     ],
+    # CloneSuv names the shared count through a padded view whose pointer sits at 0xE4: the emitter's block count, found by the host (emitter_members.cpp).
+    "suv/CloneSuv.c": [
+        (r"void CloneXfm\(struct SUV \*suv, struct SUV \*suvSource\); /\* extern \*/", "void CloneXfm(struct SUV *suv, struct SUV *suvSource); /* extern */\ns32 *sly2_host_suv_share_count(void *suv);", 1),
+        (r"pcshare = suv->pcshare;", "pcshare = sly2_host_suv_share_count(suv);", 1),
+    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
