@@ -328,6 +328,8 @@ class TypedEditsAgainstTheCheckoutTest(unittest.TestCase):
             self.skipTest("needs a sly2-decomp checkout")
         for file, edits in stage_sly2.TYPED_EDITS.items():
             location = source / file if file.startswith("include/") else source / "src" / file
+            if not location.exists():  # a unit the decompilation has only as a draft (staged from nonmatching/)
+                location = source / "nonmatching" / file
             _, applied = stage_sly2.apply_typed_edits(location.read_text(errors="replace"), file)
             self.assertEqual(applied, len(edits), file)
 
