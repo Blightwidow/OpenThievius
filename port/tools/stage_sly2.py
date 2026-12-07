@@ -385,6 +385,55 @@ TYPED_EDITS = {
         (r"extern \"C\" int U32Read__18CBinaryInputStream_1C0EC0\(int\);", 'extern "C" int U32Read__18CBinaryInputStream_1C0EC0(void *);', 1),
         (r"void LoadSwPzgraphFromBrx\(SW \*psw, int stream\)", "void LoadSwPzgraphFromBrx(SW *psw, void *stream)", 1),
     ],
+    # The bitmap (BMP) and palette (CLUT, PALETTE) records hold a pointer after their first 0x14 and 0xC bytes (the stream fills the part before it): a host
+    # widens that slot to 8 bytes, so what follows moves up (the BMP's quadword count to 0x20 and TEX0 to 0x28, the palette's count to 0x18 and TEX2 to 0x20; BMP
+    # is 0x30 bytes, CLUT and PALETTE 0x28) and every view and every stride of the tables agrees with it.
+    "include/shd.h": [
+        (r"struct BMP \{\n    unsigned char unknown_0x0\[0x28\];\n\};", "struct BMP {\n    unsigned char unknown_0x0[0x30];\n};", 1),
+        (r"struct CLUT \{\n    unsigned char unknown_0x0\[0x20\];\n\};", "struct CLUT {\n    unsigned char unknown_0x0[0x28];\n};", 1),
+    ],
+    "gs/BuildBmpGifs__FP3BMPiP4GIFS.cpp": [
+        (r"    int unk0x14;\n    int count;", "    u8 unk0x14[0xC];\n    int count;", 1),
+    ],
+    "gs/BuildBmpTex0__FP3BMPi.cpp": [
+        (r"u8 unknown_0xE\[0x12\];", "u8 unknown_0xE[0x1A];", 1),
+    ],
+    "gs/BuildClutTex2__FP4CLUTi.cpp": [
+        (r"u8 unknown_0xA\[0xE\];", "u8 unknown_0xA[0x16];", 1),
+    ],
+    "gs/BuildClutGifs__FP4CLUTiP4GIFS.cpp": [
+        (r"u8 unknown_0xA\[6\];\n    /\* 0x10 \*/ s32 field_0x10;", "u8 unknown_0xA[0xE];\n    /* 0x18 */ s32 field_0x10;", 1),
+    ],
+    "font-shd/LoadBitmapsFromBrx.cpp": [
+        (r"B_003DCFF0 \* 0x28;", "B_003DCFF0 * 0x30;", 1),
+        (r"ibmp \* 0x28;", "ibmp * 0x30;", 1),
+    ],
+    "new_1e7a28/fun_001eae40.cpp": [
+        (r"B_003DCFF8 << 5;", "B_003DCFF8 * (int)sizeof(PALETTE);", 1),
+    ],
+    # The rebase of the bitmap and palette data after the shader block is read: the offsets the stream holds sit in the pad before each record's pointer slot.
+    "new_1e7a28/fun_001ea568.cpp": [
+        (r"void func_001EA568\(int dpv\)", "void func_001EA568(sptr dpv)", 1),
+        (r"extern \"C\" MATERIAL \*B_003DCFF4;", 'extern "C" char *B_003DCFF4;', 1),
+        (r"MATERIAL \*pmaterial = B_003DCFF4;", "char *pmaterial = B_003DCFF4;", 1),
+        (r"if \(pmaterial->kind == 1\)\n                pmaterial->pdata = dpv \+ pmaterial->pdata;\n            pmaterial\+\+;",
+         "if (((MATERIAL *)pmaterial)->kind == 1)\n                *(sptr *)(pmaterial + 0x18) = dpv + ((MATERIAL *)pmaterial)->pdata;\n            pmaterial += 0x30;", 1),
+    ],
+    "new_1e7a28/fun_001ea8a8.cpp": [
+        (r"(CBinaryInputStream_Read_thunk\(pbis, 0x10, ppalette\);\n)", r"\1    ppalette->pdata = (unsigned *)(sptr) * (unsigned *)((char *)ppalette + 0xC);\n", 1),
+    ],
+    # The drafts of the two id table adders store an entry's address in an `int` slot; the host's tables (InitIdHashTables) hold pointers.
+    "new_1ed1a8/AddToIdTableA_1ed470.cpp": [
+        (r"extern int \*B_003DD010;", "extern int **B_003DD010;", 1),
+        (r"int \*slot = &B_003DD010\[index\];", "int **slot = &B_003DD010[index];", 1),
+        (r"\*slot = \(int\)bmp;", "*slot = (int *)bmp;", 1),
+    ],
+    "new_1ed1a8/AddToIdTableB_1ed560.c": [
+        (r"extern int \*B_003DD018;", "extern int **B_003DD018;", 1),
+        (r"    int \*slot;", "    int **slot;", 1),
+        (r"slot = \(__typeof__\(&\(B_003DD018\)\[0\]\)\)\(\(index\) \* sizeof\(\(B_003DD018\)\[0\]\) \+ \(unsigned\)\(B_003DD018\)\);", "slot = &B_003DD018[index];", 1),
+        (r"\*slot = \(int\)entry;", "*slot = entry;", 1),
+    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
