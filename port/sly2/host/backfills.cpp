@@ -111,7 +111,6 @@ void InvertMatrix4Affine(float* inverse, const float* matrix) {
     std::memcpy(inverse, out, sizeof out);
 }
 
-void StaticInitializeSidebagSlotheaps_thunk(void) {}
 void func_0015CD48(void) {}
 void InitStaticBitmapB_thunk(void) {}
 
