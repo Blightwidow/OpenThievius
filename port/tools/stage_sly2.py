@@ -369,9 +369,6 @@ TYPED_EDITS = {
     ],
     # CFramePtr_Assign takes the address of the counted pointer; InitSwRootFrame passes the world itself, whose first word is BASIC's pframe on the PS2 but the
     # vtable pointer on a host.
-    "button-spliceobj/InitSwRootFrame_file.cpp": [
-        (r"CFramePtr_Assign\(world, PframeNew\(\)\);", "CFramePtr_Assign(&world->pframe, PframeNew());", 1),
-    ],
     # The world reserves the save variables' symbol table as 0xDC bytes: 53 four-byte bucket pointers, a count and a pointer. A host's SYMTAB (SymidFindSymtab's
     # own view, src/new_1d7780) holds eight-byte pointers: 0x1B8 bytes, which written over the world's next fields (the tasks' list).
     "include/sw.h": [
@@ -523,6 +520,17 @@ TYPED_EDITS = {
         (r"(s32 CreateSlotheapSwAlign\(s32 \*, s32, s32, s32\); /\* extern \*/)",
          'extern "C" void PpairSerializeIn(PairHandle *result, CBinaryInputStream *pbis)\n{\n    PairHandle handle = PpairSerializeInValue(pbis);\n'
          '    if (handle.p) handle.p->cref++;\n    result->p = handle.p;\n}\n\n\\1', 1),
+    ],
+    # ReadSpliceBlock: its views of the pair (count, ref and next at retail's offsets), of the block and of its entries (8 bytes each) are retail's; a host uses the shared pair,
+    # sizes the allocations by the types, and takes the entry's CRef result the way arm64 returns it (the definition returns it by value).
+    "button-spliceobj/InitSwRootFrame_file.cpp": [
+        (r"CFramePtr_Assign\(world, PframeNew\(\)\);", "CFramePtr_Assign(&world->pframe, PframeNew());", 1),
+        (r"struct PAIR_1FF858 \{[^\n]*\};\n", "typedef struct CPair PAIR_1FF858;\n", 1),
+        (r"(ppair->)count", r"\1cref", 2),
+        (r"work\.req\.cb = cEntry \* 8;", "work.req.cb = cEntry * (int)sizeof(ENTRY);", 1),
+        (r"ref\.req\.cb = 0x10;", "ref.req.cb = (int)sizeof(BLOCK);", 1),
+        (r"void RunSpliceBlockEntry\(WORK16 \*, SW \*, BLOCK \*, int\);", "CRef RunSpliceBlockEntry(SW *, BLOCK *, int);", 1),
+        (r"            RunSpliceBlockEntry\(&work, psw, pblock, index\);\n            CRef_Destruct_1FF858\(&work\);\n", "            RunSpliceBlockEntry(psw, pblock, index);\n", 1),
     ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.

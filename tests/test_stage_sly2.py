@@ -490,5 +490,34 @@ class StageTest(unittest.TestCase):
         self.assertEqual(list(result["failed"]), ["lo/bad.cpp"])
 
 
+class AsmLabelTest(unittest.TestCase):
+    def test_a_member_or_function_declaration_with_an_asm_label_is_not_assembly(self):
+        for text in ('void Init(CPair *) asm("PairHandle_Init");', '    PairHandle &operator=(CPair *) asm("PairHandle_Assign");',
+                     'void Load(EXPLG *, void *) __asm__("Load");'):
+            self.assertIsNone(stage_sly2.LOCAL_ASSEMBLY.search(stage_sly2.without_asm_labels(text)), text)
+
+    def test_an_asm_statement_stays_assembly(self):
+        for text in ('  asm("sync");', '  if (ready) asm("sync");', '    else asm("nop");'):
+            self.assertIsNotNone(stage_sly2.LOCAL_ASSEMBLY.search(stage_sly2.without_asm_labels(text)), text)
+
+    def test_a_staged_label_goes_through_the_prefix_macro(self):
+        text = stage_sly2.prefix_asm_labels('struct S {\n    S() asm("CStackFrame_Construct");\n};\n')
+        self.assertIn('SLY2_ASM_LABEL("CStackFrame_Construct")', text)
+        self.assertTrue(text.startswith('#include "asmlabel.h"'))
+
+    def test_a_file_without_a_label_is_left_as_it_is(self):
+        self.assertEqual(stage_sly2.prefix_asm_labels("int x;\n"), "int x;\n")
+
+
+class TypedEditsTableTest(unittest.TestCase):
+    def test_no_file_has_two_entries(self):
+        """A duplicate key of the dictionary would silently drop the first entry."""
+        import re
+        source = Path(stage_sly2.__file__).read_text()
+        table = source[source.index("TYPED_EDITS = {"):source.index("def apply_typed_edits")]
+        keys = re.findall(r'^    "([^"]+)": \[', table, re.MULTILINE)
+        self.assertEqual([key for key in set(keys) if keys.count(key) > 1], [])
+
+
 if __name__ == "__main__":
     unittest.main()
