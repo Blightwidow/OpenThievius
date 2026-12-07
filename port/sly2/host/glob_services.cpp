@@ -118,6 +118,21 @@ bool ReadVertexMap(void *stream) {
     return true;
 }
 
+// the geometry record of each extra (retail's func_001699E8 loops func_00169AC8): a byte, a word when the glob has bounds, the transform's
+// reference, a matrix, a word, a byte, and a vertex map
+void ReadExtras(void *stream, bool hasBounds, int extraCount) {
+    for (int extraIndex = 0; extraIndex < extraCount; ++extraIndex) {
+        S8Read__18CBinaryInputStream(stream);
+        if (hasBounds) U32Read__18CBinaryInputStream(stream);
+        S16Read__18CBinaryInputStream(stream);
+        alignas(16) float matrix[16];
+        CBinaryInputStream_ReadMatrix4(stream, matrix);
+        S32Read__18CBinaryInputStream(stream);
+        S8Read__18CBinaryInputStream(stream);
+        ReadVertexMap(stream);
+    }
+}
+
 void ReadBytes(void *stream, int count, std::vector<unsigned char> &into) {
     into.resize(count > 0 ? count : 0);
     if (count > 0) CBinaryInputStream_Read_thunk(stream, count, into.data());
@@ -207,19 +222,47 @@ extern "C" void LoadGlobFromBrx(GLOBSET *globset, GlobRecord *glob, GlobInfo *in
         ReadArray(stream, bitBytes / 4, subglob.vertexBits);
     }
 
-    // the geometry record of each extra (retail's func_001699E8 loops func_00169AC8): a byte, a word when the glob has bounds, the transform's
-    // reference, a matrix, a word, a byte, and a vertex map
-    for (int extraIndex = 0; extraIndex < extraCount; ++extraIndex) {
-        S8Read__18CBinaryInputStream(stream);
-        if (extra != nullptr) U32Read__18CBinaryInputStream(stream);
-        S16Read__18CBinaryInputStream(stream);
-        alignas(16) float matrix[16];
-        CBinaryInputStream_ReadMatrix4(stream, matrix);
-        S32Read__18CBinaryInputStream(stream);
-        S8Read__18CBinaryInputStream(stream);
-        ReadVertexMap(stream);
-    }
+    ReadExtras(stream, extra != nullptr, extraCount);
 
     if (data.hasMap) globset->field_0x4C = B_003DD490.frame;  // retail: B_003E11EC, the world's frame counter (SW::frame)
+    (void)parameters;
+}
+
+// LoadGlobIndexedFromBrx (0x16CF78): a glob whose vertices are indexed into a position table, one display list per pass. The record: the weight slots
+// (a word and a short each), the pass count, and per pass the shader's index, the vertex and position counts, the positions, the weight offsets and
+// weights (when the glob has any), the position index of each vertex and the bit array. The packet chain is not built.
+extern "C" void LoadGlobIndexedFromBrx(void *globset, GlobRecord *glob, GlobInfo *info, void *parameters, void *extra, int extraCount, void *stream) {
+    HostGlob &data = registry()[info];
+    data = HostGlob();
+    glob->count = static_cast<unsigned char>(U8Read__18CBinaryInputStream(stream));
+    for (int slot = 0; slot < glob->count; ++slot) {
+        const int word = S32Read__18CBinaryInputStream(stream);
+        const int half = S16Read__18CBinaryInputStream(stream);
+        data.weights.emplace_back(word, half);
+    }
+    const int passCount = S16Read__18CBinaryInputStream(stream);
+    data.subglobs.resize(passCount > 0 ? passCount : 0);
+    for (HostSubglob &pass : data.subglobs) {
+        const int shaderIndex = U16Read__18CBinaryInputStream(stream);
+        const int vertexCount = U8Read__18CBinaryInputStream(stream);
+        const int positionCount = U8Read__18CBinaryInputStream(stream);
+        pass.submeshes.push_back({vertexCount, shaderIndex, 0});
+        pass.positionCount = positionCount;
+        pass.positions.resize(positionCount * 3);
+        for (int position = 0; position < positionCount; ++position) {
+            alignas(16) float vector[4] = {};
+            ReadVector__18CBinaryInputStreamP6VECTOR(stream, vector);
+            for (int lane = 0; lane < 3; ++lane) pass.positions[position * 3 + lane] = vector[lane];
+        }
+        if (glob->count != 0) {
+            for (int slot = 0; slot < 4; ++slot) pass.weightOffsets[slot] = U8Read__18CBinaryInputStream(stream);
+            pass.weightsPerVertex = glob->count < 4 ? glob->count : 4;
+            ReadBytes(stream, pass.weightsPerVertex * positionCount, pass.weights);
+        }
+        ReadBytes(stream, vertexCount, pass.positionIndices);
+        ReadArray(stream, ((vertexCount + 31) / 32 * 4) / 4, pass.vertexBits);
+    }
+    ReadExtras(stream, extra != nullptr, extraCount);
+    (void)globset;
     (void)parameters;
 }
