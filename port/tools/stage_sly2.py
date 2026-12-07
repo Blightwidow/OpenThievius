@@ -117,6 +117,12 @@ SIZEOF_PADDING = re.compile(
 LOCAL_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\b")
 # An asm label on a declaration (`extern char forward_D_002B0000[] asm("D_002B0000");`: data/brx.cpp names a symbol of its own) is not assembly.
 ASM_LABEL = re.compile(r'(\bextern\b[^;{]*?)\basm\s*\(\s*"[\w.$]+"\s*\)')
+# so is the label of a function declaration that names the symbol it already has (`void LoadExplgFromBrx(EXPLG *, void *) __asm__("LoadExplgFromBrx");`)
+FUNCTION_ASM_LABEL = re.compile(r'(\))\s*__asm__\s*\(\s*"[\w.$]+"\s*\)(\s*;)')
+
+
+def without_asm_labels(text):
+    return FUNCTION_ASM_LABEL.sub(r"\1\2", ASM_LABEL.sub(r"\1", text))
 
 REASON_NOT_STAGEABLE = "holds a function that is also a blocker"
 REASON_LOCAL_ASSEMBLY = "carries inline assembly of its own"
@@ -188,7 +194,7 @@ def select_files(classified, read_source):
     for file, names in sorted(classes.items()):
         if not names <= STAGEABLE_CLASSES:
             left_out[file] = REASON_NOT_STAGEABLE
-        elif LOCAL_ASSEMBLY.search(width_debt.without_comments(read_source(file))):
+        elif LOCAL_ASSEMBLY.search(without_asm_labels(width_debt.without_comments(read_source(file)))):
             left_out[file] = REASON_LOCAL_ASSEMBLY
         else:
             staged[file] = functions[file]
@@ -433,6 +439,15 @@ TYPED_EDITS = {
         (r"    int \*slot;", "    int **slot;", 1),
         (r"slot = \(__typeof__\(&\(B_003DD018\)\[0\]\)\)\(\(index\) \* sizeof\(\(B_003DD018\)\[0\]\) \+ \(unsigned\)\(B_003DD018\)\);", "slot = &B_003DD018[index];", 1),
         (r"\*slot = \(int\)entry;", "*slot = entry;", 1),
+    ],
+    # Retail reads the reference count of a null block (address 0 is readable on the console, and holds a word below 2): the emitter has no block yet.
+    "suv-end/fun_002590f0.cpp": [
+        (r"(        emitter->ensured = ensk;\n)", r"\1        if (emitter->pemitb == 0) return 0;\n", 1),
+    ],
+    # The loader keeps its own views of the emitter and its block (`u8 unknown_0x0[0xE4]; EMITB *pemitb;`): the block pointer sits at 0xE4 only on the console.
+    "new_258658/LoadExploFromBrx.cpp": [
+        (r"struct EMITB \{ u8 unknown_0x0\[0x10\]; int emitok; u8 unknown_0x14\[0x1C\]; EMITMESH \*pemitmesh; \};\nstruct EMITTER \{ u8 unknown_0x0\[0xE4\]; EMITB \*pemitb; \};\n",
+         '#include "emitter.h"\n', 1),
     ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
@@ -735,7 +750,7 @@ def stage(source, out, classified):
     staged_files, left_out = select_files(classified, read_source)
     staged_data = []
     for file in data_files(source, {row["file"] for row, _ in classified}):
-        if LOCAL_ASSEMBLY.search(ASM_LABEL.sub(r"\1", width_debt.without_comments(read_source(file)))):
+        if LOCAL_ASSEMBLY.search(without_asm_labels(width_debt.without_comments(read_source(file)))):
             left_out[file] = REASON_LOCAL_ASSEMBLY
         else:
             staged_data.append(file)
