@@ -1,0 +1,333 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Host version of LoadOptionFromBrx (0x13E818): reads one option of an object from a level's stream and applies it, the way the decompilation's draft
+// (nonmatching/new_13d8b8) does, over the host's records (include/eopid.h: an EOPID with 16-byte PMFs and plain-function thunks where retail's name a
+// virtual slot). The function stays assembly in the decompilation, and a host body in src/ would be equivalent C, so the port carries it here.
+//
+// What an option does (grf = the record's grfeopid bits that LoadOptionsFromBrx passes, masked):
+//   0x401  the loaded arguments go to a plain function (the one at 0x8 with 0x400, else the one at 0x10), count at 0x18
+//   0x90   the value is read and stored at the object plus the offset at 0x18
+//   else   the value is read and passed to the setter (the PMF at 0x10, or the one at 0x18 with 0x100)
+//   0x2000 first calls the PMF at 0x20 with 1 and works on the object it returns
+//   types  otyp picks how many words are read and what is passed (a bool, an int, a float, a vector as a quadword or by address, ...)
+//   0x2000 in the type's high nibble (an object id): the object is looked up later, by a callback queued on the object (DCB)
+
+#include <new>
+
+#include "alloc.h"
+#include "bislayout.h"
+#include "cref.h"
+#include "dcb.h"
+#include "eopid.h"
+#include "sw.h"
+
+extern "C" {
+int U8Read__18CBinaryInputStream(void *);
+int U16Read__18CBinaryInputStream(void *);
+int S16Read__18CBinaryInputStream(void *);
+int S32Read__18CBinaryInputStream(void *);
+unsigned U32Read__18CBinaryInputStream(void *);
+float F32Read__18CBinaryInputStream(void *);
+void CBinaryInputStream_Read_thunk(void *stream, int cb, void *pv);
+CRef *LoadRefFromBrx(CRef *ref, unsigned kind, void *stream);
+void FilterColorRgba8_1ed278(void *prgba);
+void *PvAllocStackClearImpl__Fi(ALLOCREQ *preq);
+void *PvAllocSwClearImpl__Fi(ALLOCREQ *preq);
+OPTSET *func_00210120(SW *psw);
+DCB *func_001A5D58(struct LO *plo);
+void DcbSetOptionPlo(void *plo, void *poption);
+void CStackFrame_Construct(void *frame);
+void CStackFrame_Destructor(void *frame, int flags);
+extern char B_003DD490[];
+}
+struct ARGS;
+void DcbCallOptionPlo(void *owner, ARGS *args);
+CRef *RefSetArgListFromPvs(CRef *prefResult, int cpv, const int *aotyp, void **apv);
+
+namespace {
+
+typedef CRef (*PFNARGS)(void *pbasic, int cref, CRef *aref);
+
+struct ARYS16 {
+    s32 c;
+    void *pv;
+};
+
+float ReadFloat(void *stream) { return F32Read__18CBinaryInputStream(stream); }
+
+// The shared host record's PMF as a plain call: the function and the object plus the delta (a virtual PMF traps).
+struct Method {
+    void (*pfn)();
+    void *self;
+};
+Method MethodOf(const PMF *ppmf, void *object) { return {PfnFromPmf(ppmf), PvThisFromPmf(ppmf, object)}; }
+
+void ReadArguments(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
+    CRef aref[32];
+    for (CRef &ref : aref) {
+        new (&ref) CRef(0, TAGK_Nil);
+    }
+    int cref = peopid->load.cArg;
+    for (int iref = 0; iref < cref; iref++) {
+        int otyp = U16Read__18CBinaryInputStream(stream);
+        if (otyp & 0x8000) {
+            CRef arefList[16];
+            int aotyp[16];
+            void *apv[16];
+            int otypList = otyp & ~0x8000;
+            int cpv = U8Read__18CBinaryInputStream(stream);
+            for (int ipv = 0; ipv < cpv; ipv++) {
+                new (&arefList[ipv]) CRef(0, TAGK_Nil);
+                LoadRefFromBrx(&arefList[ipv], otypList, stream);
+                apv[ipv] = &arefList[ipv].m_tag;
+                aotyp[ipv] = otypList;
+            }
+            CRef list(0, TAGK_Nil);
+            RefSetArgListFromPvs(&list, cpv, aotyp, apv);
+            aref[iref] = list;
+            for (int ipv = 0; ipv < cpv; ipv++) {
+                arefList[ipv].~CRef();
+            }
+        } else {
+            LoadRefFromBrx(&aref[iref], otyp, stream);
+        }
+    }
+    PFNARGS pfn = (PFNARGS)((grfopt & 0x400) ? peopid->get.pfnLoad : peopid->set.pfnMethod);
+    CRef result = pfn(pbasic, cref, aref);
+    (void)result;
+}
+
+// grf 0x90: the value goes into the object's own field.
+void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
+    void *object = (grfopt & 0x2000) ? PvTargetFromEopid(peopid, pbasic) : pbasic;
+    char *pv = (char *)object + peopid->load.ibLoad;
+    switch (peopid->otyp) {
+    case 0:
+        *(u8 *)pv = (u8)U8Read__18CBinaryInputStream(stream);
+        break;
+    case 5:
+    case 6:
+        *(int *)pv = S32Read__18CBinaryInputStream(stream);
+        break;
+    case 1:
+        *(float *)pv = ReadFloat(stream);
+        break;
+    case 10:
+        ((float *)pv)[0] = ReadFloat(stream);
+        ((float *)pv)[1] = ReadFloat(stream);
+        break;
+    case 2:
+    case 9:
+    case 11:
+        ((float *)pv)[0] = ReadFloat(stream);
+        ((float *)pv)[1] = ReadFloat(stream);
+        ((float *)pv)[2] = ReadFloat(stream);
+        break;
+    case 3:
+    case 12:
+        ((float *)pv)[0] = ReadFloat(stream);
+        ((float *)pv)[1] = ReadFloat(stream);
+        ((float *)pv)[2] = ReadFloat(stream);
+        ((float *)pv)[3] = ReadFloat(stream);
+        break;
+    case 13: {
+        unsigned rgba = U32Read__18CBinaryInputStream(stream);
+        FilterColorRgba8_1ed278(&rgba);
+        *(unsigned *)pv = rgba;
+        break;
+    }
+    case 4:
+        __builtin_trap();  // a rotation matrix from three angles (LoadRotateMatrix, a VU0 function without a host version yet)
+    case 22: {
+        ARYS16 *pary = (ARYS16 *)pv;
+        ALLOCREQ req;
+        int c = U16Read__18CBinaryInputStream(stream);
+        pary->c = c;
+        req.cb = c * 2;
+        req.cbAlign = 0x10;
+        pary->pv = PvAllocSwClearImpl__Fi(&req);
+        CBinaryInputStream_Read_thunk(stream, pary->c * 2, pary->pv);
+        break;
+    }
+    case 7:
+    case 14:
+    case 15:
+    case 16:
+    case 17:
+    case 19:
+    case 20:
+    case 21:
+    case 23:
+        *(int *)pv = S16Read__18CBinaryInputStream(stream);
+        break;
+    default:
+        switch ((int)(peopid->otyp & ~0x8000) >> 12) {
+        case 1:
+            *(unsigned *)pv = U32Read__18CBinaryInputStream(stream);
+            break;
+        case 2:
+            if (grfopt & 0x80) {
+                int oid = S32Read__18CBinaryInputStream(stream);
+                OPTSET *poptset = func_00210120((SW *)B_003DD490);
+                poptset->oid = oid;
+                poptset->ib = (int)(pv - (char *)pbasic);
+                DCB *pdcb = func_001A5D58((struct LO *)pbasic);
+                pdcb->pv = poptset;
+                pdcb->pfn = (void (*)(struct LO *, void *))DcbSetOptionPlo;
+            } else {
+                OPTSET optset;
+                __builtin_memset(&optset, 0, sizeof(optset));
+                optset.oid = S32Read__18CBinaryInputStream(stream);
+                optset.ib = peopid->set.ibSet;
+                DcbSetOptionPlo(pbasic, &optset);
+            }
+            break;
+        }
+        break;
+    }
+}
+
+// Otherwise: the value is read and handed to the object's setter.
+void CallSetter(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
+    void *object = (grfopt & 0x2000) ? PvTargetFromEopid(peopid, pbasic) : pbasic;
+    const PMF *ppmf = (grfopt & 0x100) ? &peopid->load.pmfLoad : &peopid->set.pmfSet;
+    switch (peopid->otyp) {
+    case 0:
+    case 5:
+    case 6:
+    case 7:
+    case 14:
+    case 15:
+    case 16:
+    case 17:
+    case 19:
+    case 20:
+    case 21:
+    case 23: {
+        int value = peopid->otyp == 0 ? U8Read__18CBinaryInputStream(stream)
+                    : (peopid->otyp == 5 || peopid->otyp == 6) ? S32Read__18CBinaryInputStream(stream)
+                                                               : S16Read__18CBinaryInputStream(stream);
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, int))method.pfn)(method.self, value);
+        break;
+    }
+    case 1: {
+        float value = ReadFloat(stream);
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, float))method.pfn)(method.self, value);
+        break;
+    }
+    case 10: {
+        float lm[2] = {ReadFloat(stream), 0};
+        lm[1] = ReadFloat(stream);
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, void *))method.pfn)(method.self, lm);
+        break;
+    }
+    case 9:
+    case 11: {
+        float value[3];
+        for (float &component : value) {
+            component = ReadFloat(stream);
+        }
+        float vector[4] = {value[0], value[1], value[2], 0};  // a VECTOR (case 11) has a fourth word; a CLQ (case 9) three
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, void *))method.pfn)(method.self, peopid->otyp == 9 ? (void *)value : (void *)vector);
+        break;
+    }
+    case 2: {
+        float vector[4] = {0, 0, 0, 0};
+        for (int axis = 0; axis < 3; axis++) {
+            vector[axis] = ReadFloat(stream);
+        }
+        QW quadword;
+        __builtin_memcpy(&quadword, vector, sizeof(quadword));
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, QW))method.pfn)(method.self, quadword);
+        break;
+    }
+    case 12: {
+        float vector[4];
+        for (float &component : vector) {
+            component = ReadFloat(stream);
+        }
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, void *))method.pfn)(method.self, vector);
+        break;
+    }
+    case 3: {
+        float vector[4];
+        for (float &component : vector) {
+            component = ReadFloat(stream);
+        }
+        QW quadword;
+        __builtin_memcpy(&quadword, vector, sizeof(quadword));
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, QW))method.pfn)(method.self, quadword);
+        break;
+    }
+    case 13: {
+        unsigned rgba = U32Read__18CBinaryInputStream(stream);
+        FilterColorRgba8_1ed278(&rgba);
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, void *))method.pfn)(method.self, &rgba);
+        break;
+    }
+    case 4:
+        __builtin_trap();  // LoadRotateMatrix, as above
+    case 22: {
+        alignas(16) char frame[256];
+        CStackFrame_Construct(frame);
+        ARYS16 ary;
+        ALLOCREQ req;
+        int c = U16Read__18CBinaryInputStream(stream);
+        ary.c = c;
+        req.cb = c * 2;
+        req.cbAlign = 0x10;
+        ary.pv = PvAllocStackClearImpl__Fi(&req);
+        CBinaryInputStream_Read_thunk(stream, ary.c * 2, ary.pv);
+        Method method = MethodOf(ppmf, object);
+        ((void (*)(void *, void *))method.pfn)(method.self, &ary);
+        CStackFrame_Destructor(frame, 2);
+        break;
+    }
+    default:
+        switch ((int)(peopid->otyp & ~0x8000) >> 12) {
+        case 1: {
+            unsigned value = U32Read__18CBinaryInputStream(stream);
+            Method method = MethodOf(ppmf, object);
+            ((void (*)(void *, unsigned))method.pfn)(method.self, value);
+            break;
+        }
+        case 2:
+            if (grfopt & 0x100) {
+                int oid = S32Read__18CBinaryInputStream(stream);
+                OPTSET *poptcall = func_00210120((SW *)B_003DD490);
+                poptcall->pmf = peopid->load.pmfLoad;
+                poptcall->oid = oid;
+                DCB *pdcb = func_001A5D58((struct LO *)pbasic);
+                pdcb->pfn = (void (*)(struct LO *, void *))DcbCallOptionPlo;
+                pdcb->pv = poptcall;
+            } else {
+                OPTSET optcall;
+                __builtin_memset(&optcall, 0, sizeof(optcall));
+                optcall.oid = S32Read__18CBinaryInputStream(stream);
+                optcall.pmf = peopid->set.pmfSet;
+                DcbCallOptionPlo(pbasic, (ARGS *)&optcall);
+            }
+            break;
+        }
+        break;
+    }
+}
+
+}  // namespace
+
+extern "C" void LoadOptionFromBrx(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
+    if (grfopt & 0x401) {
+        ReadArguments(pbasic, peopid, grfopt, stream);
+    } else if (grfopt & 0x90) {
+        StoreValue(pbasic, peopid, grfopt, stream);
+    } else {
+        CallSetter(pbasic, peopid, grfopt, stream);
+    }
+}
