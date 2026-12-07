@@ -118,11 +118,24 @@ LOCAL_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\b")
 # An asm label on a declaration (`extern char forward_D_002B0000[] asm("D_002B0000");`: data/brx.cpp names a symbol of its own) is not assembly.
 ASM_LABEL = re.compile(r'(\bextern\b[^;{]*?)\basm\s*\(\s*"[\w.$]+"\s*\)')
 # so is the label of a function declaration that names the symbol it already has (`void LoadExplgFromBrx(EXPLG *, void *) __asm__("LoadExplgFromBrx");`)
-FUNCTION_ASM_LABEL = re.compile(r'(\))\s*__asm__\s*\(\s*"[\w.$]+"\s*\)(\s*;)')
+# (also a member's: `void Init(CPair *) asm("PairHandle_Init");` in a class; a statement such as `if (x) asm("sync");` is not one)
+FUNCTION_ASM_LABEL = re.compile(r'^([ \t]*)(?![ \t]*(?:if|while|for|else|return|do|switch)\b)([\w:<>,*&~=+\-\[\] \t]+\([^;{}]*\))[ \t]*(?:__asm__|asm)[ \t]*\([ \t]*"[\w.$]+"[ \t]*\)([ \t]*;)', re.MULTILINE)
 
 
 def without_asm_labels(text):
-    return FUNCTION_ASM_LABEL.sub(r"\1\2", ASM_LABEL.sub(r"\1", text))
+    return FUNCTION_ASM_LABEL.sub(r"\1\2\3", ASM_LABEL.sub(r"\1", text))
+
+ASM_LABEL_TEXT = re.compile(r'(?:__asm__|\basm)\s*\(\s*"([\w.$]+)"\s*\)')
+
+
+def prefix_asm_labels(text):
+    """text with the asm labels of declarations written through SLY2_ASM_LABEL (asmlabel.h), which adds the platform's user-label prefix: a compiler takes
+    a label verbatim, while the definition of a C function gets the prefix (`_` on Mach-O)."""
+    def relabel(match):
+        return ASM_LABEL_TEXT.sub(lambda label: 'SLY2_ASM_LABEL("%s")' % label.group(1), match.group(0))
+    relabelled = FUNCTION_ASM_LABEL.sub(relabel, ASM_LABEL.sub(relabel, text))
+    return '#include "asmlabel.h"\n' + relabelled if relabelled != text else text
+
 
 REASON_NOT_STAGEABLE = "holds a function that is also a blocker"
 REASON_LOCAL_ASSEMBLY = "carries inline assembly of its own"
@@ -502,6 +515,15 @@ TYPED_EDITS = {
         (r"void CloneXfm\(struct SUV \*suv, struct SUV \*suvSource\); /\* extern \*/", "void CloneXfm(struct SUV *suv, struct SUV *suvSource); /* extern */\ns32 *sly2_host_suv_share_count(void *suv);", 1),
         (r"pcshare = suv->pcshare;", "pcshare = sly2_host_suv_share_count(suv);", 1),
     ],
+    # PpairSerializeIn returns a handle by value and its callers outside the file (ReadSpliceBlock) pass the result's address first, as retail's ABI does; arm64 passes
+    # a by-value result in x8. The file's own recursion keeps the by-value form, and the symbol takes the address.
+    "splice-ref-splice-sidebag/StaticInitializeSidebagSlotheaps_file.cpp": [
+        (r'extern "C" PairHandle PpairSerializeIn\(CBinaryInputStream \*pbis\)\n\{', 'static PairHandle PpairSerializeInValue(CBinaryInputStream *pbis)\n{', 1),
+        (r"PpairSerializeIn\(pbis\)", "PpairSerializeInValue(pbis)", 2),
+        (r"(s32 CreateSlotheapSwAlign\(s32 \*, s32, s32, s32\); /\* extern \*/)",
+         'extern "C" void PpairSerializeIn(PairHandle *result, CBinaryInputStream *pbis)\n{\n    PairHandle handle = PpairSerializeInValue(pbis);\n'
+         '    if (handle.p) handle.p->cref++;\n    result->p = handle.p;\n}\n\n\\1', 1),
+    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
@@ -859,6 +881,7 @@ def stage(source, out, classified):
         destination.parent.mkdir(parents=True, exist_ok=True)
         original = read_source(file)
         edited, edits = apply_typed_edits(original, file)
+        edited = prefix_asm_labels(edited)
         if file in plain_factories:
             edited, count = host_factory(edited, lengths)
             if count:

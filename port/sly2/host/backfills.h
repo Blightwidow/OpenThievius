@@ -31,11 +31,8 @@ void func_00242E48(void *command);
 
 /* Entries of the constructor list (constructor_list.cpp) whose source file the staging leaves out (it carries assembly of its own), so
    no host code exists for the file's static initialiser. Each does nothing here:
-   - StaticInitializeSidebagSlotheaps_thunk only creates the six counted slot heaps, which the first entry to run creates
-     already (a later entry only counts);
    - func_0015CD48 (the explosion file's) and InitStaticBitmapB_thunk (the palette file's) also build static records and a 256-entry
      palette that the emitters and the bitmap code read later; those stay zero until their file is staged. */
-void StaticInitializeSidebagSlotheaps_thunk(void);
 void func_0015CD48(void);
 void InitStaticBitmapB_thunk(void);
 
