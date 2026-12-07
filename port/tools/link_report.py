@@ -324,6 +324,14 @@ def suffixed_definition(symbol, defined, mangled_defined=None):
     return found[0] if len(found) == 1 else None
 
 
+def address_named_definition(symbol, defined, mangled_defined, address):
+    """The one definition named for the retail address of `symbol` (`func_0010C8C8` for RefCallAddStgSwitchStage at 0x10C8C8): the records
+    give a function its name, and a source that was not renamed still defines it under the address name."""
+    if not address or symbol not in address:
+        return None
+    return named_definition("func_%08X" % int(address[symbol], 16), defined, mangled_defined)
+
+
 def alias_target(symbol, defined, mangled_defined, methods, members=None, address=None, renamed=None):
     """The one symbol a linkage mismatch should be an alias of, or None when it is ambiguous or not a mismatch.
 
@@ -337,6 +345,9 @@ def alias_target(symbol, defined, mangled_defined, methods, members=None, addres
         found = named_definition(renamed[symbol], defined, mangled_defined)
         if found is not None:
             return found
+    found = address_named_definition(symbol, defined, mangled_defined, address)
+    if found is not None:
+        return found
     constructor = constructor_definition(symbol, defined)
     if constructor is not None:
         return constructor
@@ -385,6 +396,9 @@ def classify(symbol, defined, mangled_defined, host_names, metadata, failed_file
         found = named_definition(renamed, defined, mangled_defined)
         if found is not None:
             return CATEGORY_MISMATCH, "recorded under another name, defined as " + found
+    found = address_named_definition(symbol, defined, mangled_defined, metadata.get("address"))
+    if found is not None:
+        return CATEGORY_MISMATCH, "recorded by name, its source defines it under its address name as " + found
     constructor = constructor_definition(symbol, defined)
     if constructor is not None:
         return CATEGORY_MISMATCH, "a constructor called by its gcc 2.95 name, defined as " + constructor

@@ -483,6 +483,48 @@ TYPED_EDITS = {
         (r"\(MATRIX3 \*\)&so->pphys->momint, &so->pphys->inverse", "(MATRIX3 *)MomintOf(so->pphys), (MATRIX3 *)&so->pphys->matTorqueScale", 1),
         (r"memset\(&so->pphys->inverse,", "memset(&so->pphys->matTorqueScale,", 1),
     ],
+    # RefSetArgsFromSplice returns its CRef by value to every binding (refsplice.h); a host passes that result's address in x8, not as a first argument,
+    # so the definition returns it by value too.
+    "spliceobj/RefGetOption_file.cpp": [
+        (r'extern "C" void \*RefSetArgsFromSplice__FiP4CRefP4OTYPe\(void \*pret, int carg, void \*a2, void \*a3, \.\.\.\)',
+         'extern "C" CRef RefSetArgsFromSplice__FiP4CRefP4OTYPe(int carg, void *a2, void *a3, ...)', 1),
+        (r"    RefSetPvsFromSplice__FiP4CRefP4OTYPPPv_201360\(pret, carg, a2, a3, apv\);\n    return pret;",
+         "    CRef result;\n    RefSetPvsFromSplice__FiP4CRefP4OTYPPPv_201360(&result, carg, a2, a3, apv);\n    return result;", 1),
+    ],
+    # The stage switch's actions pass the switch as `s32` and call its range test with no argument (retail leaves the register alone): pointers, and the
+    # argument named.
+    "mpeg-memcard/mpeg_memcard_1bba60.cpp": [
+        (r"(FStgSwitchInStageRange_[0-9A-F]+)\(\);", r"\1(void *);", 6),
+        (r"(PactAddStgAction_1BB[BC][0-9A-F]+)\(s32, s32\);", r"\1(void *, s32);", 4),
+        (r"(void func_001F(?:6978|6AC8|69F8|6B48))\(s32, s32\);", r"\1(void *, s32);", 4),
+        (r"void (AddStgAction\w+)\(s32 stage, s32 argument\) \{", r"void \1(void *stage, s32 argument) {", 4),
+        (r"if \((FStgSwitchInStageRange_1BB[BC][0-9A-F]+)\(\) == 0\)", r"if (\1(stage) == 0)", 4),
+        (r"PstageStgSwitchCur_1BBDB0\(s32, s32 \*\)", "PstageStgSwitchCur_1BBDB0(void *, s32 *)", 1),
+        (r"PactAddStgAction\(s32 stage, s32 kind\)", "PactAddStgAction(void *stage, s32 kind)", 1),
+        (r"s32 FStgSwitchDone\(void\) \{\n    return FStgSwitchInStageRange_1BBE48\(\) == 0;", "s32 FStgSwitchDone(void *stage) {\n    return FStgSwitchInStageRange_1BBE48(stage) == 0;", 1),
+        (r"if \(FStgSwitchInStageRange_1BBE68\(\) == 0\)", "if (FStgSwitchInStageRange_1BBE68(stage) == 0)", 1),
+        (r"s32 func_001CB518\(\);", "s32 func_001CB518(SO *);", 1),
+        (r"    func_001CB518\(\);\n", "    func_001CB518(object);\n", 1),
+    ],
+    # The stage switch's nodes (0x10 bytes) and actions (8) hold a pointer in a union and so are wider on a host: its tables are sized by the types.
+    "mpeg-memcard/LoadStgSwitchFromBrx.cpp": [
+        (r"req\.cb = 0x200;\n    pstgsw->anode = \(STGNODE \*\)\(\(char \*\)PvAllocStackClearImpl__Fi\(Aligned\(&req\)\) \+ 0x10\);",
+         "req.cb = (int)sizeof(STGNODE) * 0x21;\n    pstgsw->anode = (STGNODE *)((char *)PvAllocStackClearImpl__Fi(Aligned(&req)) + sizeof(STGNODE));", 1),
+        (r"req\.cb = pstgsw->cstage \* 0x10 \+ 0x10;", "req.cb = (pstgsw->cstage + 1) * (int)sizeof(STGNODE);", 1),
+        (r"\(char \*\)pstgsw->anode - 0x10\) \+ 0x10\);", "(char *)pstgsw->anode - sizeof(STGNODE)) + sizeof(STGNODE));", 1),
+        (r"req\.cb = pgroup->count \* 8;", "req.cb = pgroup->count * (int)sizeof(STGENT);", 1),
+    ],
+    "mpeg-memcard/InitStgSwitchPreStage.cpp": [
+        (r"req\.cb = 0x200;", "req.cb = (int)sizeof(STGENT) * 0x40;", 1),
+    ],
+    "mpeg-memcard/AddStgSwitchStage.cpp": [
+        (r"sp\.size = 0x200;", "sp.size = (int)sizeof(STGENT) * 0x40;", 1),
+    ],
+    # STGSWITCH is a solid object (CSo_LoadFromBrx loads it): its fields follow SO, whose size differs on a host, not a padded LO.
+    "include/stgswitch.h": [
+        (r'#include "lo.h"', '#include "so.h"', 1),
+        (r"struct STGSWITCH : LO \{\n    u8 unknown_0x50\[0x100\];\n", "struct STGSWITCH : SO {\n", 1),
+    ],
     "new_1e7a28/fun_001eae40.cpp": [
         (r"B_003DCFF8 << 5;", "B_003DCFF8 * (int)sizeof(PALETTE);", 1),
     ],
