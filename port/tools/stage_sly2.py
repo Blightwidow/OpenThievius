@@ -337,6 +337,30 @@ TYPED_EDITS = {
         (r"(\w+Read__18CBinaryInputStream)\(int\);", r"\1(void *);", 5),
         (r"unsigned int kind, int stream\)", "unsigned int kind, void *stream)", 1),
     ],
+    # CFramePtr_Assign takes the address of the counted pointer; InitSwRootFrame passes the world itself, whose first word is BASIC's pframe on the PS2 but the
+    # vtable pointer on a host.
+    "button-spliceobj/InitSwRootFrame_file.cpp": [
+        (r"CFramePtr_Assign\(world, PframeNew\(\)\);", "CFramePtr_Assign(&world->pframe, PframeNew());", 1),
+    ],
+    # The world reserves the save variables' symbol table as 0xDC bytes: 53 four-byte bucket pointers, a count and a pointer. A host's SYMTAB (SymidFindSymtab's
+    # own view, src/new_1d7780) holds eight-byte pointers: 0x1B8 bytes, which written over the world's next fields (the tasks' list).
+    "include/sw.h": [
+        (r"u8 symtab\[0xDC\];", "#ifdef __mips__\n    u8 symtab[0xDC];\n#else\n    u8 symtab[0x1C0]; /* a host's SYMTAB: 53 pointers, a count and a pointer */\n#endif", 1),
+    ],
+    # InitSymtab sizes the entry array as 16 bytes an entry (retail's SYMENTRY: a hash and three 4-byte words); a host's holds two pointers.
+    "new_1d7780/SnapshotSaveData_file.cpp": [
+        (r"request\.cb = centry << 4;", "request.cb = centry * (int)sizeof(SYMENTRY);", 1),
+    ],
+    # func_001EA9F0 takes the texture pool (a ZPR, LoadSwFromBrx's local) as an `int` and hands it to AllocZpr: a pointer truncated to 32 bits on a host.
+    "new_1e7a28/fun_001ea9f0.cpp": [
+        (r"s64 AllocZpr\(int, int\);", "s64 AllocZpr(sptr, int);", 1),
+        (r"void func_001EA9F0\(SW \*self, int arg1\)", "void func_001EA9F0(SW *self, sptr arg1)", 1),
+        # Detach writes the chain's address through its last argument (a QW **): an `int` local overruns the stack and truncates the address.
+        (r"void Detach__4DMASPiPP2QW\(GIFS \*, int, int \*\);", "void Detach__4DMASPiPP2QW(GIFS *, int, QW **);", 1),
+        (r"void SendDmaSyncGsFinish__FP10sceDmaChanP2QW\(DMACHANNEL \*, int\);", "void SendDmaSyncGsFinish__FP10sceDmaChanP2QW(DMACHANNEL *, QW *);", 1),
+        (r"        int handle;\n", "        QW *handle;\n", 1),
+        (r"int \*dmaDone = &handle;", "QW **dmaDone = &handle;", 1),
+    ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
     "ub-light/fun_001a2c48.cpp": [
