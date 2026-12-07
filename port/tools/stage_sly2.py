@@ -288,6 +288,17 @@ TYPED_EDITS = {
     "geom/InitGeom_file.cpp": [
         (r"void func_001179D8\(CBinaryInputStream \*object, s32 arg1, s32 arg2\)", "void func_001179D8(CBinaryInputStream *object, s32 arg1, sptr arg2)", 1),
         (r"new \(holder\) CBinaryInputStreamMem;", "new (holder) CBinaryInputStreamMem();", 1),
+        # The reader wrappers hand their arguments on in registers (a thunk with no parameters, a matrix reader with `s32` pointers): a host
+        # passes nothing on and truncates the pointers, so they name their parameters.
+        (r"s32 CBinaryInputStream_Read_117968\(\);", "s32 CBinaryInputStream_Read_117968(void *, int, void *);", 1),
+        (r"void CBinaryInputStream_Read_thunk\(void\) \{\n    CBinaryInputStream_Read_117968\(\);",
+         "s32 CBinaryInputStream_Read_thunk(void *stream, int count, void *dest) {\n    return CBinaryInputStream_Read_117968(stream, count, dest);", 1),
+        (r"s32 ReadVector__18CBinaryInputStreamP6VECTOR_117ED0\(s32, s32\);", "s32 ReadVector__18CBinaryInputStreamP6VECTOR_117ED0(void *, void *);", 1),
+        (r"void CBinaryInputStream_ReadMatrix\(s32 arg0, s32 arg1\) \{", "void CBinaryInputStream_ReadMatrix(void *arg0, char *arg1) {", 1),
+        (r"_117ED0\(arg0, arg1 \+ 0x10\);", "_117ED0(arg0, arg1 + 0x10);", 1),
+        (r"_117ED0\(arg0, arg1 \+ 0x20\);", "_117ED0(arg0, arg1 + 0x20);", 1),
+        (r'extern "C" void CBinaryInputStream_ReadMatrix_117F18\(\); /\* extern \*/', 'extern "C" void CBinaryInputStream_ReadMatrix_117F18(void *, void *); /* extern */', 1),
+        (r"    CBinaryInputStream_ReadMatrix_117F18\(\);\n", "    CBinaryInputStream_ReadMatrix_117F18(stream, matrix);\n", 1),
     ],
     "po-screen/PrepareBlotMovie.cpp": [
         (r"void func_001179D8\(STREAM \*, int, int\);", "void func_001179D8(STREAM *, int, sptr);", 1),
@@ -359,7 +370,20 @@ TYPED_EDITS = {
         (r"void Detach__4DMASPiPP2QW\(GIFS \*, int, int \*\);", "void Detach__4DMASPiPP2QW(GIFS *, int, QW **);", 1),
         (r"void SendDmaSyncGsFinish__FP10sceDmaChanP2QW\(DMACHANNEL \*, int\);", "void SendDmaSyncGsFinish__FP10sceDmaChanP2QW(DMACHANNEL *, QW *);", 1),
         (r"        int handle;\n", "        QW *handle;\n", 1),
+        # the chain's buffer must start on a quadword (EndPrim pads a cursor that is not on one with 8 bytes, which shifts every later tag)
+        (r"char buffer\[0x800\];", "char buffer[0x800] __attribute__((aligned(16)));", 1),
         (r"int \*dmaDone = &handle;", "QW **dmaDone = &handle;", 1),
+    ],
+    # func_0020F5D0 reads two ints from the load stream, which it takes as an `int`: a pointer truncated to 32 bits on a host.
+    "sw-button/fun_0020f5d0.cpp": [
+        (r"int S32Read__18CBinaryInputStream\(int\);", "int S32Read__18CBinaryInputStream(void *);", 1),
+        (r"void func_0020F5D0\(int flag, int stream\)", "void func_0020F5D0(int flag, void *stream)", 1),
+    ],
+    # LoadSwPzgraphFromBrx names the load stream an `int`: a pointer truncated to 32 bits on a host.
+    "new_1c0920/LoadSwPzgraphFromBrx_file.cpp": [
+        (r"extern \"C\" void LoadPzgraphFromBrx_1C0EC0\(void \*, int, int\);", 'extern "C" void LoadPzgraphFromBrx_1C0EC0(void *, int, void *);', 1),
+        (r"extern \"C\" int U32Read__18CBinaryInputStream_1C0EC0\(int\);", 'extern "C" int U32Read__18CBinaryInputStream_1C0EC0(void *);', 1),
+        (r"void LoadSwPzgraphFromBrx\(SW \*psw, int stream\)", "void LoadSwPzgraphFromBrx(SW *psw, void *stream)", 1),
     ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
