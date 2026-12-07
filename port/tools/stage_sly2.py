@@ -424,6 +424,10 @@ TYPED_EDITS = {
         (r"B_003DCFF0 \* 0x28;", "B_003DCFF0 * 0x30;", 1),
         (r"ibmp \* 0x28;", "ibmp * 0x30;", 1),
     ],
+    # SHD is wider on a host (pointers in it): its table is allocated by size, not by retail's 0x2C.
+    "shd/LoadShadersFromBrx.cpp": [
+        (r"B_003DCFE8 \* 0x2C;", "B_003DCFE8 * (int)sizeof(SHD);", 1),
+    ],
     "new_1e7a28/fun_001eae40.cpp": [
         (r"B_003DCFF8 << 5;", "B_003DCFF8 * (int)sizeof(PALETTE);", 1),
     ],
