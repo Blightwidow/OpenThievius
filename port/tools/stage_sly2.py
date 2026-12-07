@@ -525,6 +525,16 @@ TYPED_EDITS = {
         (r'#include "lo.h"', '#include "so.h"', 1),
         (r"struct STGSWITCH : LO \{\n    u8 unknown_0x50\[0x100\];\n", "struct STGSWITCH : SO {\n", 1),
     ],
+    # A clone-path scope (SCOPE, or CNODE in the clone-id file) holds pointers and a list header (SL, 0x18 bytes on a host): its size is the type's.
+    "include/lo.h": [
+        (r"u8 sl\[0xC\];", "u8 sl[0x18];", 1),
+    ],
+    "new_20e040/AllocSwBuffers.cpp": [
+        (r"req\.cb = 0x28;\n    req\.cbAlign = 0x10;\n    SCOPE \*pscope", "req.cb = (int)sizeof(SCOPE);\n    req.cbAlign = 0x10;\n    SCOPE *pscope", 1),
+    ],
+    "new_1c90d0/MakeCloneId_file.cpp": [
+        (r"    int field0C;\n    CNODE \*field10;", "    CNODE *field0C;\n    CNODE *field10;", 1),
+    ],
     "new_1e7a28/fun_001eae40.cpp": [
         (r"B_003DCFF8 << 5;", "B_003DCFF8 * (int)sizeof(PALETTE);", 1),
     ],

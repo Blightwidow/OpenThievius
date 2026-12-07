@@ -8,9 +8,18 @@ extern "C" {
 #endif
 
 struct SO;
+struct ALO;
+struct LO;
 
 /* the object's physics-and-collision block, allocated through its virtual PoxaAlloc on the root of its group the first time one is needed */
 void EnsureSoOxa(struct SO *object);
+
+/* an animated object's transform for a reference id: the shared lookup, given the object's parent (the C source reads a retail-layout view of ALO) */
+void *PxfFromAloRef(struct ALO *object, int id);
+
+/* an object's clone id: the object's clone path becomes its old path's ids (up to the first -1) plus the new id, the path nodes it owned are released
+   and the ones of a one-object set it can now own are claimed; with flag set, each of its children is given the id too */
+void LO_SetCloneId(struct LO *object, int cloneId, int flag);
 
 #ifdef __cplusplus
 }
