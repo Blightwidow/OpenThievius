@@ -18,6 +18,9 @@ PROGRAM = r"""
 #include "backfills.h"
 
 // the game's own functions backfills.cpp calls, which this program does not link
+// the staged units define the stack frame constructor and destructor the backfills call
+extern "C" void CStackFrame_Construct(void*) {}
+extern "C" void CStackFrame_Destructor(void*, int) {}
 extern "C" float RadNormalize__Ff(float angle) { return angle; }
 extern "C" void* LoadRotateMatrixRad(void* matrix, __int128, float) { return matrix; }
 
