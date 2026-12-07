@@ -249,3 +249,11 @@ extern "C" MATRIX4 InvertMatrix4AffineByValue(const MATRIX4* source) {
     InvertMatrix4Affine(inverse.element, source->element);
     return inverse;
 }
+
+// CStackFrame (several sources declare it as a class with an out-of-line constructor and destructor): the mark it takes on the game's stack allocator is
+// all of its state, so the object itself is empty and `this` is only passed along. The constructor and the destructor (in-charge 2: no delete) are retail's
+// plain functions.
+extern "C" void CStackFrame_Construct(void* frame);
+extern "C" void CStackFrame_Destructor(void* frame, int flags);
+extern "C" void _ZN11CStackFrameC1Ev(void* self) { CStackFrame_Construct(self); }
+extern "C" void _ZN11CStackFrameD1Ev(void* self) { CStackFrame_Destructor(self, 2); }
