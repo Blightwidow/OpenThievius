@@ -46,7 +46,7 @@ HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_
 
 
 # the load request's read buffer and the two buffers retail names inside it (stream_services.cpp)
-STREAM_DEFINES = ("B_002F7980", "B_00303980", "B_003B3980")
+STREAM_DEFINES = ("B_002F7980", "B_00303980", "B_003B3980", "B_003CF980")
 
 
 def suffixed_data_aliases():
