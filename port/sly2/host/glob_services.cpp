@@ -37,6 +37,8 @@ extern int B_003DA790;
 
 #include "globset.h"
 #include "sw.h"
+#include "so.h"
+#include "alloc.h"
 
 extern "C" SW B_003DD490;
 
@@ -265,4 +267,93 @@ extern "C" void LoadGlobIndexedFromBrx(void *globset, GlobRecord *glob, GlobInfo
     ReadExtras(stream, extra != nullptr, extraCount);
     (void)globset;
     (void)parameters;
+}
+
+// CloneGlobset (0x16EA80): a cloned solid object's globset. Retail copies the glob records and the weight slots' transform records and the draw objects with
+// their DMA chains, and moves each transform pointer into the clone through the object's slot 52. The host has no chains; a glob's data (the registry)
+// is keyed by its entry's address, so each copied entry takes a copy of its original's, and the transform pointers are moved. The weight slots keep
+// references, not pointers (the clone resolves them itself). The draw objects that retail clones when their flag 4 is set (scroll and eye animations) stay
+// shared for now.
+extern "C" void *PvAllocSwCopyImpl__FiPv(ALLOCREQ *request, void *source);
+
+extern "C" void CloneGlobset(GLOBSET *globset, SO *parent, SO *base) {
+    constexpr int kGlobInfoSize = sizeof(GLOBENTRY);  // the array's stride
+    static_assert(sizeof(GlobInfo) <= kGlobInfoSize, "the entry view outgrew the stride");
+    globset->palo = reinterpret_cast<ALO *>(parent);
+    char *original = reinterpret_cast<char *>(globset->aglobi);
+    ALLOCREQ request;
+    request.cb = globset->cglob * kGlobInfoSize;
+    request.cbAlign = 0x10;
+    char *copy = static_cast<char *>(PvAllocSwCopyImpl__FiPv(&request, original));
+    globset->aglobi = reinterpret_cast<GLOBENTRY *>(copy);
+    for (int index = 0; index < globset->cglob; ++index) {
+        GlobInfo *entry = reinterpret_cast<GlobInfo *>(copy + index * kGlobInfoSize);
+        parent->Slot52(base, &entry->pxf);
+        auto found = registry().find(original + index * kGlobInfoSize);
+        if (found != registry().end()) {
+            HostGlob data = found->second;
+            registry()[entry] = data;
+        }
+    }
+}
+
+// LoadGlobsetBndTreeFromBrx (0x167870): the bounding tree over a globset's globs. The staged draft reads the globset, its records and its entries
+// through retail's offsets and strides (and its nodes are retail's 0x80 bytes), so it is replaced (the staging renames the draft's copy). The nodes
+// here are the host's own types; a glob's entry keeps nothing of its bound yet (retail stores the bound's address in the entry's last word, which the
+// host uses for the glob's geometry), and a skinned glob's shared data (retail's entry word at 0x10) is not carried over.
+namespace {
+struct HostBound {
+    float position[3];
+    float radius;
+    float limit;
+    signed char kind;
+    unsigned char count;
+    unsigned char index;
+    unsigned char flag;
+    unsigned short subglob;
+    void *shared;
+};
+struct HostBoundNode {
+    HostBound bound[4];
+};
+}  // namespace
+
+extern "C" void *PvAllocSwClearImpl__Fi(ALLOCREQ *request);
+
+extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *globset, void *stream) {
+    const int nodeCount = S16Read__18CBinaryInputStream(stream);
+    if (nodeCount == 0) return;
+    ALLOCREQ request;
+    request.cb = nodeCount * static_cast<int>(sizeof(HostBoundNode));
+    request.cbAlign = 0x10;
+    HostBoundNode *nodes = static_cast<HostBoundNode *>(PvAllocSwClearImpl__Fi(&request));
+    for (int nodeIndex = 0; nodeIndex < nodeCount; ++nodeIndex) {
+        HostBoundNode *node = &nodes[nodeIndex];
+        for (unsigned slot = 0; slot < 4; ++slot) {
+            HostBound *bound = &node->bound[slot];
+            bound->kind = static_cast<signed char>(S8Read__18CBinaryInputStream(stream));
+            if (bound->kind == -1) {
+                for (; slot < 4; ++slot) node->bound[slot].kind = -1;
+                break;
+            }
+            ReadVector__18CBinaryInputStreamP6VECTOR(stream, bound->position);
+            bound->radius = F32Read__18CBinaryInputStream(stream);
+            bound->limit = F32Read__18CBinaryInputStream(stream);
+            bound->count = static_cast<unsigned char>(U8Read__18CBinaryInputStream(stream));
+            if (bound->limit > 1e10f) bound->limit = 1e10f;
+            if (bound->kind == 0) {
+                const int subglob = S16Read__18CBinaryInputStream(stream);
+                constexpr int kGlobRecordSize = 0x14;  // GLOBREC: 20 bytes, no pointers; its first byte is the glob's `c0`
+                const char *record = reinterpret_cast<const char *>(globset->aglob) + subglob * kGlobRecordSize;
+                const GlobInfo *entry = reinterpret_cast<const GlobInfo *>(&globset->aglobi[subglob]);
+                if (entry->grf & 0x1000) bound->kind = 3;
+                bound->index = static_cast<unsigned char>(record[0]);
+                bound->flag = (entry->grf >> 11) & 1;
+                bound->subglob = static_cast<unsigned short>(subglob);
+            } else if (bound->kind == 1) {
+                bound->shared = &nodes[S16Read__18CBinaryInputStream(stream)];
+            }
+        }
+    }
+    globset->abndnode = nodes;
 }

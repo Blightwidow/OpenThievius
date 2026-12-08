@@ -11,7 +11,15 @@
 #include "cm.h"
 #include "cloneset.h"
 #include "xfm.h"
+#include "alloc.h"
+#include "geom.h"
+#include "phys.h"
+#include "act.h"
+#include "oxa.h"
 #include "dl.h"
+#include "sma.h"
+#include "crv.h"
+#include "xf.h"
 
 extern "C" {
 SO *func_001F2798(SO *object);
@@ -278,4 +286,605 @@ extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int ispli
         sink->Append(cloned.cplo, cloned.aplo);
         sink->Append(loaded.cplo, loaded.aplo);
     }
+}
+
+// CSo_Clone (0x1F6068): see so_services.h. Of the transform kinds that keep a pointer to a structure of their own (13, 15 and 16: chains and links of
+// a physics set), only the ones the loader has built on the host are handled; the others stop here.
+struct BSPC;
+struct CloneMesh {
+    int vertexCount;
+    QW *vertices;
+    int planeCount;
+    void *planes;
+    int edgeCount;
+    void *edges;
+};
+void CloneBspc(GEOM *, BSPC *, GEOM *, BSPC *);
+extern "C" {
+void CLo_Clone(LO *object, LO *base);
+void *PvAllocSwCopyImpl__FiPv(ALLOCREQ *request, void *source);
+ACT *PactClone(ACT *act, SO *object, XF *transform);
+void InsertXfAct(SO *object, XF *transform, ACT *act);
+void CloneGlobset(void *globset, SO *object, SO *base);
+void CloneGeom(CloneMesh *source, MATRIX4 *matrix, CloneMesh *clone);
+void AddSoGeomsToOxa(SO *object);
+void func_001F2500(SO *object);
+}
+
+namespace {
+void *CopyOf(const void *source, int bytes) {
+    ALLOCREQ request;
+    request.cb = bytes;
+    request.cbAlign = 0x10;
+    return PvAllocSwCopyImpl__FiPv(&request, const_cast<void *>(source));
+}
+}  // namespace
+
+extern "C" void CSo_Clone(SO *object, SO *base) {
+    OXA *oxa = object->poxa;
+    LO *childEnd = object->ploChildEnd;
+    DL children = object->dlChild;
+    CLo_Clone(object, base);  // (the draft passes the template in a register only)
+    object->poxa = oxa;
+    object->dlChild = children;
+    object->ploChildEnd = childEnd;
+    object->field_0x134 = nullptr;
+
+    object->axf = static_cast<XF *>(CopyOf(object->axf, object->cxf * static_cast<int>(sizeof(XF))));
+    for (int index = 0; index < object->cxf; ++index) {
+        XF *transform = &object->axf[index];
+        object->Slot52(base, &transform->pxfParent);
+        switch (transform->kind) {
+        case 4:
+            object->Slot52(base, &transform->pxfSource);
+            break;
+        case 0xD:
+        case 0xF:
+        case 0x10:
+            __builtin_trap();  // a chain or link entry: not built on the host yet
+        }
+        if (transform->pactFirst != nullptr) {
+            int actCount = 0;
+            for (ACT *act = transform->pactFirst; act != nullptr; act = act->pactNext) ++actCount;
+            ACT **acts = static_cast<ACT **>(__builtin_alloca(actCount * sizeof(ACT *)));
+            int slot = 0;
+            for (ACT *act = transform->pactFirst; act != nullptr; act = act->pactNext) acts[slot++] = act;
+            transform->pactFirst = nullptr;
+            for (int last = actCount - 1; last >= 0; --last) InsertXfAct(object, transform, PactClone(acts[last], object, transform));
+        }
+    }
+    object->Slot52(base, &object->pxfLinear);
+    object->Slot52(base, &object->pxfAngular);
+    object->Slot52(base, &object->pxfRoot);
+    CloneGlobset(&object->globset, object, base);
+    const int extraGeoms = object->Slot63();
+    object->ageom = static_cast<GEOM *>(CopyOf(object->ageom, (object->cgeom + extraGeoms) * static_cast<int>(sizeof(GEOM))));
+    for (int index = 0; index < object->cgeom; ++index) {
+        GEOM *shape = &object->ageom[index];
+        object->Slot52(base, &shape->pxf);
+        shape->pso = object;
+        shape->pgeomNext = nullptr;
+        shape->pgeomPrev = nullptr;
+        CloneMesh copy;
+        CloneGeom(reinterpret_cast<CloneMesh *>(shape->field_0x90), nullptr, &copy);
+        __builtin_memcpy(shape->field_0x90, &copy, sizeof(copy));
+        GEOM *source = &base->ageom[index];
+        CloneBspc(reinterpret_cast<GEOM *>(source->field_0x68), reinterpret_cast<BSPC *>(source->field_0x90),
+                  reinterpret_cast<GEOM *>(shape->field_0x68), reinterpret_cast<BSPC *>(shape->field_0x90));
+        // retail also copies a cloth's block of per-vertex data (a pointer in the first word of the shape's flags); no cloth is built on the host yet
+    }
+    if (object->pphys != nullptr) {
+        object->pphys = static_cast<PHYS *>(CopyOf(object->pphys, static_cast<int>(sizeof(PHYS))));
+        if (object->pphys->plink != nullptr) __builtin_trap();  // the region link: not built on the host yet
+    }
+    if (static_cast<int>(object->grfo >> 60) & 1) AddSoGeomsToOxa(object);
+    func_001F2500(object);
+}
+
+// func_001F4CA0 (0x1F4CA0), SO's slot 52: points *reference, a transform of the template's (or of its parent's), at the transform of the same index in the
+// clone's (or the clone's parent's), and re-points the new transform's range pointers at its own when they pointed at the old one's. Retail takes any
+// reference to be one of the two; a host's entries hold values of other uses (a placeholder entry keeps two words where a pointer is read), so a
+// reference that is in neither array is left as it is.
+extern "C" void func_001F4CA0(SO *object, SO *source, XF **reference) {
+    XF *old = *reference;
+    if (old == nullptr) return;
+    XF *replacement = nullptr;
+    const long stride = static_cast<long>(sizeof(XF));
+    const long offset = reinterpret_cast<long>(old) - reinterpret_cast<long>(source->axf);
+    if (source->axf != nullptr && offset >= 0 && offset % stride == 0 && offset / stride < object->cxf) {
+        replacement = object->axf + offset / stride;
+    } else if (source->psoParent != nullptr && object->psoParent != nullptr) {
+        SO *parent = source->psoParent;
+        const long parentOffset = reinterpret_cast<long>(old) - reinterpret_cast<long>(parent->axf);
+        if (parent->axf != nullptr && parentOffset >= 0 && parentOffset % stride == 0 && parentOffset / stride < parent->cxf)
+            replacement = object->psoParent->axf + parentOffset / stride;
+    }
+    if (replacement == nullptr) return;
+    if (replacement->ptMin == &old->tMin) replacement->ptMin = &replacement->tMin;
+    if (replacement->ptMax == &old->tMax) replacement->ptMin = &replacement->tMax;
+    *reference = replacement;
+}
+
+// FreeSwPoxa (0x1337D0): see so_services.h. The draft reads the world, the record and the pairs through retail's offsets.
+struct AXISBOUND {  // one end of a record's bounds on an axis list (PoxaAllocSw_file.cpp's OBR)
+    int flag;       // 0 the low end, 1 the high end
+    OXA *record;
+    void *value;
+};
+extern "C" {
+void FreeSlotheapPv(void *slotheap, void *entry);
+void FreeSwMqList__FP2SWP2MQ(SW *world, XP *contacts);
+OX *PoxExtractFromPoxa(SW *unused, OXA *other, OXA *record);
+void RemoveDlEntry(DL *list, void *entry);
+int FFindDlEntry(DL *list, void *entry);
+void func_001F5078(SO *object);
+
+void FreeSwPoxa(SW *world, OXA *record) {
+    for (OX *node = record->first; node != nullptr;) {
+        SO *other = node->pso;
+        record->owner->Slot54(other);
+        other->Slot54(record->owner);
+        OX *extracted = PoxExtractFromPoxa(world, other->poxa, record);
+        if (node->pxp != nullptr) {
+            if (other->FIsLocked() == 0) func_001F5078(other);
+            FreeSwMqList__FP2SWP2MQ(world, node->pxp);
+        }
+        OX *next = node->next;
+        FreeSlotheapPv(&world->slotheapOx, node);
+        FreeSlotheapPv(&world->slotheapOx, extracted);
+        node = next;
+    }
+    FreeSwMqList__FP2SWP2MQ(world, record->pcontact);
+    RemoveDlEntry(&world->dlOxa, record);
+    if (FFindDlEntry(&world->dlOxaWorld, record) != 0) RemoveDlEntry(&world->dlOxaWorld, record);
+    if ((record->grf & 1) == 1) RemoveDlEntry(&world->dlOxaRecalc, record);
+    if (record->grf & 2) RemoveDlEntry(&world->dlOxaDirty, record);
+    for (int axis = 0; axis < 3; ++axis) {
+        AXISBOUND *bounds = reinterpret_cast<AXISBOUND *>(world->aobr[axis]);
+        int kept = 0;
+        for (int index = 0; index < world->cobr; ++index)
+            if (bounds[index].record != record) bounds[kept++] = bounds[index];
+    }
+    world->cobr -= 2;
+    FreeSlotheapPv(&world->slotheapOxa, record);
+}
+}
+
+// CSm_LoadFromBrx (0x1EFAC0): see so_services.h. The draft reads the machine and its tables through retail's offsets and strides.
+extern "C" {
+void *PvAllocSwImpl__Fi(ALLOCREQ *request);
+void *PvAllocSwClearImpl__Fi(ALLOCREQ *request);
+float F32Read__18CBinaryInputStream(void *);
+void InitDl__FP2DLi(DL *list, int offset);
+}
+namespace {
+void *AllocateForWorld(int bytes, bool cleared) {
+    ALLOCREQ request;
+    request.cb = bytes;
+    request.cbAlign = 0x10;
+    return cleared ? PvAllocSwClearImpl__Fi(&request) : PvAllocSwImpl__Fi(&request);
+}
+int FindStateByObjectId(const SM *machine, int oid) {
+    for (int state = 0; state < machine->cisms; ++state)
+        if (machine->asms[state].oid == oid) return state;
+    return -1;
+}
+}  // namespace
+
+extern "C" void CSm_LoadFromBrx(SM *machine, void *stream) {
+    InitDl__FP2DLi(&machine->dlsma, 0x14);
+    InitStackImpl__Fv();
+    PLOARRAY loaded;
+    LoadSwObjectsFromBrx(machine->psoParent, stream, &loaded);
+    for (int index = 0; index < loaded.cplo; ++index) loaded.aplo[index]->Remove();
+
+    machine->cisms = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+    machine->asms = static_cast<SMS *>(AllocateForWorld(machine->cisms * static_cast<int>(sizeof(SMS)), false));
+    for (int state = 0; state < machine->cisms; ++state) {
+        machine->asms[state].oid = S32Read__18CBinaryInputStream(stream);
+        machine->asms[state].ismsNext = S32Read__18CBinaryInputStream(stream);
+    }
+    for (int state = 0; state < machine->cisms; ++state) {
+        const int next = machine->asms[state].ismsNext;
+        if (next == -1) continue;
+        machine->asms[state].ismsNext = next == 32 ? -2 : FindStateByObjectId(machine, next);
+    }
+
+    unsigned allFlags = 0;
+    machine->csmt = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+    machine->asmt = static_cast<SMT *>(AllocateForWorld(machine->csmt * static_cast<int>(sizeof(SMT)), true));
+    for (int transition = 0; transition < machine->csmt; ++transition) {
+        SMT *edge = &machine->asmt[transition];
+        edge->ismsFrom = FindStateByObjectId(machine, S32Read__18CBinaryInputStream(stream));
+        edge->ismsTo = FindStateByObjectId(machine, S32Read__18CBinaryInputStream(stream));
+        edge->grfsmt = static_cast<unsigned>(S32Read__18CBinaryInputStream(stream));
+        edge->grfsmtMask = static_cast<unsigned>(S32Read__18CBinaryInputStream(stream));
+        edge->g = F32Read__18CBinaryInputStream(stream);
+        const int objectId = S32Read__18CBinaryInputStream(stream);
+        if (objectId != -1) {
+            for (int index = 0; index < loaded.cplo; ++index) {
+                if (loaded.aplo[index]->oid == objectId) {
+                    edge->paseg = static_cast<ASEG *>(static_cast<BASIC *>(loaded.aplo[index]));
+                    break;
+                }
+            }
+            if (edge->paseg == nullptr) {  // the animation is not in the file: the transition is dropped
+                --transition;
+                --machine->csmt;
+                continue;
+            }
+        }
+        allFlags |= edge->grfsmt & 0xFFFC;
+    }
+    LoadOptionsFromBrx__FPvP18CBinaryInputStream(machine, stream);
+
+    unsigned masks[0x20];
+    int maskCount = 0;
+    for (unsigned bit = 4; bit < 0x1001; bit *= 2) {
+        if ((bit & allFlags) == 0) continue;
+        bool covered = false;
+        for (int index = 0; index < maskCount; ++index)
+            if (bit & masks[index]) covered = true;
+        if (covered) continue;
+        unsigned merged = allFlags;
+        for (int transition = 0; transition < machine->csmt; ++transition)
+            if (machine->asmt[transition].grfsmt & bit) merged &= machine->asmt[transition].grfsmt;
+        for (int transition = 0; transition < machine->csmt; ++transition) {
+            const unsigned flags = machine->asmt[transition].grfsmt;
+            if ((flags & merged) && !(flags & bit)) merged &= ~flags;
+        }
+        masks[maskCount++] = merged;
+    }
+    machine->cdist = maskCount;
+    machine->adist = static_cast<SMDIST *>(AllocateForWorld(maskCount * static_cast<int>(sizeof(SMDIST)), false));
+    const int states = machine->cisms;
+    for (int group = 0; group < maskCount; ++group) {
+        SMDIST *table = &machine->adist[group];
+        table->grfsmt = masks[group];
+        table->adist = static_cast<s8 *>(AllocateForWorld(states * states, false));
+        for (int row = 0; row < states; ++row)
+            for (int column = 0; column < states; ++column) table->adist[row * states + column] = row == column ? 0 : -1;
+        int round = 1;
+        bool changed;
+        do {
+            changed = false;
+            for (int transition = 0; transition < machine->csmt; ++transition) {
+                const SMT *edge = &machine->asmt[transition];
+                if ((edge->grfsmt & table->grfsmt) == 0) continue;
+                for (int row = 0; row < states; ++row) {
+                    s8 *distances = table->adist + row * states;
+                    if (distances[edge->ismsFrom] == round - 1 && distances[edge->ismsTo] < 0) {
+                        distances[edge->ismsTo] = static_cast<s8>(round);
+                        changed = true;
+                    } else if ((edge->grfsmt & 1) && distances[edge->ismsTo] == round - 1 && distances[edge->ismsFrom] < 0) {
+                        distances[edge->ismsFrom] = static_cast<s8>(round);
+                        changed = true;
+                    }
+                }
+            }
+            ++round;
+        } while (changed);
+    }
+    FreeStackImpl__Fv();
+}
+
+// MeasureCrv (0x1E6180) and FillCrvcCache (0x1E5FC8): see so_services.h. Both stay assembly in the decompilation (VU0 code over the curve's
+// retail-layout fields); the world matrix they cache sits in the curve's unnamed bytes just after its point array pointer.
+namespace {
+struct Point {
+    float x, y, z, w;
+};
+constexpr int kCacheMatrixOffset = 8;  // from CRV::unknown_0xF8: retail's 0x100, eight past the field the point array pointer ends at
+char *CachedMatrixBytes(CRV *curve) { return reinterpret_cast<char *>(curve->unknown_0xF8) + kCacheMatrixOffset; }
+Point TransformPoint(const float *matrix, const float *point) {
+    Point result;
+    result.x = matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12];
+    result.y = matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13];
+    result.z = matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14];
+    result.w = 0.0f;
+    return result;
+}
+Point TransformDirection(const float *matrix, const float *vector) {
+    Point result;
+    result.x = matrix[0] * vector[0] + matrix[4] * vector[1] + matrix[8] * vector[2];
+    result.y = matrix[1] * vector[0] + matrix[5] * vector[1] + matrix[9] * vector[2];
+    result.z = matrix[2] * vector[0] + matrix[6] * vector[1] + matrix[10] * vector[2];
+    result.w = 0.0f;
+    return result;
+}
+float Distance(const Point &first, const Point &second) {
+    const float dx = first.x - second.x, dy = first.y - second.y, dz = first.z - second.z;
+    return __builtin_sqrtf(dx * dx + dy * dy + dz * dz);
+}
+unsigned __int128 Pack(const Point &value) {
+    unsigned __int128 packed;
+    __builtin_memcpy(&packed, &value, sizeof(packed));
+    return packed;
+}
+Point Unpack(unsigned __int128 packed) {
+    Point value;
+    __builtin_memcpy(&value, &packed, sizeof(value));
+    return value;
+}
+}  // namespace
+
+extern "C" {
+void RemeasureRopeSim(void *rope);
+void EvaluateBezierPos__FfffP6VECTORN63(float duration, float time, float scale, unsigned __int128 start, unsigned __int128 startTangent,
+                                        unsigned __int128 end, unsigned __int128 endTangent, unsigned __int128 *position,
+                                        unsigned __int128 *velocity, unsigned __int128 *acceleration);
+
+void FillCrvcCache(CRV *curve, int segment) {
+    if (curve->field_0x148 == segment) return;
+    float matrix[16];
+    __builtin_memcpy(matrix, CachedMatrixBytes(curve), sizeof(matrix));
+    const float *start = reinterpret_cast<const float *>(&curve->apos[segment]);
+    const float *end = reinterpret_cast<const float *>(&curve->apos[segment + 1]);
+    const float *startTangent = reinterpret_cast<const float *>(&curve->field_0x144[segment]);
+    const float *endTangent = reinterpret_cast<const float *>(&curve->field_0x140[segment + 1]);
+    const Point worldStart = TransformPoint(matrix, start);
+    const Point worldEnd = TransformPoint(matrix, end);
+    const Point worldStartTangent = TransformDirection(matrix, startTangent);
+    const Point worldEndTangent = TransformDirection(matrix, endTangent);
+    const float span = curve->au[segment + 1] - curve->au[segment];
+    curve->mpisamps[0] = 0.0f;
+    Point previous = {};
+    for (int sample = 0; sample < 11; ++sample) {
+        unsigned __int128 position;
+        EvaluateBezierPos__FfffP6VECTORN63(span, static_cast<float>(sample) * 0.1f * span, 1.0f, Pack(worldStart), Pack(worldStartTangent),
+                                           Pack(worldEnd), Pack(worldEndTangent), &position, nullptr, nullptr);
+        const Point current = Unpack(position);
+        if (sample > 0) curve->mpisamps[sample] = curve->mpisamps[sample - 1] + Distance(previous, current);
+        previous = current;
+    }
+    curve->field_0x148 = segment;
+}
+
+void MeasureCrv(CRV *curve) {
+    curve->field_0x148 = -1;  // InvalidateCrvCache
+    curve->icvHint = 0;
+    MATRIX4 *world = curve->PmatWorld();
+    __builtin_memcpy(CachedMatrixBytes(curve), world, 64);
+    curve->as[0] = 0.0f;
+    if (curve->crvk == 0) {
+        float matrix[16];
+        __builtin_memcpy(matrix, world, sizeof(matrix));
+        Point previous = TransformPoint(matrix, reinterpret_cast<const float *>(&curve->apos[0]));
+        for (int index = 1; index < curve->ccv; ++index) {
+            const Point current = TransformPoint(matrix, reinterpret_cast<const float *>(&curve->apos[index]));
+            curve->as[index] = curve->as[index - 1] + Distance(previous, current);
+            previous = current;
+        }
+    } else {
+        for (int segment = 0; segment < curve->ccv - 1; ++segment) {
+            FillCrvcCache(curve, segment);
+            curve->as[segment + 1] = curve->as[segment] + curve->mpisamps[10];
+        }
+    }
+    if (curve->pattach != nullptr) RemeasureRopeSim(curve->pattach);
+}
+}
+
+// GetXfLocalRateMatrix (0x22CDC0), SetXfKind (0x22CF38) and the three builders GetXfLocalRateMatrix calls (0x22CB90, 0x22CC00, 0x22CCD0): see
+// so_services.h. The builders stay assembly in the decompilation (VU0 code). A rate matrix is the transform's change per second: the rotation part
+// is its rotation times the cross-product matrix of the angular velocity, the translation row its linear velocity.
+extern "C" {
+int FXfKindDynamic(int kind);
+void func_0022C818(void *object, XF *transform);
+void CalculateSinCos__FfPfT1(float radians, float *sine, float *cosine);
+void InvertMatrix4Affine(MATRIX4 *inverse, MATRIX4 *matrix);
+extern QW g_2a2dd0;
+}
+QW GetXfDofValue(XF *transform, float *matrix, QW result);
+int FXfKindHasVelocity(int kind);
+int FXfKindStatic(int kind);
+
+namespace {
+union Quad {
+    QW quad;
+    float lane[4];
+};
+Quad MakeQuad(float x, float y, float z) {
+    Quad value;
+    value.lane[0] = x, value.lane[1] = y, value.lane[2] = z, value.lane[3] = 0.0f;
+    return value;
+}
+
+// BuildXfSpinRateMatrix: the transform's rotation part times the skew matrix of the angular velocity; no translation.
+void BuildSpinRateMatrix(float *rate, const XF *transform, Quad angular) {
+    const float *rotation = reinterpret_cast<const float *>(&transform->mat);
+    const float skew[3][3] = {{0.0f, angular.lane[1], -angular.lane[2]},
+                              {-angular.lane[1], 0.0f, angular.lane[0]},
+                              {angular.lane[2], -angular.lane[0], 0.0f}};
+    __builtin_memset(rate, 0, 16 * sizeof(float));
+    for (int row = 0; row < 3; ++row)
+        for (int column = 0; column < 3; ++column)
+            rate[row * 4 + column] = rotation[row * 4] * skew[0][column] + rotation[row * 4 + 1] * skew[1][column] + rotation[row * 4 + 2] * skew[2][column];
+}
+
+// BuildXfAngularRateMatrix: the angular velocity of a transform turned by Euler angles (y, then z) at the given rates, as a spin rate matrix.
+void BuildAngularRateMatrix(float *rate, const XF *transform, Quad angles, Quad rates) {
+    float sineY, cosineY, sineZ, cosineZ;
+    CalculateSinCos__FfPfT1(angles.lane[1], &sineY, &cosineY);
+    CalculateSinCos__FfPfT1(angles.lane[2], &sineZ, &cosineZ);
+    const Quad angular = MakeQuad(cosineY * cosineZ * rates.lane[0] - sineZ * rates.lane[1], cosineY * sineZ * rates.lane[0] + cosineZ * rates.lane[1],
+                                  -sineY * rates.lane[0] + rates.lane[2]);
+    BuildSpinRateMatrix(rate, transform, angular);
+}
+
+// BuildXfLinearRateMatrix: the transform's velocity laid in the matrix by its degrees of freedom: a position goes in the translation row, a scale (11:
+// the off-diagonal words, 12: the diagonal) in the rotation part.
+void BuildLinearRateMatrix(float *rate, const XF *transform, Quad velocity) {
+    __builtin_memset(rate, 0, 16 * sizeof(float));
+    switch (transform->dof) {
+    case 1: case 4: case 5: case 9: case 10:
+        rate[12] = velocity.lane[0], rate[13] = velocity.lane[1], rate[14] = velocity.lane[2];
+        break;
+    case 11:
+        rate[4] = velocity.lane[0], rate[8] = velocity.lane[1], rate[9] = velocity.lane[2];
+        break;
+    case 12:
+        rate[0] = velocity.lane[0], rate[5] = velocity.lane[1], rate[10] = velocity.lane[2];
+        break;
+    default:
+        break;
+    }
+}
+
+Quad QuadOf(QW value) {
+    Quad result;
+    result.quad = value;
+    return result;
+}
+
+// the Bezier the goals describe (posGoal, velGoal, field_0xE0, accelQ as the control points), at the transform's current time
+void EvaluateGoalBezier(const XF *transform, QW *position, QW *velocity) {
+    unsigned __int128 position128, velocity128;
+    EvaluateBezierPos__FfffP6VECTORN63(transform->tMax - transform->tMin, *transform->ptMin - transform->tMin, *transform->ptMax,
+                                       transform->posGoal, transform->velGoal, transform->field_0xE0, transform->accelQ,
+                                       position != nullptr ? &position128 : nullptr, velocity != nullptr ? &velocity128 : nullptr, nullptr);
+    if (position != nullptr) __builtin_memcpy(position, &position128, sizeof(QW));
+    if (velocity != nullptr) __builtin_memcpy(velocity, &velocity128, sizeof(QW));
+}
+
+bool HoldsVelocityKind(int kind) {  // the kinds (less one) whose velocity the transform keeps
+    switch (kind - 1) {
+    case 0: case 1: case 6: case 7: case 8: case 10: case 16: case 17: case 19: case 20:
+        return true;
+    default:
+        return false;
+    }
+}
+}  // namespace
+
+extern "C" void GetXfLocalRateMatrix(MATRIX4 *rate, XF *transform) {
+    float *destination = reinterpret_cast<float *>(rate);
+    __builtin_memset(destination, 0, 16 * sizeof(float));
+    switch (transform->kind) {
+    case 0: case 3: case 10: case 12: case 13: case 14: case 15: case 16: case 19:
+        return;
+    default:
+        break;
+    }
+    switch (static_cast<unsigned>(transform->dof)) {
+    case 8:
+    case 14:  // a mirror: its source's rate with the translation negated
+        GetXfLocalRateMatrix(rate, transform->pxfSource);
+        destination[12] = -destination[12], destination[13] = -destination[13], destination[14] = -destination[14];
+        return;
+    case 6:
+    case 7: {
+        const int kind = transform->kind;
+        if (HoldsVelocityKind(kind)) {
+            BuildSpinRateMatrix(destination, transform, QuadOf(transform->vel));
+        } else if (kind == 5 || kind == 6) {
+            if (transform->sub == 5) return;
+            QW value, extra = g_2a2dd0;
+            switch (transform->sub) {
+            case 0: value = GetXfDofValue(transform, reinterpret_cast<float *>(&transform->mat), g_2a2dd0); break;
+            case 1: EvaluateGoalBezier(transform, &value, nullptr); break;
+            case 2: case 3: case 4: value = transform->posGoal; break;
+            case 5: value = g_2a2dd0; break;
+            default: value = g_2a2dd0; break;
+            }
+            if (transform->sub == 3 || transform->sub == 4) extra = transform->velGoal;
+            else if (transform->sub == 1) EvaluateGoalBezier(transform, nullptr, &extra);
+            BuildAngularRateMatrix(destination, transform, QuadOf(value), QuadOf(extra));
+        }
+        return;
+    }
+    case 1: case 4: case 5: case 9: case 10: case 11: case 12: {
+        const int kind = transform->kind;
+        QW velocity = g_2a2dd0;
+        if (HoldsVelocityKind(kind)) {
+            velocity = transform->vel;
+        } else if (kind == 5 || kind == 6) {
+            if (transform->sub == 3 || transform->sub == 4) velocity = transform->velGoal;
+            else if (transform->sub == 1) EvaluateGoalBezier(transform, nullptr, &velocity);
+        }
+        BuildLinearRateMatrix(destination, transform, QuadOf(velocity));
+        return;
+    }
+    default:
+        return;
+    }
+}
+
+extern "C" void SetXfKind(ALO *object, XF *transform, int kind) {
+    if (kind == transform->kind) return;
+    if (FXfKindHasVelocity(kind) && !FXfKindHasVelocity(transform->kind)) {
+        MATRIX4 rate;
+        GetXfLocalRateMatrix(&rate, transform);
+        const float *rateWords = reinterpret_cast<const float *>(&rate);
+        Quad velocity = QuadOf(transform->vel);
+        switch (transform->dof) {
+        case 1: case 4: case 5: case 9: case 10:
+            velocity = MakeQuad(rateWords[12], rateWords[13], rateWords[14]);
+            break;
+        case 11:
+            velocity = MakeQuad(rateWords[4], rateWords[8], rateWords[9]);
+            break;
+        case 12:
+            velocity = MakeQuad(rateWords[0], rateWords[5], rateWords[10]);
+            break;
+        case 6: case 7: {
+            MATRIX4 inverse;
+            InvertMatrix4Affine(&inverse, &transform->mat);
+            const float *left = rateWords, *right = reinterpret_cast<const float *>(&inverse);
+            auto product = [&](int row, int column) {  // row of the rate matrix times column of the inverse
+                float sum = left[row * 4] * right[column];
+                sum += left[row * 4 + 1] * right[4 + column];
+                sum += left[row * 4 + 2] * right[8 + column];
+                return sum + left[row * 4 + 3] * right[12 + column];
+            };
+            velocity = MakeQuad(product(1, 2), product(2, 0), product(0, 1));
+            break;
+        }
+        default:
+            break;
+        }
+        transform->vel = velocity.quad;
+    }
+    switch (kind) {
+    case 0: case 13: case 14: case 15: case 16: case 17: case 20: case 21:
+        func_0022C818(object, transform);
+        transform->kind = static_cast<s16>(kind);
+        break;
+    case 1: case 2: case 3:
+        if (!FXfKindDynamic(transform->kind)) transform->accel[0] = transform->accel[1] = transform->accel[2] = 0;
+        func_0022C818(object, transform);
+        transform->kind = static_cast<s16>(kind);
+        break;
+    default:
+        transform->kind = static_cast<s16>(kind);
+        break;
+    }
+    if (!FXfKindStatic(kind)) object->SetGrfField(4);
+}
+
+// ConstrFromCnstr (0x1F5510): see so_services.h. VU0 code in retail, and assembly in the decompilation.
+extern "C" {
+extern unsigned D_002C3BA0[32];  // eight axes of four floats (the table's second half holds the lock counts' neighbours)
+extern unsigned D_002C3C20[8];   // the lock count of each constraint kind
+
+void ConstrFromCnstr(SO *object, XF *transform, int cnstr, void *output) {
+    (void)object;
+    __builtin_memcpy(static_cast<char *>(output) + 0x10, &D_002C3C20[cnstr], sizeof(int));
+    float axis[4];
+    __builtin_memcpy(axis, &D_002C3BA0[cnstr * 4], sizeof(axis));
+    const float *rows = reinterpret_cast<const float *>(&transform->mat);
+    float world[4];
+    for (int lane = 0; lane < 3; ++lane) world[lane] = rows[lane] * axis[0] + rows[4 + lane] * axis[1] + rows[8 + lane] * axis[2];
+    world[3] = rows[11] * 0.0f;
+    const float length = __builtin_sqrtf(world[0] * world[0] + world[1] * world[1] + world[2] * world[2]);
+    float result[4];
+    if (length < 0.0001f) {
+        __builtin_memcpy(result, &g_2a2dd0, sizeof(result));
+    } else {
+        const float reciprocal = 1.0f / length;
+        for (int lane = 0; lane < 3; ++lane) result[lane] = world[lane] * reciprocal;
+        result[3] = 0.0f;
+    }
+    __builtin_memcpy(output, result, sizeof(result));
+}
 }
