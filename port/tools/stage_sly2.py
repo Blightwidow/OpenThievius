@@ -271,6 +271,8 @@ TYPED_EDITS = {
     # InitXfm_file.cpp declares g_2a2dd0 twice, once with C++ linkage and once extern "C": a host compiler refuses (config/us/host_syntax.tsv).
     "alo-lo/InitXfm_file.cpp": [
         (r"(?m)^extern QW g_2a2dd0;", 'extern "C" QW g_2a2dd0;', 1),
+        (r"void CLo_Clone\(\);", "void CLo_Clone(void *, void *);", 1),
+        (r"    CLo_Clone\(\);\n    pxfmSrc->Slot50", "    CLo_Clone(pxfmNew, pxfmSrc);\n    pxfmSrc->Slot50", 1),
     ],
     # cmhost.h binds each retail function to an alias with an asm label: macOS puts an underscore in front of every C symbol, a label does not.
     "include/cmhost.h": [
@@ -309,6 +311,11 @@ TYPED_EDITS = {
         (r"new \(holder\) CBinaryInputStreamMem;", "new (holder) CBinaryInputStreamMem();", 1),
         # The reader wrappers hand their arguments on in registers (a thunk with no parameters, a matrix reader with `s32` pointers): a host
         # passes nothing on and truncates the pointers, so they name their parameters.
+        # Unknown1 skips a counted block: the stream is a pointer, and the count reader takes it too
+        (r"s32 CBinaryInputStream_Read_thunk_118420\(s32, s32, s32\); /\* extern \*/", "s32 CBinaryInputStream_Read_thunk_118420(void *, int, void *); /* extern */", 1),
+        (r"s32 U16Read__18CBinaryInputStream_118420\(\);", "s32 U16Read__18CBinaryInputStream_118420(void *);", 1),
+        (r"void Unknown1__18CBinaryInputStream\(s32 arg0\) \{\n    CBinaryInputStream_Read_thunk_118420\(arg0, U16Read__18CBinaryInputStream_118420\(\), 0\);",
+         "void Unknown1__18CBinaryInputStream(void *arg0) {\n    CBinaryInputStream_Read_thunk_118420(arg0, U16Read__18CBinaryInputStream_118420(arg0), 0);", 1),
         (r"s32 CBinaryInputStream_Read_117968\(\);", "s32 CBinaryInputStream_Read_117968(void *, int, void *);", 1),
         (r"void CBinaryInputStream_Read_thunk\(void\) \{\n    CBinaryInputStream_Read_117968\(\);",
          "s32 CBinaryInputStream_Read_thunk(void *stream, int count, void *dest) {\n    return CBinaryInputStream_Read_117968(stream, count, dest);", 1),
@@ -485,7 +492,88 @@ TYPED_EDITS = {
     ],
     # RefSetArgsFromSplice returns its CRef by value to every binding (refsplice.h); a host passes that result's address in x8, not as a first argument,
     # so the definition returns it by value too.
+    # A pair's CRef is 8 bytes in retail and 16 on a host (a pointer payload at 8): the local views of the pair step over it by that size.
+    "new_256f48/CProc_DeletingDestructor.cpp": [
+        (r"char ref\[8\];", "char ref[2 * sizeof(void *)];", 1),
+    ],
+    "new_256d40/CPairPtr_Destructor.cpp": [
+        (r"char ref\[8\];", "char ref[2 * sizeof(void *)];", 1),
+    ],
+    "sdk/PairHandle_Assign.cpp": [
+        (r"char ref\[8\];", "char ref[2 * sizeof(void *)];", 1),
+    ],
+    # The blot (class 126) is built on a host through its class's own layout: the factory allocates twice retail's size zeroed and returns the object,
+    # and the constructor sets the vptr from retail's table (as the plain factories do) and writes the members by name.
+    "new_100008/fun_00112be8.c": [
+        (r"void func_00112BE8\(void\)\n\{\n    Blot_Construct\(__builtin_new\(0x110\)\);\n\}",
+         "void *sly2_host_object(void *, unsigned);\n\nvoid *func_00112BE8(void)\n{\n    void *object = __builtin_new(0x110 * 2);\n"
+         "    sly2_host_object(object, 0x110 * 2);\n    Blot_Construct(object);\n    return object;\n}", 1),
+    ],
+    "po-screen/Blot_Construct.cpp": [
+        (r"extern char D_002DAF30;", "extern void *D_002DAF30[];\nvoid sly2_host_set_vptr_sized(void *, void *const *, int);", 1),
+        (r"BLOTVIEW \*Blot_Construct\(BLOTVIEW \*blot\) \{(?s:.*?)    return blot;\n\}",
+         "BLOT *Blot_Construct(BLOT *blot) {\n    sly2_host_set_vptr_sized(blot, (void *const *)D_002DAF30, 104);\n    blot->cur = -1;\n"
+         "    for (unsigned index = 0; index < 10U; index++)\n        blot->alabel[index] = -1;\n    InitSl(&blot->sl, 0x68);\n    return blot;\n}", 1),
+    ],
+    # A blot's movie dictionary is an array reached through a pointer: the member takes a pointer's width on a host, and the dictionary loader
+    # reads the slot heap from the blot's own member where retail's view stepped to 0xC4.
+    "include/blot.h": [
+        (r"    /\* 0x54 \*/ s32 field_0x54;", "#ifdef __mips__\n    s32 field_0x54;\n#else\n    void *field_0x54;\n#endif\n    /* 0x54 */", 1),
+    ],
+    "screen-font/LoadMovieDictionary.cpp": [
+        (r"struct BLOT \{ u8 unknown_0x0\[0xC4\]; SLOTHEAP \*heap; \};", '#include "blot.h"', 1),
+        (r"\(blot->heap, ", "((SLOTHEAP *)blot->palloc, ", 1),
+    ],
+    # The dynamic text allocator is an object with its vptr first on a host (as the memory globals' allocator beside it): retail stores its table at 0.
+    "font-break/InitDynamicTextStatics.cpp": [
+        (r"struct VTOBJ \{ void \*pvtbl; int index; \};", 'struct VTOBJ { void *pvtbl; int index; };\nextern "C" void sly2_host_set_vptr(void *, void *const *);', 1),
+        (r"B_003E1C80\.pvtbl = D_002CA578;", "sly2_host_set_vptr(&B_003E1C80, (void *const *)D_002CA578);", 1),
+    ],
+    # The packet builders' cursors sit at the host classes' own offsets (dmas.h), not at retail's words of the flat views the character loader declares.
+    "screen-font/LoadMovieCharacter.cpp": [
+        (r'#include "bis.h"\n', '#include "bis.h"\n#include "dmas.h"\n', 1),
+        (r"char \*pstart = gifs\.ab;", "char *pstart = (char *)((DMAS *)(void *)&gifs)->pbBase;", 1),
+        (r"char \*pcur = gifs\.pb;", "char *pcur = (char *)((DMAS *)(void *)&gifs)->pbCur;", 1),
+    ],
+    # The toggle's state list is a CRef pointer in its second argument (the binding passes `&states`).
+    "sensor-geom/AddTaskToggle.cpp": [
+        (r"int func_00162050\(int\);", "int func_00162050(void *);", 1),
+        (r"void AddTaskToggle\(TASK \*task, int arg1, int arg2, int arg3, int arg4\)", "void AddTaskToggle(TASK *task, int arg1, void *arg2, int arg3, int arg4)", 1),
+    ],
+    # A script's command list follows the LO it derives from: 152 bytes on a host (retail's 0x50), the size of lo.h's LO there.
+    "include/script.h": [
+        (r"struct SCRIPT \{\n    u8 unknown_0x0\[0x50\];", "struct SCRIPT {\n#ifdef __mips__\n    u8 unknown_0x0[0x50];\n#else\n    u8 unknown_0x0[152];\n#endif", 1),
+    ],
+    # An act's vtable is retail's table written as pointer-wide words: an entry (delta and index, the function) is 16 bytes, so the first entry
+    # that the view skips is two words.
+    "include/act.h": [
+        (r"struct ACTVT \{\n    u8 unknown_0x0\[0x8\];", "struct ACTVT {\n    u8 unknown_0x0[2 * sizeof(void *)];", 1),
+    ],
     "spliceobj/RefGetOption_file.cpp": [
+        (r"char ref\[8\];", "char ref[2 * sizeof(void *)];", 1),
+        # The argument collector takes the list's CRef and returns a CRef by value as its callers declare (retail passes the result and the
+        # list in registers, and reads the list as a tag and a pair pointer): the draft's node and list views were retail's 32-bit layout.
+        (r"struct NODE \{ u8 unknown_0x0\[8\];(?s:.*?)    return result;\n\}\n",
+         """extern "C" CRef RefSetArgsFromSplice__FiP4CRefP4OTYPe_2013D8(int, CRef *, int *, ...);
+
+extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int *apvArg)
+{
+    CRef result;
+    result.m_tagk = TAGK_Nil;
+    *pcArg = 0;
+    if (list->m_tagk != 0) {
+        for (CPAIR *node = (CPAIR *)list->m_tag.m_ppair; node != 0; node = node->next) {
+            CRef refItem;
+            refItem.m_tagk = TAGK_Nil;
+            refItem = RefSetArgsFromSplice__FiP4CRefP4OTYPe_2013D8(1, (CRef *)node->ref, &otyp, &apvArg[*pcArg]);
+            *pcArg = *pcArg + 1;
+        }
+    }
+    result.SetTag(TAGK_Void);
+    return result;
+}
+""", 1),
+
         (r'extern "C" void \*RefSetArgsFromSplice__FiP4CRefP4OTYPe\(void \*pret, int carg, void \*a2, void \*a3, \.\.\.\)',
          'extern "C" CRef RefSetArgsFromSplice__FiP4CRefP4OTYPe(int carg, void *a2, void *a3, ...)', 1),
         (r"    RefSetPvsFromSplice__FiP4CRefP4OTYPPPv_201360\(pret, carg, a2, a3, apv\);\n    return pret;",
@@ -507,6 +595,100 @@ TYPED_EDITS = {
         (r"    func_001CB518\(\);\n", "    func_001CB518(object);\n", 1),
     ],
     # The stage switch's nodes (0x10 bytes) and actions (8) hold a pointer in a union and so are wider on a host: its tables are sized by the types.
+    # The glob table is indexed as GLOBENTRY everywhere (func_001F69F8 and its kin, the clone copy): its allocation is sized by that type, not by the
+    # loader's own view of an entry (GLOBINFO, narrower on a host).
+    "new_167320/LoadGlobsetFromBrx.cpp": [
+        (r"pglobset->cglob \* sizeof\(GLOBINFO\)", "pglobset->cglob * sizeof(GLOBENTRY)", 1),
+    ],
+    # A curve is a transform (XFM: its local matrix at 0x60, its world matrix at 0xA0 and the transform pointer ahead of them), whose fields follow
+    # XFM's: the view of its bytes as an LO and unnamed words put the world matrix on top of the curve's own fields on a host.
+    "include/crv.h": [
+        (r'#include "lo.h"\nstruct CRV : LO \{\n    u8 unknown_0x50\[0x10\];\n    /\* 0x60 \*/ f32 mat\[16\];[^\n]*\n    u8 unknown_0xA0\[0x40\];\n',
+         '#include "xfm.h"\nstruct CRV : XFM {\n', 1),
+    ],
+    "new_1e7a28/PcrvNew.cpp": [
+        (r"float \*pmat = pcrv->mat;", "float *pmat = (float *)&pcrv->matLocal;", 1),
+        (r"pcrv->mat\[0\] = 1\.0f;", "pmat[0] = 1.0f;", 1),
+    ],
+    # The obstacle's hierarchy hooks take the object as `s32` and call the base's with no argument (retail leaves the register alone): pointers, and the
+    # argument passed.
+    "mpeg-memcard/Obstacle_Init_file.cpp": [
+        (r"s32 AddLoHierarchy\(\);", "s32 AddLoHierarchy(void *);", 1),
+        (r"s32 AppendDlEntry\(s32 \*, s32\);", "s32 AppendDlEntry(s32 *, void *);", 1),
+        (r"void Obstacle_AddLoHierarchy\(s32 arg0\) \{\n    AddLoHierarchy\(\);", "void Obstacle_AddLoHierarchy(void *arg0) {\n    AddLoHierarchy(arg0);", 1),
+        (r'extern "C" void RemoveLoHierarchy\(\);', 'extern "C" void RemoveLoHierarchy(void *);', 1),
+        (r"    RemoveLoHierarchy\(\);\n    group = obstacle->group;", "    RemoveLoHierarchy(obstacle);\n    group = obstacle->group;", 1),
+    ],
+    # A class's clone function is called with the copy and what it copies (virtual slot 40, CloneLoVirtual); the draft's callers of the base class's clone
+    # pass what they were given in registers the source does not name, and a host passes arguments only when they are written.
+    # A CRef copy moves the whole payload union: a pointer payload is 8 bytes on a host and the retail copy of one word truncates it.
+    "splice-ref/__as__4CRefRC4CRef.c": [
+        (r"pref->m_tag\.m_n = prefSource->m_tag\.m_n;", "pref->m_tag = prefSource->m_tag;", 1),
+    ],
+    "splice-ref/CRef_CopyConstruct.cpp": [
+        (r"pref->m_tag\.m_n = prefSource->m_tag\.m_n;", "pref->m_tag = prefSource->m_tag;", 1),
+    ],
+    "emitter/CloneEmitter__FP7EMITTERT0.c": [
+        (r"void CloneXfm\(\);", "void CloneXfm(void *, void *);", 1),
+        (r"CloneEmitter__FP7EMITTERT0\(struct EMITTER \*emitter\) \{", "CloneEmitter__FP7EMITTERT0(struct EMITTER *emitter, struct EMITTER *base) {", 1),
+        (r"    CloneXfm\(\);", "    CloneXfm(emitter, base);", 1),
+    ],
+    "alarm-button/CloneButton.c": [
+        (r"void CSo_Clone\(\);", "void CSo_Clone(struct BUTTON *, struct BUTTON *);", 1),
+        (r"void CloneButton\(struct BUTTON \*pbutton\) \{\n    CSo_Clone\(\);", "void CloneButton(struct BUTTON *pbutton, struct BUTTON *pbuttonBase) {\n    CSo_Clone(pbutton, pbuttonBase);", 1),
+    ],
+    "game-stepguard/CSeq_Clone.cpp": [
+        (r'extern "C" void CLo_Clone\(JSG \*\);', 'extern "C" void CLo_Clone(JSG *, JSG *);', 1),
+        (r"void CSeq_Clone\(JSG \*seq\)", "void CSeq_Clone(JSG *seq, JSG *base)", 1),
+        (r"    CLo_Clone\(seq\);", "    CLo_Clone(seq, base);", 1),
+    ],
+    "game-stepguard/CloneLaser.cpp": [
+        (r'extern "C" void CSo_Clone\(LASER \*\);', 'extern "C" void CSo_Clone(LASER *, LASER *);', 1),
+        (r"void CloneLaser\(LASER \*laser\)", "void CloneLaser(LASER *laser, LASER *base)", 1),
+        (r"    CSo_Clone\(laser\);", "    CSo_Clone(laser, base);", 1),
+    ],
+    "pzo-hide/AttachFlat_Clone.cpp": [
+        (r'extern "C" void CloneXfm\(void \*\);', 'extern "C" void CloneXfm(void *, void *);', 1),
+        (r"void AttachFlat_Clone\(ATTACHFLAT \*attach\)", "void AttachFlat_Clone(ATTACHFLAT *attach, ATTACHFLAT *base)", 1),
+        (r"    CloneXfm\(attach\);", "    CloneXfm(attach, base);", 1),
+    ],
+    "pzo-hide/AttachCyl_Clone.cpp": [
+        (r'extern "C" void CloneXfm\(void \*\);', 'extern "C" void CloneXfm(void *, void *);', 1),
+        (r"void AttachCyl_Clone\(ATTACHCYL \*attach\)", "void AttachCyl_Clone(ATTACHCYL *attach, ATTACHCYL *base)", 1),
+        (r"    CloneXfm\(attach\);", "    CloneXfm(attach, base);", 1),
+    ],
+    "new_1569b8/SpawnSwHitFx_file.cpp": [
+        (r"void CloneXfm\(HITFXSENSOR \*\);", "void CloneXfm(HITFXSENSOR *, HITFXSENSOR *);", 1),
+        (r"void CloneHitFxSensor\(HITFXSENSOR \*self\) \{", "void CloneHitFxSensor(HITFXSENSOR *self, HITFXSENSOR *base) {", 1),
+        (r"    CloneXfm\(self\);", "    CloneXfm(self, base);", 1),
+    ],
+    # The C view of an emitter (a C source reads two of its fields) starts them after an XFM's size on a host (0x130), not retail's 0xE0.
+    "include/emitter.h": [
+        (r"\};\n#else\nstruct EMITTER \{\n    u8 unknown_0x0\[0xE0\];\n    /\* 0xE0 \*/ s32 ensured;",
+         '};\ntypedef char check_EMITTER_C_view[(__builtin_offsetof(EMITTER, ensured) == 0x130) ? 1 : -1]; /* the C view of EMITTER starts its words there */\n#else\nstruct EMITTER {\n    u8 unknown_0x0[0x130];\n    /* 0x130 */ s32 ensured;', 1),
+    ],
+    "missile-proxy/missile_proxy_12eb48.cpp": [
+        (r"s32 func_001A6CA8\(s32, s32\);", "s32 func_001A6CA8(void *, s32);", 1),
+        (r"void func_0012EB48\(s32 arg0\) \{", "void func_0012EB48(void *arg0) {", 1),
+    ],
+    # The object starts its first field (retail's 0xE0, where XFM ends) with the object as the argument: its place in a host's XFMOBJECT, not a sum.
+    "button/InitXfmObject_file.cpp": [
+        (r"s32 InitXfm\(\);", "s32 InitXfm(void *);", 1),
+        (r"s32 bevy_player_p6_182c70\(s32\);", "s32 bevy_player_p6_182c70(void *);", 1),
+        (r"void InitXfmObject\(s32 arg0\) \{\n    InitXfm\(\);\n    bevy_player_p6_182c70\(arg0 \+ 0xE0\);\n\}\n", "", 1),
+        (r'extern "C" void PostLoLoad\(\);\n',
+         'extern "C" void InitXfmObject(void *arg0) {\n    InitXfm(arg0);\n    bevy_player_p6_182c70((char *)arg0 + __builtin_offsetof(XFMOBJECT, unknown_0xE0));\n}\n\nextern "C" void PostLoLoad();\n', 1),
+    ],
+    # The bounding tree's loader is the host's (glob_services.cpp): the draft's copy is kept under another name.
+    "new_167320/LoadGlobsetBndTreeFromBrx_file.cpp": [
+        (r'extern "C" void LoadGlobsetBndTreeFromBrx\(GLOBSET_167870 \*pglobset, BIS_167870 \*pbis\)',
+         'static void LoadGlobsetBndTreeFromBrxRetailLayout(GLOBSET_167870 *pglobset, BIS_167870 *pbis)', 1),
+    ],
+    # PjsgeAllocJsg reads the sequence through a view of its own at retail's offsets (0x50 and 0x58): the class's own fields are where a host puts them.
+    "stepguard-jsg/PjsgeAllocJsg.cpp": [
+        (r"struct JSG \{ u8 unknown_0x0\[0x50\]; int cjsge; JSGE \*ajsge; int cjsgeMax; \};", '#include "jsg.h"', 1),
+        (r"JSGE \*pjsge = &pjsg->ajsge\[cjsge\];", "JSGE *pjsge = &((JSGE *)pjsg->ajsge)[cjsge];", 1),
+    ],
     "mpeg-memcard/LoadStgSwitchFromBrx.cpp": [
         (r"req\.cb = 0x200;\n    pstgsw->anode = \(STGNODE \*\)\(\(char \*\)PvAllocStackClearImpl__Fi\(Aligned\(&req\)\) \+ 0x10\);",
          "req.cb = (int)sizeof(STGNODE) * 0x21;\n    pstgsw->anode = (STGNODE *)((char *)PvAllocStackClearImpl__Fi(Aligned(&req)) + sizeof(STGNODE));", 1),
@@ -570,6 +752,22 @@ TYPED_EDITS = {
     "dzg-emitter/InitEmitb_file.cpp": [
         (r"typedef struct PSFX \{\n    u8 unknown_0x0\[0xF0\];\n    s32 field_0xF0;\n\} PSFX;\n\ns32 NewSfx__FPP3SFX\(\); /\* extern \*/\n\ns32 PsfxEnsureExpls\(PSFX \*psfx\) \{\n    if \(psfx->field_0xF0 == 0\) \{\n        psfx->field_0xF0 = NewSfx__FPP3SFX\(\);\n    \}\n    return psfx->field_0xF0;\n\}",
          "void *NewSfx__FPP3SFX(); /* extern */\n\nvoid *PsfxEnsureExpls(EXPLS *psfx) {\n    if (psfx->pambdesc == 0) {\n        psfx->pambdesc = (AMBDESC *)NewSfx__FPP3SFX();\n    }\n    return psfx->pambdesc;\n}", 1),
+        # the array of the explosion group's members holds pointers (4 bytes each on the console)
+        (r"req\.cb = pexplg->cexpl << 2;", "req.cb = pexplg->cexpl * sizeof(LO *);", 1),
+    ],
+    # An animation's keyed events carry two data pointers (0x10 bytes on the console); a host's are wider. The retract list of an ASEG (a count and an
+    # array pointer at 0xA8) had no fields.
+    "include/asega.h": [
+        (r"(/\* 0x4 \*/ s32 eatyp;[^\n]*\n)    u8 unknown_0x8\[0x8\];", r"\1    void *pv;                /* the event's data, by type (LoadAsegEventsFromBrx) */\n    void *pv2;", 1),
+        (r"    u8 unknown_0xA8\[0x8\];\n", "    s32 cevtRetract;        /* CAseg_LoadFromBrx: the third event list (its count) */\n    void *aevtRetract;      /* and its array */\n", 1),
+    ],
+    "aseg/LoadAsegEventsFromBrx.cpp": [
+        (r"PvAllocSwClear\(cevt \* 0x10\)", "PvAllocSwClear(cevt * sizeof(EVT_12F590))", 1),
+    ],
+    # The clone's parent is an `int` here, which cuts a host pointer to 32 bits.
+    "new_13d8b8/PloCloneLo.cpp": [
+        (r'extern "C" LO \*PloNew\(int, int, int, int\);', 'extern "C" LO *PloNew(int, void *, int, int);', 1),
+        (r"LO \*PloCloneLo\(LO \*plo, int arg1\)", "LO *PloCloneLo(LO *plo, void *arg1)", 1),
     ],
     # The stack of transforms a clone's nested objects are loaded under keeps each as an `int` (PxfFromRef reads it back as an XF *).
     "vec-alo/fun_0022d670.cpp": [
@@ -640,6 +838,10 @@ TYPED_EDITS = {
         (r"        CFramePtr_Assign\(&phandles->pframe, PframeClone\(phandlesBase->pframe, plo\)\.pframe\);\n",
          "        char frameStorage[16] __attribute__((aligned(16)));\n        FRAMEPTR_1A6730 &frameptr = *(FRAMEPTR_1A6730 *)frameStorage;\n"
          "        PframeClone(&frameptr, phandlesBase->pframe, (u64)(sptr)plo);\n        CFramePtr_Assign(&phandles->pframe, frameptr.pframe);\n        frameptr.~FRAMEPTR_1A6730();\n", 1),
+        # The class record keeps retail's size; a host's objects are allocated twice as large (host_factory). A derived class's first fields sit in the tail padding
+        # of LO (a class with virtuals does not pad its derived members out), so the copy starts where LO's last member ends, not at sizeof(LO).
+        (r"CopyAb__FPvT0Ui\(\(char \*\)plo \+ sizeof\(LO\), \(char \*\)ploBase \+ sizeof\(LO\), pcls->cb - sizeof\(LO\)\);",
+         "enum { kLoEnd = __builtin_offsetof(LO, unknown_0x44) + 0xC };\n    CopyAb__FPvT0Ui((char *)plo + kLoEnd, (char *)ploBase + kLoEnd, pcls->cb * 2 - kLoEnd);", 1),
     ],
     # CloneSuv names the shared count through a padded view whose pointer sits at 0xE4: the emitter's block count, found by the host (emitter_members.cpp).
     "suv/CloneSuv.c": [
@@ -768,6 +970,124 @@ def host_factory(text, lengths):
         last.group(1), last.group(2), sizes[0], last.group(1), last.group(2), table, lengths[table])
     text = text[:last.start()] + call + text[last.start():]
     return HOST_FACTORY_DECLARATIONS + text, 1
+
+
+# The animation curve and strip objects (PacrNew, PacpNew) are plain structs with retail's vtable at 0 (`*pobject = &D_xxxxxxxx;`): on a host the vptr is
+# built from retail's table, and the object, whose fields are pointer-wide, is allocated twice as large.
+HOST_VPTR_FILES = {"new_12ae28/PacrNew.cpp", "ac/PacpNew__F4ACVK.cpp"}
+VPTR_STORE = re.compile(r"\*(\w+) = &(D_[0-9A-F]{8});")
+OBJECT_SIZE = re.compile(r"allocreq\.cb = (0x[0-9A-Fa-f]+|\d+);")
+
+
+def host_vptr_objects(text, lengths):
+    """(text, rewrites) of a factory whose objects keep retail's table at offset 0: the vptr is built from it, the allocation doubled."""
+    if "__mips__" in text:
+        return text, 0
+    total = 0
+
+    def store(match):
+        nonlocal total
+        if match.group(2) not in lengths:
+            return match.group(0)
+        total += 1
+        return "sly2_host_set_vptr_sized(%s, (void *const *)&%s, %d);" % (match.group(1), match.group(2), lengths[match.group(2)])
+
+    text = VPTR_STORE.sub(store, text)
+    if not total:
+        return text, 0
+    text = OBJECT_SIZE.sub(lambda match: "allocreq.cb = %s * 2;" % match.group(1), text)
+    return HOST_FACTORY_DECLARATIONS + text, total
+
+
+# The Init functions of the transform classes start with `InitXfm();`: retail leaves the object in the argument register, so the source never writes
+# it, and a host passes arguments only when they are written. The object is the function's own parameter.
+BASE_INIT_DECLARATION = re.compile(r"\b((?:s32|void) InitXfm)\(\);")
+BASE_INIT_CALL = re.compile(r"^([ \t]+)InitXfm\(\);", re.MULTILINE)
+SINGLE_PARAMETER_HEAD = re.compile(r"\(\s*(?:const\s+)?[\w ]+?[ \*]+(\w+)\)\s*\{")
+
+
+def pass_object_to_base_init(text):
+    """(text, rewrites) with `InitXfm();` given the object, the one parameter of the function it is in."""
+    if not BASE_INIT_DECLARATION.search(text):
+        return text, 0
+    total = 0
+
+    def call(match):
+        nonlocal total
+        heads = list(SINGLE_PARAMETER_HEAD.finditer(text, 0, match.start()))
+        if not heads:
+            return match.group(0)
+        total += 1
+        return "%sInitXfm(%s);" % (match.group(1), heads[-1].group(1))
+
+    rewritten = BASE_INIT_CALL.sub(call, text)
+    if not total:
+        return text, 0
+    return BASE_INIT_DECLARATION.sub(r"\1(void *);", rewritten), total
+
+
+VOID_FACTORY = re.compile(r"^void (\w+)\((?:void)?\)\s*\{\s*(\w+)\(__builtin_new\((0x[0-9A-Fa-f]+)\)\);\s*\}", re.MULTILINE)
+
+
+def return_factory_object(text):
+    """(text, rewrites) with a class factory that only runs the constructor chain returning what it built. Retail leaves the object in the
+    result register, where the class table's caller reads it; a host has nothing there unless the function returns it."""
+    return VOID_FACTORY.subn(
+        lambda match: "void *%s(void)\n{\n    void *object = __builtin_new(%s);\n    %s(object);\n    return object;\n}" % (
+            match.group(1), match.group(3), match.group(2)), text)
+
+
+CHAIN_FACTORY_UNIT = """// SPDX-License-Identifier: GPL-3.0-or-later
+// Host form of class %(cid)s's factory (generated by port/tools/stage_sly2.py): retail's constructor chain stores each class's vtable at 0xC and clears
+// BASIC's words; the host object is allocated twice as large, zeroed, and given its vptr from the class's retail table, as the plain factories are.
+extern "C" {
+void *__builtin_new(unsigned int);
+void *sly2_host_object(void *, unsigned);
+void sly2_host_set_vptr_sized(void *, void *const *, int);
+extern void *%(table)s[];
+void *%(factory)s(void)
+{
+    void *object = __builtin_new(%(size)s * 2);
+    sly2_host_object(object, %(size)s * 2);
+    sly2_host_set_vptr_sized(object, (void *const *)%(table)s, %(length)d);
+    return object;
+}
+}
+"""
+
+
+def chain_factory_units(source, lengths):
+    """{source file: text} of the class factories that retail builds through an inlined constructor chain of several classes (the decompilation
+    writes them as C++ classes whose virtuals it never defines), each as a host factory when the class's table is known."""
+    factories = source / "config" / "us" / "class_factories.tsv"
+    differences = source / "config" / "recovered" / "class_diff.tsv"
+    if not factories.is_file() or not differences.is_file():
+        return {}
+    tables = {row["cid"]: row["vtable"] for row in sly2.read_tsv(differences) if row.get("vtable")}
+    units = {}
+    for row in sly2.read_tsv(factories):
+        if row["shape"] != "chain" or not row["vtable"] == "" or row["cid"] not in tables:
+            continue
+        table = "D_%08X" % int(tables[row["cid"]], 16)
+        if table not in lengths:
+            continue
+        units[row["source"]] = CHAIN_FACTORY_UNIT % {"cid": row["cid"], "table": table, "factory": row["factory"], "size": row["size"],
+                                                      "length": lengths[table]}
+    return units
+
+
+PAIR_HANDLE_STRUCT = re.compile(r"^struct PairHandle\b[^;{]*\{", re.MULTILINE)
+PAIR_HANDLE_NAME = re.compile(r"\bPairHandle\b")
+
+
+def private_pair_handle(text, relative):
+    """(text, renames) with a file's own `struct PairHandle` named for the file: a dozen sources declare their own counted
+    handle with different members under one name, and a linker keeps one copy of each inline constructor, so one source's
+    would run on another's object. The assembler labels (`PairHandle_Assign`, `PairHandle_Init`) are other words and stay."""
+    if not PAIR_HANDLE_STRUCT.search(text):
+        return text, 0
+    suffix = re.sub(r"\W", "_", Path(relative).stem)
+    return PAIR_HANDLE_NAME.subn("PairHandle_in_" + suffix, text)
 
 
 def adapt_unit(text, relative):
@@ -1018,16 +1338,34 @@ def stage(source, out, classified):
     lengths = vtable_lengths(read_source(file) for file in staged_data)
     factory_path = source / "config" / "us" / "class_factories.tsv"
     plain_factories = {row["source"] for row in sly2.read_tsv(factory_path) if row["shape"] == "plain"} if factory_path.is_file() else set()
+    chain_units = chain_factory_units(source, lengths)
     for file in list(staged_files) + staged_data:
         destination = staged_root / "src" / file
         destination.parent.mkdir(parents=True, exist_ok=True)
         original = read_source(file)
         edited, edits = apply_typed_edits(original, file)
+        if file in chain_units:
+            destination.write_text(chain_units[file])
+            unit_rewrites["chain factories"] += 1
+            continue
         edited = prefix_asm_labels(edited)
         if file in plain_factories:
             edited, count = host_factory(edited, lengths)
             if count:
                 unit_rewrites["host class factories"] += count
+        if file in HOST_VPTR_FILES:
+            edited, count = host_vptr_objects(edited, lengths)
+            if count:
+                unit_rewrites["host vptr objects"] += count
+        edited, count = pass_object_to_base_init(edited)
+        if count:
+            unit_rewrites["base init arguments"] += count
+        edited, count = return_factory_object(edited)
+        if count:
+            unit_rewrites["factories returning their object"] += count
+        edited, count = private_pair_handle(edited, file)
+        if count:
+            unit_rewrites["private pair handles"] += count
         text, counts = adapt_unit(edited, file)
         if edits:
             counts["typed edits"] = 1

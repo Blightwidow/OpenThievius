@@ -24,6 +24,29 @@ PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 # Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
 # the host's C definitions answer them.
 ALIASES = (("_Z7sceReadiii", "sceRead"),
+           # the source file of the cut-camera binding at 0x107888 defines it under another name (RefAddJsgEvent17); the option table uses the manifest's
+           ("RefCallCutCamera", "RefAddJsgEvent17"),
+           # calls by the address-style name of a function the decompilation has named since (config/us/calls.tsv, src/MANIFEST.tsv)
+           ("func_001E0820", "AddSeqRecordCutCamera"), ("func_001E1540", "AddSeqRecordBinocCut"), ("func_00128CB8", "PpairClone"),
+           # the decompilation's source files of these bindings and helpers (src/MANIFEST.tsv) define one function under a different name than the manifest's,
+           # which the option and class tables use
+           ("RefCallAddBarrierClass", "RefAddBarrierClass"), ("RefCallAddBarrierObject", "RefAddBarrierObject"),
+           ("RefCallBinocCut", "RefCallAddJsgKind41"), ("RefCallCallSequence", "_Z12Thunk_1070E0P5BASICiP4CRef"), ("RefCallPrime", "RefPrimeBomb"),
+           ("RefCallSignalSequence", "F106D50"), ("RefCallWait", "F106CA8"), ("bevy_classes_c2cf880_105d58", "RefAddScriptContext"),
+           ("func_00103328", "_Z12Thunk_103328P5BASICiP4CRef"), ("func_001033E0", "_Z12Thunk_1033E0P5BASICiP4CRef"), ("func_00104350", "_Z12Thunk_104350P5BASICiP4CRef"),
+           ("func_00104D70", "RefAddTrigBombOid"), ("func_00104DF8", "RefAddTrigBombCid"), ("func_00104FE8", "F104FE8"), ("func_00105158", "F105158"),
+           ("func_001052F0", "F1052F0"), ("func_00105398", "F105398"), ("func_00105508", "F105508"), ("func_001058F0", "RefLaunchSoAtTarget"),
+           ("func_00105978", "RefPauseEmitter"), ("func_00105CD0", "RefRunGuardScriptIfActor"), ("func_00105F00", "RefFunc170BE0"),
+           ("func_00106098", "_Z12Thunk_106098P5BASICiP4CRef"), ("func_001063A0", "F1063A0"), ("func_00106538", "F106538"), ("func_001065E0", "F1065E0"),
+           ("func_0012D210", "_Z12FUN_0012D210P4ACT2"), ("func_00135D80", "_Z18SetBentleyAnimBaseP7BENTLEY"), ("func_0018D568", "_Z18SetJtStateFromKindP2JTj"),
+           ("func_001F2758", "_Z12FUN_001f2758P2SO"), ("func_00210EB0", "_Z16BindTextConstantPcS_"),
+           # the host's SetXfKind is C; its callers declare it as C++ (the object as an ALO or an SO)
+           ("_Z9SetXfKindP3ALOP2XFi", "SetXfKind"), ("_Z9SetXfKindP2SOP2XFi", "SetXfKind"),
+           # the sidebag and property readers call CRef's setters as C functions; the decompilation defines them as methods of CRef
+           ("CRef_SetBasic", "_ZN4CRef8SetBasicEP5BASIC"), ("CRef_SetBool", "_ZN4CRef7SetBoolEi"),
+           ("CRef_SetF32", "_ZN4CRef6SetF32Ef"), ("CRef_SetS32", "_ZN4CRef6SetS32Ei"),
+           # the state machine's init option (the table at 0x2B0250 names it func_001049B0) is a C++ function in the decompilation
+           ("func_001049B0", "_Z12Thunk_1049B0P5BASICiP4CRef"),
            # the id table lookup at 0x1ED5D0 is defined as ...A_1ed5d0 (the data's second table) and called as ...B_1ed5d0 by the bitmap and palette code
            ("PidFindInIdTableB_1ed5d0", "PidFindInIdTableA_1ed5d0"),
            # PumpFile passes the buffer as the integer it keeps its address in (sptr, a long on a host): same register as the host's pointer
@@ -48,7 +71,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
-                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "so_services")
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "so_services", "aseg_services")
 
 
 # the load request's read buffer and the two buffers retail names inside it (stream_services.cpp)
