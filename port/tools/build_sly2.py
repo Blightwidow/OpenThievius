@@ -42,6 +42,8 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("_Z19__ml__FRC7MATRIX4T0RK9M4_22FF40S1_", "__ml__FRC7MATRIX4T0"),
            # the SDK math units (asinf and kin) call fabsf by its address name (0x244EF8); libm has it
            ("func_00244EF8", "fabsf"),
+           # AddLo calls the root object's activation by a file-local name (a copy of the declaration, 0x1A5478), host code defines it under its address name
+           ("func_00148300_1A5478", "func_00148300"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 

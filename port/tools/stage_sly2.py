@@ -565,6 +565,29 @@ TYPED_EDITS = {
     "suv-end/fun_002590f0.cpp": [
         (r"(        emitter->ensured = ensk;\n)", r"\1        if (emitter->pemitb == 0) return 0;\n", 1),
     ],
+    # PsfxEnsureExpls keeps a retail-layout view of the explosion (a word at 0xF0) and returns the sound description as an `int`: on a host that is
+    # EXPLS::pambdesc, and the pointer is wider than the word.
+    "dzg-emitter/InitEmitb_file.cpp": [
+        (r"typedef struct PSFX \{\n    u8 unknown_0x0\[0xF0\];\n    s32 field_0xF0;\n\} PSFX;\n\ns32 NewSfx__FPP3SFX\(\); /\* extern \*/\n\ns32 PsfxEnsureExpls\(PSFX \*psfx\) \{\n    if \(psfx->field_0xF0 == 0\) \{\n        psfx->field_0xF0 = NewSfx__FPP3SFX\(\);\n    \}\n    return psfx->field_0xF0;\n\}",
+         "void *NewSfx__FPP3SFX(); /* extern */\n\nvoid *PsfxEnsureExpls(EXPLS *psfx) {\n    if (psfx->pambdesc == 0) {\n        psfx->pambdesc = (AMBDESC *)NewSfx__FPP3SFX();\n    }\n    return psfx->pambdesc;\n}", 1),
+    ],
+    # The stack of transforms a clone's nested objects are loaded under keeps each as an `int` (PxfFromRef reads it back as an XF *).
+    "vec-alo/fun_0022d670.cpp": [
+        (r"extern int B_004437A8\[\];", "extern void *B_004437A8[];", 1),
+        (r"void func_0022D670\(int pxf\)", "void func_0022D670(void *pxf)", 1),
+    ],
+    # CFrame_AddParent hands its second argument (the parent frame) on to the slot's assignment in a register retail leaves untouched; a host must pass it.
+    "splice-eval-splice-frame/bevy_splice_frame_set_parent_file.cpp": [
+        (r'extern "C" void CFramePtr_Assign_127B40\(CFrame \*\*\);', 'extern "C" void CFramePtr_Assign_127B40(CFrame **, CFrame *);', 1),
+        (r'extern "C" void CFrame_AddParent\(CFrame \*pframe\)', 'extern "C" void CFrame_AddParent(CFrame *pframe, CFrame *pparent)', 1),
+        (r"(\(sptr\)&\(\(CFrame \*\)0\)->apframeParent\)\));", r"(sptr)&((CFrame *)0)->apframeParent), pparent);", 1),
+    ],
+    # The setter takes the emitter as an `int`, which cuts a host pointer to 32 bits.
+    "suv-end/SetSuvSuvgk.cpp": [
+        (r"void func_00259330\(int, int\);", "void func_00259330(void *, int);", 1),
+        (r"void func_002593B8\(int, int\);", "void func_002593B8(void *, int);", 1),
+        (r"void SetSuvSuvgk\(int arg0, int arg1\)", "void SetSuvSuvgk(void *arg0, int arg1)", 1),
+    ],
     # The loader keeps its own views of the emitter and its block (`u8 unknown_0x0[0xE4]; EMITB *pemitb;`): the block pointer sits at 0xE4 only on the console.
     "new_258658/LoadExploFromBrx.cpp": [
         (r"struct EMITB \{ u8 unknown_0x0\[0x10\]; int emitok; u8 unknown_0x14\[0x1C\]; EMITMESH \*pemitmesh; \};\nstruct EMITTER \{ u8 unknown_0x0\[0xE4\]; EMITB \*pemitb; \};\n",

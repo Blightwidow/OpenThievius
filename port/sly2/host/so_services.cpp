@@ -10,6 +10,7 @@
 #include "ploarray.h"
 #include "cm.h"
 #include "cloneset.h"
+#include "xfm.h"
 #include "dl.h"
 
 extern "C" {
@@ -20,6 +21,10 @@ extern SW B_003DD490;
 
 void *PxfFromAloRef(struct ALO *object, int id) {
     return PxfFromRef(id, object->psoParent, object);
+}
+
+void FUN_0012a860(ALO *object, int id) {
+    PxfFromRef(id, object->psoParent, nullptr);
 }
 
 void EnsureSoOxa(struct SO *object) {
@@ -144,4 +149,133 @@ void LO_SetCloneId(LO *object, int cloneId, int flag) {
         for (int index = 0; index < count; ++index) children[index]->SetCloneId(cloneId, 1);
     }
 }
+}
+
+// func_001C9B08 (0x1C9B08): see so_services.h. Retail keeps a prototype's clone set, option count and option records in fields of its own after the
+// transform's (0xE0, 0xEC, 0xF0); nothing on the host reads them, so the records are parsed and dropped.
+struct SINK;
+extern "C" {
+int S32Read__18CBinaryInputStream(void *);
+int S8Read__18CBinaryInputStream(void *);
+int S16Read__18CBinaryInputStream(void *);
+unsigned U32Read__18CBinaryInputStream(void *);
+unsigned U16Read__18CBinaryInputStream(void *);
+unsigned U8Read__18CBinaryInputStream(void *);
+void CBinaryInputStream_ReadMatrix4(void *stream, void *matrix);
+void CBinaryInputStream_Skip(void *stream, int count);
+void CBinaryInputStream_Read_thunk(void *stream, int count, void *destination);
+int func_001CB770(SW *world, int value);
+int MakeCloneId(int iset, int iclone);
+LO *PloNew(int cid, SO *parent, int oid, int isplice);
+void InvalidateXfmMatWorld(XFM *transform);
+void SetLoGrfzon(LO *object, int zones);
+void *PframeFromSpliceBlock(SW *world, int iblock, LO *object);
+void CFramePtr_Assign(CFrame **slot, CFrame *frame);
+void CFrame_AddParent(CFrame *frame, CFrame *parent);
+int FIsBasicDerivedFrom(BASIC *object, int cid);
+void LoadOptionsFromBrx__FPvP18CBinaryInputStream(void *object, void *stream);
+void InitStackImpl__Fv();
+void FreeStackImpl__Fv();
+void func_0022D670(void *transform);
+void func_0022D698();
+void LoadSwObjectsFromBrx(LO *parent, void *stream, CPloSink *sink);
+int CploFindSwObjects(SW *world, int flags, int oid, LO *context, SCOPE *scope, int capacity, LO **found);
+}
+void InstantiateClone(SW *world, int iset, LO *parent, void *transform, int oid, void *matrix, SINK *sink);
+
+namespace {
+constexpr unsigned long kGrfoNoZone = 0x8000UL << 43;
+void SetZoneUnlessFixed(LO *object, unsigned zones) {
+    if ((object->grfo & kGrfoNoZone) == 0) SetLoGrfzon(object, static_cast<int>(zones));
+}
+}  // namespace
+
+extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int isplice, void *stream, CPloSink *sink) {
+    (void)isplice;
+    alignas(16) MATRIX4 matrix;
+    const int setId = S32Read__18CBinaryInputStream(stream);
+    const int kind = S8Read__18CBinaryInputStream(stream);
+    void *transform = PxfFromRef(S16Read__18CBinaryInputStream(stream), static_cast<SO *>(parent), nullptr);
+    CBinaryInputStream_ReadMatrix4(stream, &matrix);
+    const unsigned zones = U32Read__18CBinaryInputStream(stream);
+    const int iset = func_001CB770(world, setId);
+    CLONESET *set = &world->acloneset[iset];
+    int cloneId = MakeCloneId(iset, set->icloneFree);
+
+    if (kind == 1 || (kind == -1 && set->field_0x60 != 0)) {
+        LO *object = PloNew(cid, static_cast<SO *>(parent), oid, -1);
+        XFM *placed = static_cast<XFM *>(object);
+        placed->pxf = static_cast<XF *>(transform);
+        __builtin_memcpy(&placed->matLocal, &matrix, sizeof(matrix));
+        InvalidateXfmMatWorld(placed);
+        SetLoGrfzon(object, static_cast<int>(zones));
+        if (set->cpalo > 0) object->radius = set->apalo[set->cpalo * set->cclone - 1]->radius;
+        const int optionCount = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+        for (int option = 0; option < optionCount; ++option) {
+            const int optionKind = S32Read__18CBinaryInputStream(stream);
+            const int optionCid = S16Read__18CBinaryInputStream(stream);
+            const int blockIndex = S16Read__18CBinaryInputStream(stream);
+            CFrame *frame = nullptr;
+            if (blockIndex != -1) frame = static_cast<CFrame *>(PframeFromSpliceBlock(world, blockIndex, nullptr));
+            const int byteCount = static_cast<int>(U16Read__18CBinaryInputStream(stream));
+            if (optionKind == 5) {
+                CFramePtr_Assign(&object->pframe, frame);
+                if (!FIsBasicDerivedFrom(object, optionCid)) CBinaryInputStream_Skip(stream, byteCount);
+                else LoadOptionsFromBrx__FPvP18CBinaryInputStream(object, stream);
+            } else {
+                char *blob = new char[byteCount > 0 ? byteCount : 1];
+                CBinaryInputStream_Read_thunk(stream, byteCount, blob);
+                delete[] blob;
+            }
+        }
+        const int skipBytes = S32Read__18CBinaryInputStream(stream);
+        S16Read__18CBinaryInputStream(stream);
+        CBinaryInputStream_Skip(stream, skipBytes - 2);
+        if (sink != nullptr) sink->Append(1, &object);
+        return;
+    }
+
+    if (sink == nullptr) InitStackImpl__Fv();
+    PLOARRAY cloned;
+    PLOARRAY loaded;
+    InstantiateClone(world, iset, parent, transform, oid, &matrix, reinterpret_cast<SINK *>(static_cast<CPloSink *>(&cloned)));
+    for (int index = 0; index < cloned.cplo; ++index) SetZoneUnlessFixed(cloned.aplo[index], zones);
+    SCOPE *clonePath = static_cast<SCOPE *>(PcnodeFindOrAddClonePath(world->pscopeDefault, 1, &cloneId));
+    const int patchCount = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+    for (int patch = 0; patch < patchCount; ++patch) {
+        LO *target = nullptr;
+        const int targetOid = S32Read__18CBinaryInputStream(stream);
+        const int targetCid = S16Read__18CBinaryInputStream(stream);
+        if (static_cast<unsigned>(targetOid - 5) < 2) {
+            if (cloned.cplo > 0) target = cloned.aplo[0];
+        } else {
+            CploFindSwObjects(world, 0xA05, targetOid, nullptr, clonePath, 1, &target);
+        }
+        if (target != nullptr && !FIsBasicDerivedFrom(target, targetCid)) target = nullptr;
+        const int blockIndex = S16Read__18CBinaryInputStream(stream);
+        if (target != nullptr && blockIndex != -1) {
+            CFrame *frame = static_cast<CFrame *>(PframeFromSpliceBlock(world, blockIndex, target));
+            if (target->pframe != nullptr) CFrame_AddParent(frame, target->pframe);
+            CFramePtr_Assign(&target->pframe, frame);
+        }
+        const int byteCount = static_cast<int>(U16Read__18CBinaryInputStream(stream));
+        if (target != nullptr) LoadOptionsFromBrx__FPvP18CBinaryInputStream(target, stream);
+        else CBinaryInputStream_Skip(stream, byteCount);
+    }
+    S32Read__18CBinaryInputStream(stream);
+    func_0022D670(transform);
+    LoadSwObjectsFromBrx(parent, stream, &loaded);
+    func_0022D698();
+    for (int index = 0; index < loaded.cplo; ++index) {
+        LO *object = loaded.aplo[index];
+        object->SetCloneId(cloneId, 1);
+        object->Slot37(&matrix);
+        SetZoneUnlessFixed(object, zones);
+    }
+    if (sink == nullptr) {
+        FreeStackImpl__Fv();
+    } else {
+        sink->Append(cloned.cplo, cloned.aplo);
+        sink->Append(loaded.cplo, loaded.aplo);
+    }
 }
