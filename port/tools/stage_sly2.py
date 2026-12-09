@@ -306,6 +306,45 @@ TYPED_EDITS = {
         (r"(class CBinaryFileStream : public CBinaryInputStream \{\npublic:\n)",
          r"\1#ifndef __mips__\n    virtual void RawPump();\n    virtual void Close();\n#endif\n", 1),
     ],
+    # The member block of the attachment classes (host/member_services.cpp): a second base with its own vtable. In C++ the classes derive from their real
+    # base (retail's offsets are retail's), the matched C that writes against retail's layout calls the host's constructors, and the member initialiser is the
+    # host's (it reads no vtable: the factory's vptr call attached the member's).
+    "include/pzo_hide.h": [
+        (r"(struct ATTACHCRV \{(?s:.*?)\n\};\n)",
+         "#ifdef __cplusplus\n#include \"crv.h\"\nstruct ATTACHCRV : CRV {\n    MEMBER member;\n    struct BYTES8 kept;\n    s32 field_0x1BC;\n};\n#else\n\\1#endif\n", 1),
+        (r"(struct ATTACHCYL \{(?s:.*?)\n\};\n)",
+         "#ifdef __cplusplus\n#include \"xfm.h\"\nstruct ATTACHCYL : XFM {\n    MEMBER member;\n    struct BYTES8 kept;\n    f32 heightOffset;\n};\n#else\n\\1#endif\n", 1),
+        (r"(struct ATTACHFLAT \{(?s:.*?)\n\};\n)",
+         "#ifdef __cplusplus\nstruct ATTACHFLAT : XFM {\n    MEMBER member;\n    struct BYTES8 kept;\n};\n#else\n\\1#endif\n", 1),
+        (r"(struct ATTACHPT \{(?s:.*?)\n\};\n)",
+         "#ifdef __cplusplus\nstruct ATTACHPT : XFM {\n    MEMBER member;\n    u8 unknown_0x104[0xC];\n    f32 field_0x110;\n};\n#else\n\\1#endif\n", 1),
+        (r"(struct ATTACHZONE \{(?s:.*?)\n\};\n)",
+         "#ifdef __cplusplus\nstruct ATTACHZONE : XFM {\n    u8 unknown_0xE0[0x30];\n    QW field_0x110;\n    u8 unknown_0x120[0x10];\n    MEMBER member;\n    u8 unknown_0x154[0x8];\n    void *field_0x15C;\n};\n#else\n\\1#endif\n", 1),
+    ],
+    "pzo-hide/bevy_player_p6_182c70.c": [
+        (r"void func_001A6CA8\(void \*, s32\);\n\nvoid bevy_player_p6_182c70\(struct MEMBER \*member\) \{(?s:.*?)\n\}\n",
+         "void sly2_host_member_start(struct MEMBER *);\n\nvoid bevy_player_p6_182c70(struct MEMBER *member) {\n    sly2_host_member_start(member);\n}\n", 1),
+    ],
+    "pzo-hide/AttachFlat_Init.c": [
+        (r"void AttachFlat_Init\(struct ATTACHFLAT \*attach\) \{(?s:.*?)\n\}\n",
+         "void sly2_host_attach_flat_init(struct ATTACHFLAT *);\n\nvoid AttachFlat_Init(struct ATTACHFLAT *attach) {\n    sly2_host_attach_flat_init(attach);\n}\n", 1),
+    ],
+    "pzo-hide/AttachCyl_Init.c": [
+        (r"void AttachCyl_Init\(struct ATTACHCYL \*attach\) \{(?s:.*?)\n\}\n",
+         "void sly2_host_attach_cyl_init(struct ATTACHCYL *);\n\nvoid AttachCyl_Init(struct ATTACHCYL *attach) {\n    sly2_host_attach_cyl_init(attach);\n}\n", 1),
+    ],
+    "hide-splice-gc/fun_001843c0.c": [
+        (r"void func_001843C0\(struct ATTACHZONE \*zone\) \{(?s:.*?)\n\}\n",
+         "void sly2_host_attach_zone_init(struct ATTACHZONE *);\n\nvoid func_001843C0(struct ATTACHZONE *zone) {\n    sly2_host_attach_zone_init(zone);\n}\n", 1),
+    ],
+    "hide-splice-gc/fun_00183f08.c": [
+        (r"void func_00183F08\(struct ATTACHPT \*attach\) \{(?s:.*?)\n\}\n",
+         "void sly2_host_attach_point_init(struct ATTACHPT *);\n\nvoid func_00183F08(struct ATTACHPT *attach) {\n    sly2_host_attach_point_init(attach);\n}\n", 1),
+    ],
+    "hide/InitHbsk__FP4HBSK.c": [
+        (r"void InitHbsk__FP4HBSK\(struct HBSK \*phbsk\) \{(?s:.*?)\n\}\n",
+         "void sly2_host_hbsk_init(struct HBSK *);\n\nvoid InitHbsk__FP4HBSK(struct HBSK *phbsk) {\n    sly2_host_hbsk_init(phbsk);\n}\n", 1),
+    ],
     "geom/InitGeom_file.cpp": [
         (r"void func_001179D8\(CBinaryInputStream \*object, s32 arg1, s32 arg2\)", "void func_001179D8(CBinaryInputStream *object, s32 arg1, sptr arg2)", 1),
         (r"new \(holder\) CBinaryInputStreamMem;", "new (holder) CBinaryInputStreamMem();", 1),
@@ -866,6 +905,15 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"\*psecond = pentry->second;", "*(sptr *)psecond = pentry->second;", 1),
     ],
 }
+
+# The member vtables' last slot (host/member_services.cpp) is a function that returns the object its delta found, retail's address of the owner: an `s32`
+# on a host, which cuts the pointer to 32 bits.
+for _thunk in ("2599f0", "259a00", "259a10", "259a20", "259a30", "259a40", "259a70", "259af8", "259b08", "259c08"):
+    TYPED_EDITS["suv-end/fun_00%s.c" % _thunk] = [
+        (r"s32 (func_00%s)\(s32 arg0\) \{" % _thunk.upper(), r"void *\1(void *arg0) {", 1),
+    ]
+
+
 
 def apply_typed_edits(text, relative):
     """(text, edits applied): the file with its TYPED_EDITS, or unchanged and 0 when one of them does not match as often as it must."""

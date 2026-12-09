@@ -43,7 +43,12 @@ extern "C" void sly2_host_set_vptr(void* object, void* const* retail) {
 }
 
 // The same for a table whose length is known (`words` entries, from its definition): every slot of the class, not the first few.
-extern "C" void sly2_host_set_vptr_sized(void* object, void* const* retail, int words) {
+extern "C" void sly2_host_member_attach(void* object, void* const* own);  // member_services.cpp: the second base of the attachment classes
+
+extern "C" void sly2_host_set_vptr_sized(void* object, void* const* retail, int words);
+
+namespace {
+void SetVptrSized(void* object, void* const* retail, int words) {
     static constexpr int kLimit = 256;
     static void* const* built[kLimit];
     static void** tables[kLimit];
@@ -64,6 +69,12 @@ extern "C" void sly2_host_set_vptr_sized(void* object, void* const* retail, int 
     built[used] = retail;
     tables[used++] = table;
     *static_cast<void***>(object) = table + 2;
+}
+}  // namespace
+
+extern "C" void sly2_host_set_vptr_sized(void* object, void* const* retail, int words) {
+    SetVptrSized(object, retail, words);
+    sly2_host_member_attach(object, retail);
 }
 
 // A class factory's new object on a host: zeroed (the factory's own stores of retail's layout then land in zeros).
