@@ -191,7 +191,8 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     assert allow_failed or not result["failed"], result["failed"]
     link_report.write_aliases(str(build / "aliases.c"), result)
     settled = (build / "aliases.c").read_text()  # a name the link report aliased itself (its function now builds) is not aliased twice
-    aliases = tuple((name, target) for name, target in aliases if 'SLY2_ALIAS("%s"' % name not in settled)
+    still_missing = {row["symbol"] for row in result["missing"]}  # a name the decompilation now defines under the name callers use needs no alias
+    aliases = tuple((name, target) for name, target in aliases if 'SLY2_ALIAS("%s"' % name not in settled and name in still_missing)
     with open(build / "aliases.c", "a") as handle:
         for name, target in aliases:
             handle.write('SLY2_ALIAS("%s", "%s");\n' % (name, target))

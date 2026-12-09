@@ -312,10 +312,10 @@ TYPED_EDITS = {
         # The reader wrappers hand their arguments on in registers (a thunk with no parameters, a matrix reader with `s32` pointers): a host
         # passes nothing on and truncates the pointers, so they name their parameters.
         # Unknown1 skips a counted block: the stream is a pointer, and the count reader takes it too
-        (r"s32 CBinaryInputStream_Read_thunk_118420\(s32, s32, s32\); /\* extern \*/", "s32 CBinaryInputStream_Read_thunk_118420(void *, int, void *); /* extern */", 1),
+        (r"s32 CBinaryInputStream_Read_thunk_118420\(void \*, s32, s32\); /\* extern \*/", "s32 CBinaryInputStream_Read_thunk_118420(void *, int, void *); /* extern */", 1),
         (r"s32 U16Read__18CBinaryInputStream_118420\(\);", "s32 U16Read__18CBinaryInputStream_118420(void *);", 1),
-        (r"void Unknown1__18CBinaryInputStream\(s32 arg0\) \{\n    CBinaryInputStream_Read_thunk_118420\(arg0, U16Read__18CBinaryInputStream_118420\(\), 0\);",
-         "void Unknown1__18CBinaryInputStream(void *arg0) {\n    CBinaryInputStream_Read_thunk_118420(arg0, U16Read__18CBinaryInputStream_118420(arg0), 0);", 1),
+        (r"(void Unknown1__18CBinaryInputStream\(void \*arg0\) \{\n    CBinaryInputStream_Read_thunk_118420\(arg0, U16Read__18CBinaryInputStream_118420)\(\), 0\);",
+         r"\1(arg0), 0);", 1),
         (r"s32 CBinaryInputStream_Read_117968\(\);", "s32 CBinaryInputStream_Read_117968(void *, int, void *);", 1),
         (r"void CBinaryInputStream_Read_thunk\(void\) \{\n    CBinaryInputStream_Read_117968\(\);",
          "s32 CBinaryInputStream_Read_thunk(void *stream, int count, void *dest) {\n    return CBinaryInputStream_Read_117968(stream, count, dest);", 1),
@@ -505,7 +505,7 @@ TYPED_EDITS = {
     # The blot (class 126) is built on a host through its class's own layout: the factory allocates twice retail's size zeroed and returns the object,
     # and the constructor sets the vptr from retail's table (as the plain factories do) and writes the members by name.
     "new_100008/fun_00112be8.c": [
-        (r"void func_00112BE8\(void\)\n\{\n    Blot_Construct\(__builtin_new\(0x110\)\);\n\}",
+        (r"void \*func_00112BE8\(void\)\n\{\n    return Blot_Construct\(__builtin_new\(0x110\)\);\n\}",
          "void *sly2_host_object(void *, unsigned);\n\nvoid *func_00112BE8(void)\n{\n    void *object = __builtin_new(0x110 * 2);\n"
          "    sly2_host_object(object, 0x110 * 2);\n    Blot_Construct(object);\n    return object;\n}", 1),
     ],
@@ -536,10 +536,6 @@ TYPED_EDITS = {
         (r"char \*pcur = gifs\.pb;", "char *pcur = (char *)((DMAS *)(void *)&gifs)->pbCur;", 1),
     ],
     # The toggle's state list is a CRef pointer in its second argument (the binding passes `&states`).
-    "sensor-geom/AddTaskToggle.cpp": [
-        (r"int func_00162050\(int\);", "int func_00162050(void *);", 1),
-        (r"void AddTaskToggle\(TASK \*task, int arg1, int arg2, int arg3, int arg4\)", "void AddTaskToggle(TASK *task, int arg1, void *arg2, int arg3, int arg4)", 1),
-    ],
     # A script's command list follows the LO it derives from: 152 bytes on a host (retail's 0x50), the size of lo.h's LO there.
     "include/script.h": [
         (r"struct SCRIPT \{\n    u8 unknown_0x0\[0x50\];", "struct SCRIPT {\n#ifdef __mips__\n    u8 unknown_0x0[0x50];\n#else\n    u8 unknown_0x0[152];\n#endif", 1),
@@ -622,12 +618,6 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     # A class's clone function is called with the copy and what it copies (virtual slot 40, CloneLoVirtual); the draft's callers of the base class's clone
     # pass what they were given in registers the source does not name, and a host passes arguments only when they are written.
     # A CRef copy moves the whole payload union: a pointer payload is 8 bytes on a host and the retail copy of one word truncates it.
-    "splice-ref/__as__4CRefRC4CRef.c": [
-        (r"pref->m_tag\.m_n = prefSource->m_tag\.m_n;", "pref->m_tag = prefSource->m_tag;", 1),
-    ],
-    "splice-ref/CRef_CopyConstruct.cpp": [
-        (r"pref->m_tag\.m_n = prefSource->m_tag\.m_n;", "pref->m_tag = prefSource->m_tag;", 1),
-    ],
     "emitter/CloneEmitter__FP7EMITTERT0.c": [
         (r"void CloneXfm\(\);", "void CloneXfm(void *, void *);", 1),
         (r"CloneEmitter__FP7EMITTERT0\(struct EMITTER \*emitter\) \{", "CloneEmitter__FP7EMITTERT0(struct EMITTER *emitter, struct EMITTER *base) {", 1),
@@ -886,6 +876,7 @@ def apply_typed_edits(text, relative):
     for pattern, replacement, minimum in edits:
         edited, count = re.subn(pattern, replacement, edited)
         if count < minimum:
+            print("typed edits skipped: %s: no match for %s" % (relative, pattern[:110]), file=sys.stderr)  # a team change made this one stale
             return text, 0
     return edited, len(edits)
 
