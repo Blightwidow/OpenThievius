@@ -11,7 +11,9 @@
 //   types  otyp picks how many words are read and what is passed (a bool, an int, a float, a vector as a quadword or by address, ...)
 //   0x2000 in the type's high nibble (an object id): the object is looked up later, by a callback queued on the object (DCB)
 
+#include <dlfcn.h>
 #include <new>
+#include <stdio.h>
 
 #include "alloc.h"
 #include "bislayout.h"
@@ -42,6 +44,62 @@ extern char B_003DD490[];
 struct ARGS;
 void DcbCallOptionPlo(void *owner, ARGS *args);
 CRef *RefSetArgListFromPvs(CRef *prefResult, int cpv, const int *aotyp, void **apv);
+
+
+// Retail's offsets in the option records (ibGet, ibSet, ibLoad) name a member of the object's class by where retail laid it out. The staging generates, by the
+// retail table an object's vptr was made from, the pairs of retail offset and host offset of every member the headers annotate (data/host_class_offsets*.cpp);
+// an offset inside a sub-object (a target that is not the class's own object), or one the headers do not annotate, stays as it is, and the second kind is said once.
+extern "C" void* const* sly2_host_retail_table(void* object);
+struct ClassOffsetEntry {
+    int retail;
+    int host;
+    int size;
+};
+struct ClassOffsets {
+    const ClassOffsetEntry* entries;
+    int count;
+    const ClassOffsets* base;
+};
+struct ClassMapEntry {
+    void* const* table;
+    const ClassOffsets* offsets;
+};
+extern const ClassMapEntry g_host_class_offsets[];
+
+extern "C" long sly2_host_option_offset(void* object, int retail) {
+    void* const* table = sly2_host_retail_table(object);
+    if (table == nullptr) return retail;
+    for (const ClassMapEntry* map = g_host_class_offsets; map->table != nullptr; ++map) {
+        if (map->table != table) continue;
+        for (const ClassOffsets* cls = map->offsets; cls != nullptr; cls = cls->base) {
+            for (int index = 0; index < cls->count; ++index) {
+                const ClassOffsetEntry& entry = cls->entries[index];
+                if (retail >= entry.retail && retail < entry.retail + (entry.size > 0 ? entry.size : 1)) return entry.host + (retail - entry.retail);
+            }
+        }
+        // Not inside an annotated member: the pad or the unannotated member after one (the headers name the members the decomp read), moved as that member was.
+        for (const ClassOffsets* cls = map->offsets; cls != nullptr; cls = cls->base) {
+            const ClassOffsetEntry* nearest = nullptr;
+            for (int index = 0; index < cls->count; ++index) {
+                const ClassOffsetEntry& entry = cls->entries[index];
+                if (entry.retail < retail && retail - entry.retail <= 0x20 && (nearest == nullptr || entry.retail > nearest->retail)) nearest = &entry;
+            }
+            if (nearest != nullptr) return nearest->host + (retail - nearest->retail);
+        }
+        static const void* said[64];
+        static int saidCount = 0;
+        bool known = false;
+        for (int index = 0; index < saidCount; ++index) known = known || said[index] == (const void*)(long)(retail * 1000003L + (long)table);
+        if (!known && saidCount < 64) {
+            said[saidCount++] = (const void*)(long)(retail * 1000003L + (long)table);
+            Dl_info info;
+            const char* name = dladdr((const void*)table, &info) && info.dli_sname ? info.dli_sname : "?";
+            fprintf(stderr, "sly2: option offset 0x%x names no annotated member of the class of table %s\n", retail, name);
+        }
+        return retail;
+    }
+    return retail;
+}
 
 namespace {
 
@@ -99,7 +157,7 @@ void ReadArguments(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
 // grf 0x90: the value goes into the object's own field.
 void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     void *object = (grfopt & 0x2000) ? PvTargetFromEopid(peopid, pbasic) : pbasic;
-    char *pv = (char *)object + peopid->load.ibLoad;
+    char *pv = (char *)object + sly2_host_option_offset(object, peopid->load.ibLoad);
     switch (peopid->otyp) {
     case 0:
         *(u8 *)pv = (u8)U8Read__18CBinaryInputStream(stream);
@@ -177,7 +235,7 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
                 OPTSET optset;
                 __builtin_memset(&optset, 0, sizeof(optset));
                 optset.oid = S32Read__18CBinaryInputStream(stream);
-                optset.ib = peopid->set.ibSet;
+                optset.ib = (int)sly2_host_option_offset(pbasic, peopid->set.ibSet);
                 DcbSetOptionPlo(pbasic, &optset);
             }
             break;

@@ -404,7 +404,7 @@ extern "C" void func_001F4CA0(SO *object, SO *source, XF **reference) {
     }
     if (replacement == nullptr) return;
     if (replacement->ptMin == &old->tMin) replacement->ptMin = &replacement->tMin;
-    if (replacement->ptMax == &old->tMax) replacement->ptMin = &replacement->tMax;
+    if (replacement->ptMax == &old->tMax) replacement->ptMax = &replacement->tMax;
     *reference = replacement;
 }
 

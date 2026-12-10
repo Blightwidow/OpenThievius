@@ -47,6 +47,8 @@ extern "C" void sly2_host_member_attach(void* object, void* const* own);  // mem
 
 extern "C" void sly2_host_set_vptr_sized(void* object, void* const* retail, int words);
 
+extern "C" void sly2_host_note_table(void* const* retail, void** host);
+
 namespace {
 void SetVptrSized(void* object, void* const* retail, int words) {
     static constexpr int kLimit = 256;
@@ -68,6 +70,7 @@ void SetVptrSized(void* object, void* const* retail, int words) {
     }
     built[used] = retail;
     tables[used++] = table;
+    sly2_host_note_table(retail, table);
     *static_cast<void***>(object) = table + 2;
 }
 }  // namespace
@@ -81,4 +84,29 @@ extern "C" void sly2_host_set_vptr_sized(void* object, void* const* retail, int 
 extern "C" void* sly2_host_object(void* object, unsigned size) {
     __builtin_memset(object, 0, size);
     return object;
+}
+
+// The retail table an object's vptr was made from (nullptr for an object whose vptr did not come from SetVptrSized): the class of the object, for the tables
+// the staging generates by class (the host offsets of the members retail's offsets name).
+namespace {
+void* const* g_retailTables[256];
+void** g_hostTables[256];
+int g_retailTableCount = 0;
+}  // namespace
+
+extern "C" void sly2_host_note_table(void* const* retail, void** host) {
+    for (int index = 0; index < g_retailTableCount; ++index)
+        if (g_retailTables[index] == retail) return;
+    if (g_retailTableCount < 256) {
+        g_retailTables[g_retailTableCount] = retail;
+        g_hostTables[g_retailTableCount++] = host;
+    }
+}
+
+extern "C" void* const* sly2_host_retail_table(void* object) {
+    if (object == nullptr) return nullptr;
+    void** vptr = *static_cast<void***>(object);
+    for (int index = 0; index < g_retailTableCount; ++index)
+        if (g_hostTables[index] + 2 == vptr) return g_retailTables[index];
+    return nullptr;
 }
