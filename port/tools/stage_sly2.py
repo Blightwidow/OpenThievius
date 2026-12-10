@@ -1042,6 +1042,11 @@ TYPED_EDITS["emitter-lookat/CloneAct.cpp"] = TYPED_EDITS.get("emitter-lookat/Clo
     (r"CopyAb__FPvT0Ui\(plookatDest->unknown_0x18 \+ 4, plookatSource->unknown_0x18 \+ 4, B_003DD490\.slotheapAct\.cb - 0x1C\);",
      "CopyAb__FPvT0Ui((char *)plookatDest + 56, (char *)plookatSource + 56, B_003DD490.slotheapAct.cb - 56);", 1),
 ]
+# The transform array of an ALO: its records are the host's XF (0x120 bytes; the two scale halfwords are at 200 and 202).
+TYPED_EDITS["alo-lo/LoadAloFromBrx.cpp"] = TYPED_EDITS.get("alo-lo/LoadAloFromBrx.cpp", []) + [
+    (r"req\.cb = count << 8;", "req.cb = count * (int)sizeof(XF);", 1),
+    (r"u8 unknown_0x0\[0xAC\];\n    /\* 0xAC \*/ s16 limitLo;", "u8 unknown_0x0[200];\n    /* 200 on the host (retail's 0xAC) */ s16 limitLo;", 1),
+]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [

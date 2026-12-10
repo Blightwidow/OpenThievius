@@ -20,6 +20,8 @@
 #include "sma.h"
 #include "crv.h"
 #include "xf.h"
+#include "gadgetobj.h"
+#include "trap.h"
 
 extern "C" {
 SO *func_001F2798(SO *object);
@@ -887,4 +889,23 @@ void ConstrFromCnstr(SO *object, XF *transform, int cnstr, void *output) {
     }
     __builtin_memcpy(output, result, sizeof(result));
 }
+}
+
+// RefreshAloIkLimbLengths (0x186820, 272 bytes of VU0 code, not decompiled): recomputes the lengths of the object's inverse-kinematics limbs from its
+// transforms after the object has been moved as a whole (func_001F4010). Until it is built, the limbs keep the lengths the loader gave them: an object
+// whose limbs stretch on a move would show it, nothing else reads the lengths before the next solve.
+extern "C" void RefreshAloIkLimbLengths(SO* /*object*/) {}
+
+// SetDyshState (0x225660, not decompiled: VU0 distance maths): the dysh object's state change. A change that neither leaves nor enters state 5
+// (the kept-by-a-guard state, which searches for the nearest guard with VU0 code) is the plain gadget state change.
+extern "C" void SetGadgetObjState(void *, int);
+extern "C" void SetDyshState(void *object, int state) {
+    GADGETOBJ *gadget = (GADGETOBJ *)object;
+    if (state == gadget->state) {
+        return;
+    }
+    if (state == 5 || gadget->state == 5) {
+        sly2_host_trap("SetDyshState: state 5 (nearest-guard search)");
+    }
+    SetGadgetObjState(object, state);
 }
