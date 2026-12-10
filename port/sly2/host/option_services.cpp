@@ -71,10 +71,19 @@ extern "C" long sly2_host_option_offset(void* object, int retail) {
     if (table == nullptr) return retail;
     for (const ClassMapEntry* map = g_host_class_offsets; map->table != nullptr; ++map) {
         if (map->table != table) continue;
+        for (const ClassOffsets* cls = map->offsets; cls != nullptr; cls = cls->base)
+            for (int index = 0; index < cls->count; ++index)
+                if (cls->entries[index].retail == retail) return cls->entries[index].host;
+        // Inside a member that spans more than one word (a vector, an array, a list): its host size is not retail's, so only up to the next annotated member.
         for (const ClassOffsets* cls = map->offsets; cls != nullptr; cls = cls->base) {
             for (int index = 0; index < cls->count; ++index) {
                 const ClassOffsetEntry& entry = cls->entries[index];
-                if (retail >= entry.retail && retail < entry.retail + (entry.size > 0 ? entry.size : 1)) return entry.host + (retail - entry.retail);
+                // (an 8-byte member is a pointer, 4 bytes in retail: what follows it is not inside it)
+                if (entry.size <= 8 || retail <= entry.retail || retail >= entry.retail + entry.size) continue;
+                bool blocked = false;
+                for (int other = 0; other < cls->count; ++other)
+                    blocked = blocked || (cls->entries[other].retail > entry.retail && cls->entries[other].retail <= retail);
+                if (!blocked) return entry.host + (retail - entry.retail);
             }
         }
         // Not inside an annotated member: the pad or the unannotated member after one (the headers name the members the decomp read), moved as that member was.
@@ -84,7 +93,13 @@ extern "C" long sly2_host_option_offset(void* object, int retail) {
                 const ClassOffsetEntry& entry = cls->entries[index];
                 if (entry.retail < retail && retail - entry.retail <= 0x20 && (nearest == nullptr || entry.retail > nearest->retail)) nearest = &entry;
             }
-            if (nearest != nullptr) return nearest->host + (retail - nearest->retail);
+            if (nearest != nullptr) {
+                // A pointer is 4 bytes in retail and 8 here: what follows it moves up by the difference.
+                const int retailSize = nearest->size == 8 ? 4 : nearest->size;
+                const int past = retail - (nearest->retail + retailSize);
+                if (past >= 0) return nearest->host + nearest->size + past;
+                return nearest->host + (retail - nearest->retail);
+            }
         }
         static const void* said[64];
         static int saidCount = 0;

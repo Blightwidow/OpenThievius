@@ -1068,6 +1068,16 @@ TYPED_EDITS["ac-rog/InitMissile_file.cpp"] = TYPED_EDITS.get("ac-rog/InitMissile
 TYPED_EDITS["sm-so/CSo_LoadFromBrx.cpp"] = TYPED_EDITS.get("sm-so/CSo_LoadFromBrx.cpp", []) + [
     (r"req\.cb = \(count \+ extra\) \* \(int\)sizeof\(GEOM\);", "req.cb = (count + extra + 1) * (int)sizeof(GEOM);", 1),
 ]
+# The splice option reads and writes name members by retail's offsets: the host moves them per class (host/option_services.cpp).
+TYPED_EDITS["spliceobj/RefGetPeopid.cpp"] = TYPED_EDITS.get("spliceobj/RefGetPeopid.cpp", []) + [
+    (r"char \*pv = \(char \*\)pbasic \+ peopid->get\.ibGet;", 'char *pv = (char *)pbasic + sly2_host_option_offset(pbasic, peopid->get.ibGet);', 1),
+    (r'#include "sly2.h"', '#include "sly2.h"\nextern "C" long sly2_host_option_offset(void *object, int retail);', 1),
+]
+# LoadGadgetObjFromBrx reads SO::pphys through a view at retail's 0xE8, which on a host is SO::globset: its two float stores landed in the object itself
+# (SO::ploChildEnd's upper half). pphys is at 384 on a host (the SO header's offset check names it: SO is C++ only, the C view takes the number).
+TYPED_EDITS["tn-screen/LoadGadgetObjFromBrx.c"] = TYPED_EDITS.get("tn-screen/LoadGadgetObjFromBrx.c", []) + [
+    (r"    u8 unknown_0x0\[0xE8\];\n    struct GADGETPHYS \*pphys;", "#ifdef __mips__\n    u8 unknown_0x0[0xE8];\n#else\n    u8 unknown_0x0[384];\n#endif\n    struct GADGETPHYS *pphys;", 1),
+]
 # The step hull clone has a host version (host/geom_services.cpp): the draft keeps retail's 32-bit views of the step and its geoms.
 TYPED_EDITS["new_203790/CloneStepHullGeom.cpp"] = TYPED_EDITS.get("new_203790/CloneStepHullGeom.cpp", []) + [
     (r'extern "C" void CloneStepHullGeom\(HULLSTEP \*pstep, HULLGEOM \*pgeomSource\)', 'extern "C" void CloneStepHullGeomRetailLayout(HULLSTEP *pstep, HULLGEOM *pgeomSource)', 1),
@@ -1075,6 +1085,10 @@ TYPED_EDITS["new_203790/CloneStepHullGeom.cpp"] = TYPED_EDITS.get("new_203790/Cl
 # The cloth's vertex set copy is a mesh block, 0x30 bytes on the host (CloneGeom reads its edge words).
 TYPED_EDITS["so-sm/CloneCloth.cpp"] = TYPED_EDITS.get("so-sm/CloneCloth.cpp", []) + [
     (r"struct VECSET \{ s32 count; QW \*avec; u8 unknown_0x8\[0x10\]; \};", "struct VECSET { s32 count; QW *avec; u8 unknown_0x10[0x20]; };", 1),
+]
+TYPED_EDITS["spliceobj/RefSetPeopid.cpp"] = TYPED_EDITS.get("spliceobj/RefSetPeopid.cpp", []) + [
+    (r"void \*pv = \(char \*\)pbasic \+ peopid->set\.ibSet;", 'void *pv = (char *)pbasic + sly2_host_option_offset(pbasic, peopid->set.ibSet);', 1),
+    (r'#include "sly2.h"', '#include "sly2.h"\nextern "C" long sly2_host_option_offset(void *object, int retail);', 1),
 ]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
