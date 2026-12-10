@@ -994,6 +994,8 @@ TYPED_EDITS["new_167320/LoadGlobsetBndTreeFromBrx_file.cpp"].extend([
     (r"struct REC2 \{ u8 unknown_0x0\[0x10\]; int detached; /\* reader: DMAS_DetachCopyPermanent destination \*/ u8 unknown_0x14\[4\]; ENTRY \*arr; \};",
      "struct REC2 { u8 unknown_0x0[0x18]; void *detached; ENTRY *arr; };", 1),
     (r"char vifs\[0x30\];", "char vifs[0x40] __attribute__((aligned(8)));", 1),
+    # the flags word is SO::field_0xD0, the member that follows the globset (retail's 0x50 after its start)
+    (r"struct GLOB_16CAA0 \{ u8 unknown_0x0\[0x50\]; u64 flags; \};", "struct GLOB_16CAA0 { u8 unknown_0x0[sizeof(GLOBSET)]; u64 flags; };", 1),
 ])
 
 # the unpack helper writes a pointer (the destination in the stream's buffer) through its last argument: an 8-byte slot on the host
@@ -1001,6 +1003,44 @@ TYPED_EDITS["vifs/__4VIFS_file.cpp"] = TYPED_EDITS.get("vifs/__4VIFS_file.cpp", 
     (r'extern "C" void CBinaryInputStream_Read_thunk\(void \*stream, s32, s32\);', 'extern "C" void CBinaryInputStream_Read_thunk(void *stream, s32, void *);', 1),
     (r"    s32 sp0;\n    s32 sp4;\n\n    UnpackHelper__4VIFS3UPKiiPiPPUi\(thisVifs, upk, arg2, arg4, &sp0, \(u32 \*\*\)&sp4\);\n    CBinaryInputStream_Read_thunk\(stream, sp0, sp4\);",
      "    s32 sp0;\n    void *sp4;\n\n    UnpackHelper__4VIFS3UPKiiPiPPUi(thisVifs, upk, arg2, arg4, &sp0, (u32 **)&sp4);\n    CBinaryInputStream_Read_thunk(stream, sp0, sp4);", 1),
+]
+# The skinned glob loader: its VIFS and GIFS are the host's 0x40 bytes (vptr first, pbBase and pbCur as pointers), and the glob entry keeps the entry array
+# in its second spare 8-byte slot (32), as the streamed loader's view.
+TYPED_EDITS["new_167320/LoadGlobSkinnedFromBrx.cpp"] = TYPED_EDITS.get("new_167320/LoadGlobSkinnedFromBrx.cpp", []) + [
+    (r"struct GLOBI \{ char pad0\[0x18\]; ENTRY \*aentry; \};", "struct GLOBI { char pad0[0x20]; ENTRY *aentry; };", 1),
+    (r"char vifs\[0x30\];", "char vifs[0x40] __attribute__((aligned(8)));", 1),
+    (r"struct \{ int w0; unsigned pqwStart; int w8; unsigned pqwCur; char pad10\[0x20\]; \} gifs;",
+     "struct { void *vptr; char *pbMax; char *pqwStart; char *pbCnt; char *pqwCur; char pad28[0x18]; } gifs;", 1),
+]
+TYPED_EDITS["new_167320/LoadGlobsetFromBrx.cpp"] = TYPED_EDITS.get("new_167320/LoadGlobsetFromBrx.cpp", []) + [
+    (r"PvAllocSwClear\(pglobset->cpsaa \* 4\)", "PvAllocSwClear(pglobset->cpsaa * (int)sizeof(SAA *))", 1),
+]
+# The world's object search reads objects and scope nodes through views at retail's offsets; the host's are LO::psoParent 32, oid 48, ploNextOid 56,
+# grfo 88 (its depth byte at 92), pscope 120; a scope node keeps its oid at 0 and its next at 8.
+TYPED_EDITS["emitter-font/PdlFromSwOid_file.cpp"] = TYPED_EDITS.get("emitter-font/PdlFromSwOid_file.cpp", []) + [
+    (r"struct LO_15E3E8 \{\n    int oid;\n    LO_15E3E8 \*pnext;\n    u8 unknown_0x8\[8\];\n    LO_15E3E8 \*paloParent;\n    u8 unknown_0x14\[0x14\];\n",
+     "struct LO_15E3E8 {\n    int oid;\n    int pad4;\n    LO_15E3E8 *pnext;\n    u8 unknown_0x10[0x10];\n    LO_15E3E8 *paloParent;\n    u8 unknown_0x28[0x30];\n", 1),
+    (r"struct LO_15E678 \{\n    u8 unknown_0x0\[0x10\];\n    LO_15E678 \*paloParent;\n    int pad14;\n    int oid;\n    LO_15E678 \*ploNextOid;\n    u8 unknown_0x20\[0xC\];\n    signed char depth;\n    u8 unknown_0x2D\[0xF\];\n    LO_15E3E8 \*ploMatch;\n\};",
+     "struct LO_15E678 {\n    u8 unknown_0x0[0x20];\n    LO_15E678 *paloParent;\n    u8 unknown_0x28[8];\n    int oid;\n    int pad34;\n    LO_15E678 *ploNextOid;\n    u8 unknown_0x40[0x1C];\n    signed char depth;\n    u8 unknown_0x5D[0x1B];\n    LO_15E3E8 *ploMatch;\n};", 1),
+]
+# func_001F7B98 finds or creates the world's prize object (oid 0x187, class 0x12) and returns it (LoadDprizeFromBrx uses it); the object and its owner are
+# pointers, not ints.
+TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] = TYPED_EDITS.get("so-sm/so_sm_1f77c0.cpp", []) + [
+    (r"s32 PloFindSwObject_thunk\(s32 \*, s32, s32, s32\); /\* extern \*/", "void *PloFindSwObject_thunk(void *, s32, s32, void *); /* extern */", 1),
+    (r"s32 PloNew\(s32, s32, s32, s32\);     /\* extern \*/", "void *PloNew(s32, void *, s32, s32);     /* extern */", 1),
+    (r"void func_001F7B98\(s32 arg0\) \{\n    if \(PloFindSwObject_thunk\(&B_003DD490, 2, 0x187, arg0\) == 0\) \{\n        PloNew\(0x12, arg0, 0x187, -1\);\n    \}\n\}",
+     "void *func_001F7B98(void *arg0) {\n    void *plo = PloFindSwObject_thunk(&B_003DD490, 2, 0x187, arg0);\n    if (plo == 0) {\n        plo = PloNew(0x12, arg0, 0x187, -1);\n    }\n    return plo;\n}", 1),
+]
+# An act's clone: the act's own vtable table keeps retail's words as pointers (slot k: delta at 16k, function at 16k + 8: the clone's slot 6 is at 0x60),
+# the act base is 56 bytes (the vptr at 48) and the kind's own fields follow it, the object and the transform are pointers.
+TYPED_EDITS["alo-missile/PactNew_file.cpp"] = TYPED_EDITS.get("alo-missile/PactNew_file.cpp", []) + [
+    (r"    u8 unknown_0x0\[0x30\];\n    s16 dpActThis;\n    s16 unknown_0x32;\n    void \(\*pfnClone\)\(void \*, ACT \*, s32, s32\);",
+     "    u8 unknown_0x0[0x60];\n    s16 dpActThis;\n    s16 unknown_0x62;\n    u8 unknown_0x64[4];\n    void (*pfnClone)(void *, ACT *, void *, void *);", 1),
+    (r"ACT \*PactClone\(ACT \*pactSource, s32 arg1, s32 arg2\) \{", "ACT *PactClone(ACT *pactSource, void *arg1, void *arg2) {", 1),
+]
+TYPED_EDITS["emitter-lookat/CloneAct.cpp"] = TYPED_EDITS.get("emitter-lookat/CloneAct.cpp", []) + [
+    (r"CopyAb__FPvT0Ui\(plookatDest->unknown_0x18 \+ 4, plookatSource->unknown_0x18 \+ 4, B_003DD490\.slotheapAct\.cb - 0x1C\);",
+     "CopyAb__FPvT0Ui((char *)plookatDest + 56, (char *)plookatSource + 56, B_003DD490.slotheapAct.cb - 56);", 1),
 ]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
