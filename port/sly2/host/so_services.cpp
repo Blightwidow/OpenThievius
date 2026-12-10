@@ -211,10 +211,12 @@ extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int ispli
     CBinaryInputStream_ReadMatrix4(stream, &matrix);
     const unsigned zones = U32Read__18CBinaryInputStream(stream);
     const int iset = func_001CB770(world, setId);
-    CLONESET *set = &world->acloneset[iset];
+    // A set the world does not list (retail reads whatever lies before the table): such a prototype is placed alone, with nothing to copy (kind -1 takes the same way).
+    static CLONESET missing;
+    CLONESET *set = iset >= 0 ? &world->acloneset[iset] : &missing;
     int cloneId = MakeCloneId(iset, set->icloneFree);
 
-    if (kind == 1 || (kind == -1 && set->field_0x60 != 0)) {
+    if (kind == 1 || (kind == -1 && (iset < 0 || set->field_0x60 != 0))) {
         LO *object = PloNew(cid, static_cast<SO *>(parent), oid, -1);
         XFM *placed = static_cast<XFM *>(object);
         placed->pxf = static_cast<XF *>(transform);
