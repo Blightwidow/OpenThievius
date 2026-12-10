@@ -1094,6 +1094,19 @@ TYPED_EDITS["spliceobj/RefSetPeopid.cpp"] = TYPED_EDITS.get("spliceobj/RefSetPeo
 TYPED_EDITS["binoc-joy/binoc_joy_186610.cpp"] = TYPED_EDITS.get("binoc-joy/binoc_joy_186610.cpp", []) + [
     (r"int cbRec = 0xE0;", "int cbRec = (int)sizeof(IKLIMB);", 1),
 ]
+# SetStepGravityRatio has a host version (host/step_services.cpp): the draft reads the step's physics block through retail's 0xE8.
+TYPED_EDITS["step_204ca8/SetStepGravityRatio__FP4STEPf.c"] = TYPED_EDITS.get("step_204ca8/SetStepGravityRatio__FP4STEPf.c", []) + [
+    (r"void \*SetStepGravityRatio__FP4STEPf\(void \*arg0\)", "void *SetStepGravityRatioRetailLayout(void *arg0)", 1),
+]
+# soview.h is the C view of SO at retail's offsets (4-byte pointers, the vtable word at 0xC): on a host the members are where so.h puts them (the vptr first,
+# 8-byte pointers). The offsets below are checked against so.h's by port/tests (SO is C++ only: the view takes the numbers).
+TYPED_EDITS["include/soview.h"] = TYPED_EDITS.get("include/soview.h", []) + [
+    (r"struct SOVIEW \{(?s:.*?)\n\};\n",
+     "#ifdef __mips__\n\\g<0>#else\n"
+     "struct SOVIEW {\n    const struct SOVT *vt;\n    u8 unknown_0x8[0x40];\n    struct SO *field_0x48;\n    u8 unknown_0x50[0x50];\n"
+     "    struct XF *pxfLinear;\n    struct XF *pxfAngular;\n    struct XF *pxfRoot;\n    u8 unknown_0xB8[0xC8];\n"
+     "    struct PHYSVIEW *pphys;\n    struct OXA *poxa;\n};\n#endif\n", 1),
+]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [
