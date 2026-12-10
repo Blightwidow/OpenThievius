@@ -1047,6 +1047,18 @@ TYPED_EDITS["alo-lo/LoadAloFromBrx.cpp"] = TYPED_EDITS.get("alo-lo/LoadAloFromBr
     (r"req\.cb = count << 8;", "req.cb = count * (int)sizeof(XF);", 1),
     (r"u8 unknown_0x0\[0xAC\];\n    /\* 0xAC \*/ s16 limitLo;", "u8 unknown_0x0[200];\n    /* 200 on the host (retail's 0xAC) */ s16 limitLo;", 1),
 ]
+# The emitter option target: the host EMITTER and its record's flag word (the shared header's, not a retail-offset view).
+TYPED_EDITS["new_258658/fun_00258b38.cpp"] = TYPED_EDITS.get("new_258658/fun_00258b38.cpp", []) + [
+    (r'#include "types.h"\nstruct EMITTER \{ u8 unknown_0x0\[0xE4\]; char \*pemitb; \};', '#include "emitter.h"', 1),
+    (r"return \(int \*\)\(pemitter->pemitb \+ 0x10\);", "return (int *)&pemitter->pemitb->emitok;", 1),
+]
+# The missile family's loader passes the object and the stream on (retail's registers carried them), the property list by address.
+TYPED_EDITS["ac-rog/InitMissile_file.cpp"] = TYPED_EDITS.get("ac-rog/InitMissile_file.cpp", []) + [
+    (r"s32 CSo_LoadFromBrx\(\);( *)/\* extern \*/", "extern \"C\" s32 CSo_LoadFromBrx(void *, void *);\\1/* extern */", 1),
+    (r"s32 SetSoProperties\(s32, s32, s32 \*\);( *)/\* extern \*/", "extern \"C\" void SetSoProperties(void *, s32, void *);\\1/* extern */", 1),
+    (r"void func_001B1E00\(s32 arg0\) \{\n    CSo_LoadFromBrx\(\);\n    SetSoProperties\(arg0, 1, &D_002C0258\);",
+     "void func_001B1E00(void *pso, void *pbis) {\n    CSo_LoadFromBrx(pso, pbis);\n    SetSoProperties(pso, 1, (void *)&D_002C0258);", 1),
+]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [

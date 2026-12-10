@@ -21,6 +21,7 @@
 #include "crv.h"
 #include "xf.h"
 #include "gadgetobj.h"
+#include "bomb.h"
 #include "trap.h"
 
 extern "C" {
@@ -908,4 +909,56 @@ extern "C" void SetDyshState(void *object, int state) {
         sly2_host_trap("SetDyshState: state 5 (nearest-guard search)");
     }
     SetGadgetObjState(object, state);
+}
+
+// SetSoProperties (0x1A64E8, a wall in the decomp): for each 12-byte entry {flags, key, offset} it finds an object, transform or part of the loading
+// object by key and stores it at `offset`, retail's offset into the object. The host object differs, so the offset is translated per list (the list's
+// address names the class): a list without a translation traps with its address and the offset.
+struct SOPROPERTYHOST {
+    unsigned flags;
+    int key;
+    int offset;
+};
+extern "C" unsigned D_002C0258[];
+extern "C" void *PpartFindAlo(SO *, int);
+extern "C" LO *PloFindSwObject_thunk(SW *, int, int, LO *);
+
+static int HostPropertyOffset(const void *list, int retailOffset) {
+    if (list == (const void *)D_002C0258 && retailOffset == 0x230) {
+        return (int)__builtin_offsetof(BOMB, paseg);
+    }
+    sly2_host_trap("SetSoProperties: no host offset for this property list");
+    return 0;
+}
+
+extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop) {
+    for (int iprop = 0; iprop < cprop; iprop++) {
+        const SOPROPERTYHOST *prop = &aprop[iprop];
+        char *slot = (char *)pso + HostPropertyOffset(aprop, prop->offset);
+        if (prop->flags & 0x10) {
+            for (int ixf = pso->cxf - 1; ixf >= 0; ixf--) {
+                if (pso->axf[ixf].id == prop->key) {
+                    *(void **)slot = &pso->axf[ixf];
+                    break;
+                }
+            }
+        } else if (prop->flags & 0x20 || prop->flags & 0x40) {
+            sly2_host_trap("SetSoProperties: part and glob properties");
+        } else {
+            int search = 4;
+            if ((prop->flags & 2) == 0) {
+                search = (prop->flags & 1) ? 5 : 1;
+            }
+            if (prop->flags & 0x400) {
+                search |= 0x400;
+            }
+            LO *found = PloFindSwObject_thunk(&B_003DD490, search, prop->key, (LO *)pso);
+            if (found != 0) {
+                if (prop->flags & 0x200) {
+                    sly2_host_trap("SetSoProperties: property with a call");
+                }
+                *(void **)slot = found;
+            }
+        }
+    }
 }
