@@ -911,6 +911,42 @@ extern "C" void SetDyshState(void *object, int state) {
     SetGadgetObjState(object, state);
 }
 
+// SetGadgetObjState (0x224EC8, a draft full of VU0 code): the gadget object's state change. What is plain is here: the new state, the cleared
+// timers and act references, the oxf filter, the fade of state 4 and the animation goal. States 0, 1 and 2 pin or aim the object with VU0 maths
+// (constraints, Euler angles, the nearest object): they stop here until they are built. A change to the state the object has is nothing.
+extern "C" {
+void FadeAloOut(void *, float);
+void SetSmaGoalIfReachable(void *, int);
+void func_0012E460(void *);
+extern float g_2dded0;
+extern int D_002C4398[];
+}
+extern "C" void SetGadgetObjState(void *object, int state) {
+    GADGETOBJ *gadget = (GADGETOBJ *)object;
+    const int previous = gadget->state;
+    if (state == previous) return;
+    gadget->state = state;
+    gadget->field_0x158 = -1;
+    __builtin_memcpy(gadget->unknown_0x154, &g_2dded0, sizeof(float));
+    func_0012E460(gadget->unknown_0x17C + 8);   // retail's 0x180 and 0x17C: the two act references the states 0 and 2 make
+    func_0012E460(gadget->unknown_0x17C);
+    if (previous == 0 || previous == 4) RecalcSwOxfFilterForObject(&B_003DD490, gadget);
+    switch (state) {
+    case 0:
+    case 1:
+    case 2:
+        sly2_host_trap("SetGadgetObjState: states 0, 1 and 2 (VU0 constraint and aim maths)");
+        break;
+    case 4:
+        RecalcSwOxfFilterForObject(&B_003DD490, gadget);
+        FadeAloOut(object, 0.25f);
+        break;
+    default:
+        break;
+    }
+    if (gadget->psma != nullptr && gadget->state >= 0) SetSmaGoalIfReachable(gadget->psma, D_002C4398[gadget->state]);
+}
+
 // SetSoProperties (0x1A64E8, a wall in the decomp): for each 12-byte entry {flags, key, offset} it finds an object, transform or part of the loading
 // object by key and stores it at `offset`, retail's offset into the object. The host object differs, so the offset is translated per list (the list's
 // address names the class): a list without a translation traps with its address and the offset.
