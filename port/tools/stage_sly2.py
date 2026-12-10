@@ -952,8 +952,30 @@ TYPED_EDITS["screen-font/LoadMovieDictionary.cpp"] = [
     (r"struct BLOT \{ u8 unknown_0x0\[0xC4\]; SLOTHEAP \*heap; \};", '#include "blot.h"', 1),
     (r"PvAllocSlotheapClearImpl__FP8SLOTHEAP\(blot->heap,", "PvAllocSlotheapClearImpl__FP8SLOTHEAP((SLOTHEAP *)blot->palloc,", 1),
 ]
+# A character is 0x80 bytes on the host: its header holds the owner pointer, and each payload word of retail (u.i[k], u.f[k]) takes an
+# 8-byte slot (u.i[2 * k]), so a pointer written to one slot (the dictionary's array, a detached copy) keeps its neighbours.
 TYPED_EDITS["screen-font/LoadMovieCharacter.cpp"] = [
+    (r"struct CHAR \{ int id; int kind; void \*owner; u8 unknown_0xC\[4\]; union \{ struct \{ unsigned short cprim; unsigned short cbatch; int cvtxTotal; int cqw; int pk; \} shape; float f\[13\]; int i\[13\];",
+     "struct CHAR { int id; int kind; void *owner; union { struct { unsigned short cprim; unsigned short cbatch; int cvtxTotal; int cqw; void *pk; } shape; float f[26]; int i[26];", 1),
+    (r"struct \{ int field0; int field1; int cfloat; float \*afloat; int ccode; unsigned \*acode; \} dict;",
+     "struct { int count; int pad0; void *array; int cfloat; int pad1; float *afloat; int ccode; int pad2; unsigned *acode; } dict;", 1),
+    (r"struct \{ float f\[8\]; unsigned short cvtx; unsigned short padA; void \*pdata; \} blob; \} u; \};",
+     "struct { float f[8]; u8 pad[32]; unsigned short cvtx; unsigned short padA; void *pdata; } blob; } u; };\ntypedef char CHAR_FITS_0x80[sizeof(CHAR) <= 0x80 ? 1 : -1];", 1),
+    (r"achar \+ ichar \* 0x40", "achar + ichar * 0x80", 1),
+    # the GIFS view: a host's GIFS is 0x40 bytes: the vptr first, then pbMax, pbBase, pbCnt, pbCur
+    (r"struct GIFSX \{ u8 unknown_0x0\[4\]; char \*ab; u8 unknown_0x8\[4\]; char \*pb; u8 unknown_0x10\[0x20\]; \};",
+     "struct GIFSX { void *vptr; char *pbMax; char *ab; char *pbCnt; char *pb; u8 unknown_0x28[0x18]; };", 1),
+    # the shape's primitive and batch records hold pointers: retail sizes 0x24 and 0x14 are 0x30 and 0x28 on the host
+    (r"cprim \* 0x24\)", "cprim * (int)sizeof(PRIM))", 1),
+    (r"cprim \* 0x14\)", "cprim * (int)sizeof(BATCH))", 1),
     (r"\*\(unsigned short \*\)&pchar->u\.i\[8\] \* 0x18,", "*(unsigned short *)&pchar->u.i[8] * 0x18 * 2,", 1),
+    (r"u\.([if])\[(\d+)\]", r"u.\1[2 * \2]", 1),
+]
+TYPED_EDITS["include/fbsprite.h"] = [
+    (r"    u8 unknown_0xC\[4\];\n    /\* 0x10 \*/ s32 id;", "#ifdef __mips__\n    u8 unknown_0xC[4];\n#endif\n    /* 0x10 */ s32 id;", 1),
+]
+TYPED_EDITS["screen-font/fun_00215850.cpp"] = [
+    (r"BLOT \*pblot; u8 unknown_0xC\[4\]; int index; \};", "BLOT *pblot; int index; };", 1),
 ]
 
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
