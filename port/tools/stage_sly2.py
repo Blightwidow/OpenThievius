@@ -1059,6 +1059,11 @@ TYPED_EDITS["ac-rog/InitMissile_file.cpp"] = TYPED_EDITS.get("ac-rog/InitMissile
     (r"void func_001B1E00\(s32 arg0\) \{\n    CSo_LoadFromBrx\(\);\n    SetSoProperties\(arg0, 1, &D_002C0258\);",
      "void func_001B1E00(void *pso, void *pbis) {\n    CSo_LoadFromBrx(pso, pbis);\n    SetSoProperties(pso, 1, (void *)&D_002C0258);", 1),
 ]
+# A geom array holds one record more than retail's count says: a class adds a hull or a rider record after the load (CloneStepHullGeom, Swarm_PostLoad)
+# and the retail extra-count slot says 0 for the classes whose tables the host dispatches to the default.
+TYPED_EDITS["sm-so/CSo_LoadFromBrx.cpp"] = TYPED_EDITS.get("sm-so/CSo_LoadFromBrx.cpp", []) + [
+    (r"req\.cb = \(count \+ extra\) \* \(int\)sizeof\(GEOM\);", "req.cb = (count + extra + 1) * (int)sizeof(GEOM);", 1),
+]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [

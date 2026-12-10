@@ -361,7 +361,7 @@ extern "C" void CSo_Clone(SO *object, SO *base) {
     object->Slot52(base, &object->pxfRoot);
     CloneGlobset(&object->globset, object, base);
     const int extraGeoms = object->Slot63();
-    object->ageom = static_cast<GEOM *>(CopyOf(object->ageom, (object->cgeom + extraGeoms) * static_cast<int>(sizeof(GEOM))));
+    object->ageom = static_cast<GEOM *>(CopyOf(object->ageom, (object->cgeom + extraGeoms + 1) * static_cast<int>(sizeof(GEOM))));
     for (int index = 0; index < object->cgeom; ++index) {
         GEOM *shape = &object->ageom[index];
         object->Slot52(base, &shape->pxf);
