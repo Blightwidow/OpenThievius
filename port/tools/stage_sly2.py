@@ -1118,6 +1118,11 @@ TYPED_EDITS["new_2584a8/LoadEmitterFromBrx.cpp"] = TYPED_EDITS.get("new_2584a8/L
 TYPED_EDITS["suv-end/fun_002590f0.cpp"] = TYPED_EDITS.get("suv-end/fun_002590f0.cpp", []) + [
     (r"request\.cb = 0x100;", "request.cb = (int)sizeof(EMITB);", 1),
 ]
+# The bitmap upload builds GS packets (GIFS/VIFS/DMAS records at retail's layouts) for the console's GS: a host draws from the bitmaps itself
+# (host/gs_services.cpp), so the staged draft is renamed out of the way.
+TYPED_EDITS["gs/PqwVifsBitmapUpload__Fi.cpp"] = TYPED_EDITS.get("gs/PqwVifsBitmapUpload__Fi.cpp", []) + [
+    (r"extern \"C\" int PqwVifsBitmapUpload__Fi\(Ctl \*pctl, int group\)", "extern \"C\" int PqwVifsBitmapUploadRetailLayout(Ctl *pctl, int group)", 1),
+]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [
