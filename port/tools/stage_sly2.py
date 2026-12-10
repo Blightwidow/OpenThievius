@@ -311,15 +311,15 @@ TYPED_EDITS = {
     # host's (it reads no vtable: the factory's vptr call attached the member's).
     "include/pzo_hide.h": [
         (r"(struct ATTACHCRV \{(?s:.*?)\n\};\n)",
-         "#ifdef __cplusplus\n#include \"crv.h\"\nstruct ATTACHCRV : CRV {\n    MEMBER member;\n    struct BYTES8 kept;\n    s32 field_0x1BC;\n};\n#else\n\\1#endif\n", 1),
+         "#ifdef __cplusplus\n#include \"crv.h\"\nstruct ATTACHCRV : CRV {\n    MEMBER member;\n    union { struct BYTES8 kept; struct DLE dle; };\n    s32 field_0x1BC;\n};\n#else\n\\1#endif\n", 1),
         (r"(struct ATTACHCYL \{(?s:.*?)\n\};\n)",
-         "#ifdef __cplusplus\n#include \"xfm.h\"\nstruct ATTACHCYL : XFM {\n    MEMBER member;\n    struct BYTES8 kept;\n    f32 heightOffset;\n};\n#else\n\\1#endif\n", 1),
+         "#ifdef __cplusplus\n#include \"xfm.h\"\nstruct ATTACHCYL : XFM {\n    MEMBER member;\n    union { struct BYTES8 kept; struct DLE dle; };\n    f32 heightOffset;\n};\n#else\n\\1#endif\n", 1),
         (r"(struct ATTACHFLAT \{(?s:.*?)\n\};\n)",
-         "#ifdef __cplusplus\nstruct ATTACHFLAT : XFM {\n    MEMBER member;\n    struct BYTES8 kept;\n};\n#else\n\\1#endif\n", 1),
+         "#ifdef __cplusplus\nstruct ATTACHFLAT : XFM {\n    MEMBER member;\n    union { struct BYTES8 kept; struct DLE dle; };\n};\n#else\n\\1#endif\n", 1),
         (r"(struct ATTACHPT \{(?s:.*?)\n\};\n)",
-         "#ifdef __cplusplus\nstruct ATTACHPT : XFM {\n    MEMBER member;\n    u8 unknown_0x104[0xC];\n    f32 field_0x110;\n};\n#else\n\\1#endif\n", 1),
+         "#ifdef __cplusplus\nstruct ATTACHPT : XFM {\n    MEMBER member;\n    union { u8 unknown_0x104[0xC]; struct DLE dle; };\n    f32 field_0x110;\n};\n#else\n\\1#endif\n", 1),
         (r"(struct ATTACHZONE \{(?s:.*?)\n\};\n)",
-         "#ifdef __cplusplus\nstruct ATTACHZONE : XFM {\n    u8 unknown_0xE0[0x30];\n    QW field_0x110;\n    u8 unknown_0x120[0x10];\n    MEMBER member;\n    u8 unknown_0x154[0x8];\n    void *field_0x15C;\n};\n#else\n\\1#endif\n", 1),
+         "#ifdef __cplusplus\nstruct ATTACHZONE : XFM {\n    u8 unknown_0xE0[0x30];\n    QW field_0x110;\n    u8 unknown_0x120[0x10];\n    MEMBER member;\n    union { u8 unknown_0x154[0x8]; struct DLE dle; };\n    void *field_0x15C;\n};\n#else\n\\1#endif\n", 1),
     ],
     "pzo-hide/bevy_player_p6_182c70.c": [
         (r"void func_001A6CA8\(void \*, s32\);\n\nvoid bevy_player_p6_182c70\(struct MEMBER \*member\) \{(?s:.*?)\n\}\n",
@@ -648,6 +648,10 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     # The obstacle's hierarchy hooks take the object as `s32` and call the base's with no argument (retail leaves the register alone): pointers, and the
     # argument passed.
     "mpeg-memcard/Obstacle_Init_file.cpp": [
+        # the group list's item offset is where the member's entry is in the host object (retail's 0x1D0 lands inside the curve)
+        (r"InitDl\(&self->members, 0x1D0\);", "InitDl(&self->members, (int)__builtin_offsetof(OBSTACLE, dleLink));", 1),
+        (r"    u8 unknown_0x1C4\[0x14\];\n", "    u8 unknown_0x1C4[0xC];\n    DLE dleGroup;  /* the entry in SW::dlObstacleGroup (retail's 0x1D0) */\n    u8 unknown_0x1D4[0x4];\n", 1),
+        (r"(extern \"C\" OBSTACLEGROUP \*PloNew\(int, int, int, int\);)", r'\1\nextern "C" const int sly2_host_obstaclegroup_link = (int)__builtin_offsetof(OBSTACLEGROUP, dleGroup);', 1),
         (r"s32 AddLoHierarchy\(\);", "s32 AddLoHierarchy(void *);", 1),
         (r"s32 AppendDlEntry\(s32 \*, s32\);", "s32 AppendDlEntry(s32 *, void *);", 1),
         (r"void Obstacle_AddLoHierarchy\(s32 arg0\) \{\n    AddLoHierarchy\(\);", "void Obstacle_AddLoHierarchy(void *arg0) {\n    AddLoHierarchy(arg0);", 1),
@@ -905,6 +909,42 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"\*psecond = pentry->second;", "*(sptr *)psecond = pentry->second;", 1),
     ],
 }
+
+# The lists of the world that link the attachment and curve classes through a member (SW::dlCrv ... dlAttachZone, Sw_Construct) hold retail's item offset,
+# and a retail entry is 8 bytes: a host entry is 16, so the member the entry lives in is a union with a DLE and the offset is the host's.
+TYPED_EDITS["include/pipe.h"] = [
+    (r"/\* 0x1B4 \*/ BYTES8 kept;", "union { BYTES8 kept; struct DLE dle; };", 2),
+]
+TYPED_EDITS["stream-chkpnt/Sw_Construct.cpp"] = [
+    (r"InitDl__FP2DLi\(&this_->dlCrv, 0x1B4\);", "InitDl__FP2DLi(&this_->dlCrv, (int)__builtin_offsetof(CRV13, dle));", 1),
+    (r"InitDl__FP2DLi\(&this_->dlPipe, 0x1B4\);", "InitDl__FP2DLi(&this_->dlPipe, (int)__builtin_offsetof(PIPE, dle));", 1),
+    (r"InitDl__FP2DLi\(&this_->dlAttachCrv, 0x1B4\);", "InitDl__FP2DLi(&this_->dlAttachCrv, (int)__builtin_offsetof(ATTACHCRV, dle));", 1),
+    (r"InitDl__FP2DLi\(&this_->dlAttachCyl, 0x104\);", "InitDl__FP2DLi(&this_->dlAttachCyl, (int)__builtin_offsetof(ATTACHCYL, dle));", 1),
+    (r"InitDl__FP2DLi\(&this_->dlAttachFlat, 0x104\);", "InitDl__FP2DLi(&this_->dlAttachFlat, (int)__builtin_offsetof(ATTACHFLAT, dle));", 1),
+    (r"InitDl__FP2DLi\(&this_->dlAttachPt, 0x104\);", "InitDl__FP2DLi(&this_->dlAttachPt, (int)__builtin_offsetof(ATTACHPT, dle));", 1),
+    (r"InitDl__FP2DLi\(&this_->dlAttachZone, 0x154\);", "InitDl__FP2DLi(&this_->dlAttachZone, (int)__builtin_offsetof(ATTACHZONE, dle));", 1),
+    (r"InitDl__FP2DLi\(&this_->dlObstacleGroup, 0x1D0\);", "InitDl__FP2DLi(&this_->dlObstacleGroup, sly2_host_obstaclegroup_link);", 1),
+    (r"InitDl__FP2DLi\(&this_->dlObstacle, 0x1E0\);", "InitDl__FP2DLi(&this_->dlObstacle, (int)__builtin_offsetof(OBSTACLE, dleState));", 1),
+    (r"\A", '#include "pipe.h"\n#include "pathzone.h"\nextern "C" const int sly2_host_obstaclegroup_link;\n', 1),
+]
+
+# An obstacle sits in two lists through 8-byte members (retail's DLE); a host entry is 16 bytes and would overlap the next field.
+TYPED_EDITS["include/pathzone.h"] = [
+    (r"/\* 0x1D0 \*/ QB link;", "union { QB link; DLE dleLink; };", 1),
+    (r"/\* 0x1E0 \*/ QB state;", "union { QB state; DLE dleState; };", 1),
+]
+
+# ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
+# on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
+TYPED_EDITS["include/ropesim.h"] = [
+    (r"struct ROPESIM \{(?s:.*?)\n\};\n",
+     "struct ROPESIM {\n    int g0; int g4; float gz; u8 unknown_0xC[0x20 - 0xC]; QW anchor0; QW anchor1; void *pxf0; void *pxf1; struct CRV *pcrv; int mode; int field_0x50;\n"
+     "    QW *apos; QW *avel; f32 *as; float drag; u8 unknown_0x64[0x6C - 0x64]; float k6c; float k70; u8 unknown_0x74[0x84 - 0x74]; int capacity; float dsNode;\n};\n", 1),
+]
+TYPED_EDITS["new_1e7a28/ConstructRopeSim.cpp"] = [
+    (r"struct ROPESIM \{(?s:.*?)\n\};\n", '#include "ropesim.h"\n', 1),
+]
+
 
 # The member vtables' last slot (host/member_services.cpp) is a function that returns the object its delta found, retail's address of the owner: an `s32`
 # on a host, which cuts the pointer to 32 bits.
