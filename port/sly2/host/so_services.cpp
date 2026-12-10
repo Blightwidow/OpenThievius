@@ -23,6 +23,7 @@
 #include "gadgetobj.h"
 #include "bomb.h"
 #include "trap.h"
+#include <stdio.h>
 
 extern "C" {
 SO *func_001F2798(SO *object);
@@ -896,6 +897,31 @@ void ConstrFromCnstr(SO *object, XF *transform, int cnstr, void *output) {
 // transforms after the object has been moved as a whole (func_001F4010). Until it is built, the limbs keep the lengths the loader gave them: an object
 // whose limbs stretch on a move would show it, nothing else reads the lengths before the next solve.
 extern "C" void RefreshAloIkLimbLengths(SO* /*object*/) {}
+
+// InitIkLimb (0x186930, 288 bytes of VU0 code, not decompiled): builds a limb's working data from the loader's. The record (the IKLIMB of
+// src/binoc-joy/binoc_joy_186610.cpp, whose layout this mirrors: four transform pointers, then the two joints' matrices from 0x20 on the host) takes
+// the matrices of its upper and lower joint here. What the draft derives from them (the two bone lengths, the bend angle and the rest direction) is
+// not computed: the fields stay zero until the VU0 part is built, which an IK solve would show. Said once.
+namespace {
+struct IkLimbRecord {
+    XF *xf0;
+    XF *pxfUpper;
+    XF *pxfLower;
+    XF *pxfEnd;
+    MATRIX4 upperMatrix;
+    MATRIX4 lowerMatrix;
+};
+}  // namespace
+extern "C" void InitIkLimb(void *record) {
+    static bool said = false;
+    IkLimbRecord *limb = static_cast<IkLimbRecord *>(record);
+    limb->upperMatrix = limb->pxfUpper->mat;
+    limb->lowerMatrix = limb->pxfLower->mat;
+    if (!said) {
+        said = true;
+        fprintf(stderr, "sly2: InitIkLimb keeps the joint matrices only; the limb lengths and bend angle are not computed (VU0 code)\n");
+    }
+}
 
 // SetDyshState (0x225660, not decompiled: VU0 distance maths): the dysh object's state change. A change that neither leaves nor enters state 5
 // (the kept-by-a-guard state, which searches for the nearest guard with VU0 code) is the plain gadget state change.

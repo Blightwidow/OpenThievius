@@ -1090,6 +1090,10 @@ TYPED_EDITS["spliceobj/RefSetPeopid.cpp"] = TYPED_EDITS.get("spliceobj/RefSetPeo
     (r"void \*pv = \(char \*\)pbasic \+ peopid->set\.ibSet;", 'void *pv = (char *)pbasic + sly2_host_option_offset(pbasic, peopid->set.ibSet);', 1),
     (r'#include "sly2.h"', '#include "sly2.h"\nextern "C" long sly2_host_option_offset(void *object, int retail);', 1),
 ]
+# LoadAloIkLimbs allocates retail's 0xE0 bytes for a record whose four pointers are 8 bytes wide on a host.
+TYPED_EDITS["binoc-joy/binoc_joy_186610.cpp"] = TYPED_EDITS.get("binoc-joy/binoc_joy_186610.cpp", []) + [
+    (r"int cbRec = 0xE0;", "int cbRec = (int)sizeof(IKLIMB);", 1),
+]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [
