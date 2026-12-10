@@ -66,53 +66,74 @@ struct ClassMapEntry {
 };
 extern const ClassMapEntry g_host_class_offsets[];
 
+struct TargetMapEntry {
+    void (*function)();
+    const ClassOffsets* offsets;
+};
+extern const TargetMapEntry g_host_target_offsets[];
+
+static long TranslateOffset(const ClassOffsets* root, int retail, const void* key, const char* label) {
+    for (const ClassOffsets* cls = root; cls != nullptr; cls = cls->base)
+        for (int index = 0; index < cls->count; ++index)
+            if (cls->entries[index].retail == retail) return cls->entries[index].host;
+    // Inside a member that spans more than one word (a vector, an array, a list): its host size is not retail's, so only up to the next annotated member.
+    for (const ClassOffsets* cls = root; cls != nullptr; cls = cls->base) {
+        for (int index = 0; index < cls->count; ++index) {
+            const ClassOffsetEntry& entry = cls->entries[index];
+            // (an 8-byte member is a pointer, 4 bytes in retail: what follows it is not inside it)
+            if (entry.size <= 8 || retail <= entry.retail || retail >= entry.retail + entry.size) continue;
+            bool blocked = false;
+            for (int other = 0; other < cls->count; ++other)
+                blocked = blocked || (cls->entries[other].retail > entry.retail && cls->entries[other].retail <= retail);
+            if (!blocked) return entry.host + (retail - entry.retail);
+        }
+    }
+    // Not inside an annotated member: the pad or the unannotated member after one (the headers name the members the decomp read), moved as that member was.
+    for (const ClassOffsets* cls = root; cls != nullptr; cls = cls->base) {
+        const ClassOffsetEntry* nearest = nullptr;
+        for (int index = 0; index < cls->count; ++index) {
+            const ClassOffsetEntry& entry = cls->entries[index];
+            if (entry.retail < retail && retail - entry.retail <= 0x20 && (nearest == nullptr || entry.retail > nearest->retail)) nearest = &entry;
+        }
+        if (nearest != nullptr) {
+            // A pointer is 4 bytes in retail and 8 here: what follows it moves up by the difference.
+            const int retailSize = nearest->size == 8 ? 4 : nearest->size;
+            const int past = retail - (nearest->retail + retailSize);
+            if (past >= 0) return nearest->host + nearest->size + past;
+            return nearest->host + (retail - nearest->retail);
+        }
+    }
+    static const void* said[64];
+    static int saidCount = 0;
+    const void* mark = (const void*)(long)(retail * 1000003L + (long)key);
+    bool known = false;
+    for (int index = 0; index < saidCount; ++index) known = known || said[index] == mark;
+    if (!known && saidCount < 64) {
+        said[saidCount++] = mark;
+        Dl_info info;
+        const char* name = dladdr(key, &info) && info.dli_sname ? info.dli_sname : "?";
+        fprintf(stderr, "sly2: option offset 0x%x names no annotated member of the %s %s\n", retail, label, name);
+    }
+    return retail;
+}
+
 extern "C" long sly2_host_option_offset(void* object, int retail) {
     void* const* table = sly2_host_retail_table(object);
     if (table == nullptr) return retail;
-    for (const ClassMapEntry* map = g_host_class_offsets; map->table != nullptr; ++map) {
-        if (map->table != table) continue;
-        for (const ClassOffsets* cls = map->offsets; cls != nullptr; cls = cls->base)
-            for (int index = 0; index < cls->count; ++index)
-                if (cls->entries[index].retail == retail) return cls->entries[index].host;
-        // Inside a member that spans more than one word (a vector, an array, a list): its host size is not retail's, so only up to the next annotated member.
-        for (const ClassOffsets* cls = map->offsets; cls != nullptr; cls = cls->base) {
-            for (int index = 0; index < cls->count; ++index) {
-                const ClassOffsetEntry& entry = cls->entries[index];
-                // (an 8-byte member is a pointer, 4 bytes in retail: what follows it is not inside it)
-                if (entry.size <= 8 || retail <= entry.retail || retail >= entry.retail + entry.size) continue;
-                bool blocked = false;
-                for (int other = 0; other < cls->count; ++other)
-                    blocked = blocked || (cls->entries[other].retail > entry.retail && cls->entries[other].retail <= retail);
-                if (!blocked) return entry.host + (retail - entry.retail);
-            }
-        }
-        // Not inside an annotated member: the pad or the unannotated member after one (the headers name the members the decomp read), moved as that member was.
-        for (const ClassOffsets* cls = map->offsets; cls != nullptr; cls = cls->base) {
-            const ClassOffsetEntry* nearest = nullptr;
-            for (int index = 0; index < cls->count; ++index) {
-                const ClassOffsetEntry& entry = cls->entries[index];
-                if (entry.retail < retail && retail - entry.retail <= 0x20 && (nearest == nullptr || entry.retail > nearest->retail)) nearest = &entry;
-            }
-            if (nearest != nullptr) {
-                // A pointer is 4 bytes in retail and 8 here: what follows it moves up by the difference.
-                const int retailSize = nearest->size == 8 ? 4 : nearest->size;
-                const int past = retail - (nearest->retail + retailSize);
-                if (past >= 0) return nearest->host + nearest->size + past;
-                return nearest->host + (retail - nearest->retail);
-            }
-        }
-        static const void* said[64];
-        static int saidCount = 0;
-        bool known = false;
-        for (int index = 0; index < saidCount; ++index) known = known || said[index] == (const void*)(long)(retail * 1000003L + (long)table);
-        if (!known && saidCount < 64) {
-            said[saidCount++] = (const void*)(long)(retail * 1000003L + (long)table);
-            Dl_info info;
-            const char* name = dladdr((const void*)table, &info) && info.dli_sname ? info.dli_sname : "?";
-            fprintf(stderr, "sly2: option offset 0x%x names no annotated member of the class of table %s\n", retail, name);
-        }
-        return retail;
-    }
+    for (const ClassMapEntry* map = g_host_class_offsets; map->table != nullptr; ++map)
+        if (map->table == table) return TranslateOffset(map->offsets, retail, table, "class of table");
+    return retail;
+}
+
+// An option that names its object through a target function (grf 0x2000: the object is a block the function returns, such as an emitter's) is laid out by
+// the struct that function returns, which the staging finds in its definition.
+extern "C" long sly2_host_option_offset_target(const void* eopid, unsigned grfopt, void* object, int retail) {
+    const EOPID* peopid = static_cast<const EOPID*>(eopid);
+    if ((grfopt & 0x2000) == 0) return sly2_host_option_offset(object, retail);
+    const PMF* target = &peopid->pmfTarget;
+    if (target->index != -1) return retail;
+    for (const TargetMapEntry* map = g_host_target_offsets; map->function != nullptr || map->offsets != nullptr; ++map)
+        if (map->function == target->pfn_or_delta2.pfn) return TranslateOffset(map->offsets, retail, (const void*)map->function, "target function");
     return retail;
 }
 
@@ -172,7 +193,7 @@ void ReadArguments(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
 // grf 0x90: the value goes into the object's own field.
 void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     void *object = (grfopt & 0x2000) ? PvTargetFromEopid(peopid, pbasic) : pbasic;
-    char *pv = (char *)object + sly2_host_option_offset(object, peopid->load.ibLoad);
+    char *pv = (char *)object + sly2_host_option_offset_target(peopid, grfopt, object, peopid->load.ibLoad);
     switch (peopid->otyp) {
     case 0:
         *(u8 *)pv = (u8)U8Read__18CBinaryInputStream(stream);
@@ -250,7 +271,7 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
                 OPTSET optset;
                 __builtin_memset(&optset, 0, sizeof(optset));
                 optset.oid = S32Read__18CBinaryInputStream(stream);
-                optset.ib = (int)sly2_host_option_offset(pbasic, peopid->set.ibSet);
+                optset.ib = (int)sly2_host_option_offset_target(peopid, grfopt, pbasic, peopid->set.ibSet);
                 DcbSetOptionPlo(pbasic, &optset);
             }
             break;

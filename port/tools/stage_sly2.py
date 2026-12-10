@@ -1070,8 +1070,8 @@ TYPED_EDITS["sm-so/CSo_LoadFromBrx.cpp"] = TYPED_EDITS.get("sm-so/CSo_LoadFromBr
 ]
 # The splice option reads and writes name members by retail's offsets: the host moves them per class (host/option_services.cpp).
 TYPED_EDITS["spliceobj/RefGetPeopid.cpp"] = TYPED_EDITS.get("spliceobj/RefGetPeopid.cpp", []) + [
-    (r"char \*pv = \(char \*\)pbasic \+ peopid->get\.ibGet;", 'char *pv = (char *)pbasic + sly2_host_option_offset(pbasic, peopid->get.ibGet);', 1),
-    (r'#include "sly2.h"', '#include "sly2.h"\nextern "C" long sly2_host_option_offset(void *object, int retail);', 1),
+    (r"char \*pv = \(char \*\)pbasic \+ peopid->get\.ibGet;", 'char *pv = (char *)pbasic + sly2_host_option_offset_target(peopid, grf, pbasic, peopid->get.ibGet);', 1),
+    (r'#include "sly2.h"', '#include "sly2.h"\nextern "C" long sly2_host_option_offset_target(const void *peopid, unsigned grfopt, void *object, int retail);', 1),
 ]
 # LoadGadgetObjFromBrx reads SO::pphys through a view at retail's 0xE8, which on a host is SO::globset: its two float stores landed in the object itself
 # (SO::ploChildEnd's upper half). pphys is at 384 on a host (the SO header's offset check names it: SO is C++ only, the C view takes the number).
@@ -1087,8 +1087,8 @@ TYPED_EDITS["so-sm/CloneCloth.cpp"] = TYPED_EDITS.get("so-sm/CloneCloth.cpp", []
     (r"struct VECSET \{ s32 count; QW \*avec; u8 unknown_0x8\[0x10\]; \};", "struct VECSET { s32 count; QW *avec; u8 unknown_0x10[0x20]; };", 1),
 ]
 TYPED_EDITS["spliceobj/RefSetPeopid.cpp"] = TYPED_EDITS.get("spliceobj/RefSetPeopid.cpp", []) + [
-    (r"void \*pv = \(char \*\)pbasic \+ peopid->set\.ibSet;", 'void *pv = (char *)pbasic + sly2_host_option_offset(pbasic, peopid->set.ibSet);', 1),
-    (r'#include "sly2.h"', '#include "sly2.h"\nextern "C" long sly2_host_option_offset(void *object, int retail);', 1),
+    (r"void \*pv = \(char \*\)pbasic \+ peopid->set\.ibSet;", 'void *pv = (char *)pbasic + sly2_host_option_offset_target(peopid, grf, pbasic, peopid->set.ibSet);', 1),
+    (r'#include "sly2.h"', '#include "sly2.h"\nextern "C" long sly2_host_option_offset_target(const void *peopid, unsigned grfopt, void *object, int retail);', 1),
 ]
 # LoadAloIkLimbs allocates retail's 0xE0 bytes for a record whose four pointers are 8 bytes wide on a host.
 TYPED_EDITS["binoc-joy/binoc_joy_186610.cpp"] = TYPED_EDITS.get("binoc-joy/binoc_joy_186610.cpp", []) + [
@@ -1106,6 +1106,17 @@ TYPED_EDITS["include/soview.h"] = TYPED_EDITS.get("include/soview.h", []) + [
      "struct SOVIEW {\n    const struct SOVT *vt;\n    u8 unknown_0x8[0x40];\n    struct SO *field_0x48;\n    u8 unknown_0x50[0x50];\n"
      "    struct XF *pxfLinear;\n    struct XF *pxfAngular;\n    struct XF *pxfRoot;\n    u8 unknown_0xB8[0xC8];\n"
      "    struct PHYSVIEW *pphys;\n    struct OXA *poxa;\n};\n#endif\n", 1),
+]
+# The emitter mesh is a host record of its own (host/emitmesh_services.cpp), 0x40 bytes where retail's is 0x30.
+TYPED_EDITS["suv-end/SetSuvSuvs.cpp"] = TYPED_EDITS.get("suv-end/SetSuvSuvs.cpp", []) + [
+    (r"emitb->pemitmesh = \(EMITMESH \*\)Alloc\(0x30\);", "emitb->pemitmesh = (EMITMESH *)Alloc(0x40);", 1),
+]
+# The emitter's block is 0x120 bytes on a host (retail's 0x100): its allocation and its copy-on-write copy take its size.
+TYPED_EDITS["new_2584a8/LoadEmitterFromBrx.cpp"] = TYPED_EDITS.get("new_2584a8/LoadEmitterFromBrx.cpp", []) + [
+    (r"allocreq\.cb = 0x100;", "allocreq.cb = (int)sizeof(EMITB);", 1),
+]
+TYPED_EDITS["suv-end/fun_002590f0.cpp"] = TYPED_EDITS.get("suv-end/fun_002590f0.cpp", []) + [
+    (r"request\.cb = 0x100;", "request.cb = (int)sizeof(EMITB);", 1),
 ]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
@@ -1577,6 +1588,30 @@ def class_offset_map_unit(staged_root, defined):
     lines.append("extern const ClassMapEntry g_host_class_offsets[];")
     lines.append("const ClassMapEntry g_host_class_offsets[] = {")
     lines += ["    {%s, &g_offsets_%s}," % (table, mapping[table]) for table in sorted(mapping)]
+    lines.append("    {0, 0}};")
+    # the options that name their object through a target function (grf 0x2000): the struct the function returns, from its definition
+    brx = staged_root / "src" / "data" / "brx.cpp"
+    targets = {}
+    if brx.is_file():
+        for entry in re.finditer(r"(?:void \*|unsigned int )D_[0-9A-F]{8}\[10\] = \{(.*?)\};", brx.read_text(errors="replace")):
+            words = [re.sub(r"\(void \*\)", "", word).strip() for word in entry.group(1).split(",")]
+            if len(words) < 10 or not re.fullmatch(r"[A-Za-z_]\w*", words[9]):
+                continue
+            try:
+                if not int(words[1], 0) & 0x2000:
+                    continue
+            except ValueError:
+                continue
+            for definition in re.finditer(r"\b(?:struct\s+)?(\w+)\s*\*\s*%s\s*\(" % re.escape(words[9]), joined):
+                if definition.group(1) in defined:
+                    targets[words[9]] = definition.group(1)
+                    break
+    lines += ["extern const ClassOffsets g_offsets_%s __attribute__((weak));" % name for name in sorted(set(targets.values()) - set(mapping.values()))]
+    lines.append("struct TargetMapEntry { void (*function)(); const ClassOffsets *offsets; };")
+    lines += ['extern "C" void %s() __attribute__((weak));' % name for name in sorted(targets)]
+    lines.append("extern const TargetMapEntry g_host_target_offsets[];")
+    lines.append("const TargetMapEntry g_host_target_offsets[] = {")
+    lines += ["    {%s, &g_offsets_%s}," % (name, targets[name]) for name in sorted(targets)]
     lines.append("    {0, 0}};")
     return "\n".join(lines) + "\n"
 
