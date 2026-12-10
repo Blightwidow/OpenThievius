@@ -946,15 +946,11 @@ TYPED_EDITS["screen-font/LoadMovieSprites.cpp"] = [
     (r"pkey->cpair << 3,", "pkey->cpair * (int)sizeof(SPRITEPAIR),", 1),
     (r"pkey->cactionRec << 3,", "pkey->cactionRec * (int)sizeof(SPRITEACTION),", 1),
 ]
-TYPED_EDITS["screen-font/LoadMovieDictionary.cpp"] = [
-    (r"\(\*count \+ 1\) << 6,", "((*count + 1) << 6) * 2,", 1),
-    # the blot is the class (retail's view reads the allocator at 0xC4, which is somewhere else in a host object)
-    (r"struct BLOT \{ u8 unknown_0x0\[0xC4\]; SLOTHEAP \*heap; \};", '#include "blot.h"', 1),
-    (r"PvAllocSlotheapClearImpl__FP8SLOTHEAP\(blot->heap,", "PvAllocSlotheapClearImpl__FP8SLOTHEAP((SLOTHEAP *)blot->palloc,", 1),
-]
+TYPED_EDITS["screen-font/LoadMovieDictionary.cpp"].append(
+    (r"\(\*count \+ 1\) << 6,", "((*count + 1) << 6) * 2,", 1))
 # A character is 0x80 bytes on the host: its header holds the owner pointer, and each payload word of retail (u.i[k], u.f[k]) takes an
 # 8-byte slot (u.i[2 * k]), so a pointer written to one slot (the dictionary's array, a detached copy) keeps its neighbours.
-TYPED_EDITS["screen-font/LoadMovieCharacter.cpp"] = [
+TYPED_EDITS["screen-font/LoadMovieCharacter.cpp"].extend([
     (r"struct CHAR \{ int id; int kind; void \*owner; u8 unknown_0xC\[4\]; union \{ struct \{ unsigned short cprim; unsigned short cbatch; int cvtxTotal; int cqw; int pk; \} shape; float f\[13\]; int i\[13\];",
      "struct CHAR { int id; int kind; void *owner; union { struct { unsigned short cprim; unsigned short cbatch; int cvtxTotal; int cqw; void *pk; } shape; float f[26]; int i[26];", 1),
     (r"struct \{ int field0; int field1; int cfloat; float \*afloat; int ccode; unsigned \*acode; \} dict;",
@@ -970,7 +966,7 @@ TYPED_EDITS["screen-font/LoadMovieCharacter.cpp"] = [
     (r"cprim \* 0x14\)", "cprim * (int)sizeof(BATCH))", 1),
     (r"\*\(unsigned short \*\)&pchar->u\.i\[8\] \* 0x18,", "*(unsigned short *)&pchar->u.i[8] * 0x18 * 2,", 1),
     (r"u\.([if])\[(\d+)\]", r"u.\1[2 * \2]", 1),
-]
+])
 TYPED_EDITS["include/fbsprite.h"] = [
     (r"    u8 unknown_0xC\[4\];\n    /\* 0x10 \*/ s32 id;", "#ifdef __mips__\n    u8 unknown_0xC[4];\n#endif\n    /* 0x10 */ s32 id;", 1),
 ]
@@ -979,27 +975,32 @@ TYPED_EDITS["screen-font/fun_00215850.cpp"] = [
 ]
 
 # The root list is SW + 0x2C and the root slots SW + 0x398C at retail: the host's are other places (SW's members, not base +- retail offsets).
-TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] = [
-    # the copy of the object's own members takes the host's allocation (retail's cb is the 32-bit layout's size: the factories allocate twice that)
-    # (a derived class's members start inside LO's tail padding: SO::cxf is at 148 of a 152-byte LO, so the copy starts where LO's data ends)
-    (r"CopyAb__FPvT0Ui\(\(char \*\)plo \+ sizeof\(LO\), \(char \*\)ploBase \+ sizeof\(LO\), pcls->cb - sizeof\(LO\)\);",
-     "struct LOPROBE_1A6730 : LO { char probe; };\n    const unsigned long cbData = __builtin_offsetof(LOPROBE_1A6730, probe);\n    CopyAb__FPvT0Ui((char *)plo + cbData, (char *)ploBase + cbData, pcls->cb * 2 - cbData);", 1),
-    # PsidebagClone and PframeClone take the result handle as their first argument (what a return of a type with a destructor is, as retail's
-    # ABI writes it); declared as returning by value, the host's ABI passes the address in another register and shifts the arguments
-    (r"SIDEBAGPTR_1A6730 PsidebagClone\(SIDEBAG \*psidebag, LO \*plo\);", "SIDEBAGPTR_1A6730 *PsidebagClone(SIDEBAGPTR_1A6730 *result, SIDEBAG *psidebag, LO *plo);", 1),
-    (r"FRAMEPTR_1A6730 PframeClone\(FRAME_1A6730 \*pframe, LO \*plo\);", "FRAMEPTR_1A6730 *PframeClone(FRAMEPTR_1A6730 *result, FRAME_1A6730 *pframe, LO *plo);", 1),
-    (r"        \{\n            SIDEBAGPTR_1A6730 sidebagptr = PsidebagClone\(phandlesBase->psidebag, plo\);\n            SidebagPtr_Assign\(&phandles->psidebag, sidebagptr.psidebag\);\n        \}",
-     "        {\n            SIDEBAG *psidebagCloned;\n            PsidebagClone((SIDEBAGPTR_1A6730 *)&psidebagCloned, phandlesBase->psidebag, plo);\n            SidebagPtr_Assign(&phandles->psidebag, psidebagCloned);\n            ((SIDEBAGPTR_1A6730 *)&psidebagCloned)->~SIDEBAGPTR_1A6730();\n        }", 1),
-    (r"        CFramePtr_Assign\(&phandles->pframe, PframeClone\(phandlesBase->pframe, plo\).pframe\);",
-     "        {\n            FRAME_1A6730 *pframeCloned;\n            PframeClone((FRAMEPTR_1A6730 *)&pframeCloned, phandlesBase->pframe, plo);\n            CFramePtr_Assign(&phandles->pframe, pframeCloned);\n            ((FRAMEPTR_1A6730 *)&pframeCloned)->~FRAMEPTR_1A6730();\n        }", 1),
-    # the two script handles follow the vptr on the host (BASIC::pframe at 8, psidebag at 0x10)
-    (r"struct LOHANDLES_1A6730 \{\n    FRAME_1A6730 \*pframe;", "struct LOHANDLES_1A6730 {\n    void *vptr;\n    FRAME_1A6730 *pframe;", 1),
+TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"].extend([
     (r"RemoveSwRoot\(base - 0x2C, lo->proot\);", "RemoveSwRoot((void *)&B_003DD490, lo->proot);", 1),
     (r"FreeSlotheapPv\(base \+ 0x3960, lo->proot\);", "FreeSlotheapPv((void *)&((SW *)&B_003DD490)->slotheapRoot, lo->proot);", 1),
-]
+])
 
 TYPED_EDITS["new_1ed1a8/new_1ed1a8_1ed7a8.cpp"] = [
     (r"CopyAb__FPvT0Ui_1ED850\(temp_v0, pobj, pclassinfo->cb\);", "CopyAb__FPvT0Ui_1ED850(temp_v0, pobj, pclassinfo->cb * 2);", 1),
+]
+# The streamed glob loader and the shader list it reads, by the host's layouts: SHD::cpart is at 32 and SHD::apart at 40 (pointers are 8 bytes),
+# the glob entry keeps the detached copy's pointer and the entry array in two 8-byte slots (the entry's spare bytes: 24 and 32), the loader's VIFS is
+# the host's 0x38 bytes.
+TYPED_EDITS["include/vifunpacktable.h"] = [
+    (r"u8 unknown_0x0\[0x20\];\n    /\* 0x20 \*/ VIFUNPACKENTRY \*aentry;", "u8 unknown_0x0[0x28];\n    /* 0x28 on the host (SHD::apart) */ VIFUNPACKENTRY *aentry;", 1),
+]
+TYPED_EDITS["new_167320/LoadGlobsetBndTreeFromBrx_file.cpp"].extend([
+    (r"struct SHD_16CAA0 \{ u8 unknown_0x0\[0x1C\]; int cslot; \};", "struct SHD_16CAA0 { u8 unknown_0x0[0x20]; int cslot; };", 1),
+    (r"struct REC2 \{ u8 unknown_0x0\[0x10\]; int detached; /\* reader: DMAS_DetachCopyPermanent destination \*/ u8 unknown_0x14\[4\]; ENTRY \*arr; \};",
+     "struct REC2 { u8 unknown_0x0[0x18]; void *detached; ENTRY *arr; };", 1),
+    (r"char vifs\[0x30\];", "char vifs[0x40] __attribute__((aligned(8)));", 1),
+])
+
+# the unpack helper writes a pointer (the destination in the stream's buffer) through its last argument: an 8-byte slot on the host
+TYPED_EDITS["vifs/__4VIFS_file.cpp"] = TYPED_EDITS.get("vifs/__4VIFS_file.cpp", []) + [
+    (r'extern "C" void CBinaryInputStream_Read_thunk\(void \*stream, s32, s32\);', 'extern "C" void CBinaryInputStream_Read_thunk(void *stream, s32, void *);', 1),
+    (r"    s32 sp0;\n    s32 sp4;\n\n    UnpackHelper__4VIFS3UPKiiPiPPUi\(thisVifs, upk, arg2, arg4, &sp0, \(u32 \*\*\)&sp4\);\n    CBinaryInputStream_Read_thunk\(stream, sp0, sp4\);",
+     "    s32 sp0;\n    void *sp4;\n\n    UnpackHelper__4VIFS3UPKiiPiPPUi(thisVifs, upk, arg2, arg4, &sp0, (u32 **)&sp4);\n    CBinaryInputStream_Read_thunk(stream, sp0, sp4);", 1),
 ]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
