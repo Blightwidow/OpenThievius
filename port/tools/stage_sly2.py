@@ -978,6 +978,22 @@ TYPED_EDITS["screen-font/fun_00215850.cpp"] = [
     (r"BLOT \*pblot; u8 unknown_0xC\[4\]; int index; \};", "BLOT *pblot; int index; };", 1),
 ]
 
+# The root list is SW + 0x2C and the root slots SW + 0x398C at retail: the host's are other places (SW's members, not base +- retail offsets).
+TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] = [
+    # PsidebagClone and PframeClone take the result handle as their first argument (what a return of a type with a destructor is, as retail's
+    # ABI writes it); declared as returning by value, the host's ABI passes the address in another register and shifts the arguments
+    (r"SIDEBAGPTR_1A6730 PsidebagClone\(SIDEBAG \*psidebag, LO \*plo\);", "SIDEBAGPTR_1A6730 *PsidebagClone(SIDEBAGPTR_1A6730 *result, SIDEBAG *psidebag, LO *plo);", 1),
+    (r"FRAMEPTR_1A6730 PframeClone\(FRAME_1A6730 \*pframe, LO \*plo\);", "FRAMEPTR_1A6730 *PframeClone(FRAMEPTR_1A6730 *result, FRAME_1A6730 *pframe, LO *plo);", 1),
+    (r"        \{\n            SIDEBAGPTR_1A6730 sidebagptr = PsidebagClone\(phandlesBase->psidebag, plo\);\n            SidebagPtr_Assign\(&phandles->psidebag, sidebagptr.psidebag\);\n        \}",
+     "        {\n            SIDEBAG *psidebagCloned;\n            PsidebagClone((SIDEBAGPTR_1A6730 *)&psidebagCloned, phandlesBase->psidebag, plo);\n            SidebagPtr_Assign(&phandles->psidebag, psidebagCloned);\n            ((SIDEBAGPTR_1A6730 *)&psidebagCloned)->~SIDEBAGPTR_1A6730();\n        }", 1),
+    (r"        CFramePtr_Assign\(&phandles->pframe, PframeClone\(phandlesBase->pframe, plo\).pframe\);",
+     "        {\n            FRAME_1A6730 *pframeCloned;\n            PframeClone((FRAMEPTR_1A6730 *)&pframeCloned, phandlesBase->pframe, plo);\n            CFramePtr_Assign(&phandles->pframe, pframeCloned);\n            ((FRAMEPTR_1A6730 *)&pframeCloned)->~FRAMEPTR_1A6730();\n        }", 1),
+    # the two script handles follow the vptr on the host (BASIC::pframe at 8, psidebag at 0x10)
+    (r"struct LOHANDLES_1A6730 \{\n    FRAME_1A6730 \*pframe;", "struct LOHANDLES_1A6730 {\n    void *vptr;\n    FRAME_1A6730 *pframe;", 1),
+    (r"RemoveSwRoot\(base - 0x2C, lo->proot\);", "RemoveSwRoot((void *)&B_003DD490, lo->proot);", 1),
+    (r"FreeSlotheapPv\(base \+ 0x3960, lo->proot\);", "FreeSlotheapPv((void *)&((SW *)&B_003DD490)->slotheapRoot, lo->proot);", 1),
+]
+
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [
