@@ -65,6 +65,7 @@ struct ClassMapEntry {
     const ClassOffsets* offsets;
 };
 extern const ClassMapEntry g_host_class_offsets[];
+extern const ClassOffsets g_offsets_SW __attribute__((weak));
 
 struct TargetMapEntry {
     void (*function)();
@@ -119,7 +120,8 @@ static long TranslateOffset(const ClassOffsets* root, int retail, const void* ke
 
 extern "C" long sly2_host_option_offset(void* object, int retail) {
     void* const* table = sly2_host_retail_table(object);
-    if (table == nullptr) return retail;
+    // The world has no vtable to name its class by: its options (the fog, the lights, ...) are laid out by SW's annotations.
+    if (table == nullptr) return object == (void*)B_003DD490 && &g_offsets_SW != nullptr ? TranslateOffset(&g_offsets_SW, retail, object, "world") : retail;
     for (const ClassMapEntry* map = g_host_class_offsets; map->table != nullptr; ++map)
         if (map->table == table) return TranslateOffset(map->offsets, retail, table, "class of table");
     return retail;
@@ -425,3 +427,4 @@ extern "C" void LoadOptionFromBrx(void *pbasic, EOPID *peopid, unsigned grfopt, 
         CallSetter(pbasic, peopid, grfopt, stream);
     }
 }
+

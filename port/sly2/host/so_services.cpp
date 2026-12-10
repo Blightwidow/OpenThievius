@@ -987,18 +987,20 @@ extern "C" unsigned D_002C0258[];
 extern "C" void *PpartFindAlo(SO *, int);
 extern "C" LO *PloFindSwObject_thunk(SW *, int, int, LO *);
 
-static int HostPropertyOffset(const void *list, int retailOffset) {
+extern "C" long sly2_host_option_offset(void *object, int retail);
+
+// The member the offset names is found as the options' offsets are: by the retail table the object's vtable was made from and the headers' annotations.
+static int HostPropertyOffset(SO *object, const void *list, int retailOffset) {
     if (list == (const void *)D_002C0258 && retailOffset == 0x230) {
         return (int)__builtin_offsetof(BOMB, paseg);
     }
-    sly2_host_trap("SetSoProperties: no host offset for this property list");
-    return 0;
+    return (int)sly2_host_option_offset(object, retailOffset);
 }
 
 extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop) {
     for (int iprop = 0; iprop < cprop; iprop++) {
         const SOPROPERTYHOST *prop = &aprop[iprop];
-        char *slot = (char *)pso + HostPropertyOffset(aprop, prop->offset);
+        char *slot = (char *)pso + HostPropertyOffset(pso, aprop, prop->offset);
         if (prop->flags & 0x10) {
             for (int ixf = pso->cxf - 1; ixf >= 0; ixf--) {
                 if (pso->axf[ixf].id == prop->key) {
@@ -1018,9 +1020,8 @@ extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop)
             }
             LO *found = PloFindSwObject_thunk(&B_003DD490, search, prop->key, (LO *)pso);
             if (found != 0) {
-                if (prop->flags & 0x200) {
-                    sly2_host_trap("SetSoProperties: property with a call");
-                }
+                // The draft calls the entry at 0x48 of the object's table, the ninth: Remove (the object a property names is taken out of the world).
+                if (prop->flags & 0x200) found->Remove();
                 *(void **)slot = found;
             }
         }
