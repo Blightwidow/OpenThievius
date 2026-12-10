@@ -25,7 +25,7 @@ Sly2HostTrapHandler g_handler = nullptr;
 // "quit unexpectedly" dialog, and every test run that finds a bug would put one on screen. The signals are caught instead: the program says
 // which, shows where (the top 32 frames) and leaves with the shell's status for it (128 + the signal), no dialog and no crash report. SLY2_HOST_CRASH_REPORT=1 leaves the
 // signals alone (a debugger or a core file wants them).
-void CrashBoundary(int signal_number) {
+void CrashBoundary(int signal_number, siginfo_t* info, void*) {
     const char prefix[] = "sly2: the program died of signal ";
     char digits[12];
     int length = 0;
@@ -33,6 +33,14 @@ void CrashBoundary(int signal_number) {
     ssize_t ignored = write(2, prefix, sizeof prefix - 1);
     for (int index = length - 1; index >= 0; index--) ignored = write(2, &digits[index], 1);
     ignored = write(2, "\n", 1);
+    if (info != nullptr) {  // the address the access faulted on, in hex
+        char address[2 + 16 + 1] = "at 0x";
+        const unsigned long long value = reinterpret_cast<unsigned long long>(info->si_addr);
+        int count = 5;
+        for (int shift = 60; shift >= 0; shift -= 4) address[count++] = "0123456789abcdef"[(value >> shift) & 0xF];
+        address[count++] = '\n';
+        ignored = write(2, address, static_cast<size_t>(count));
+    }
     (void)ignored;
     void* frames[32];
     backtrace_symbols_fd(frames, backtrace(frames, 32), 2);  // where it happened (not strictly signal-safe, and the program is leaving anyway)
@@ -48,8 +56,8 @@ __attribute__((constructor)) void InstallCrashBoundary() {
     if (std::getenv("SLY2_HOST_CRASH_REPORT") != nullptr) return;
     struct sigaction action;
     std::memset(&action, 0, sizeof action);
-    action.sa_handler = CrashBoundary;
-    action.sa_flags = 0;
+    action.sa_sigaction = CrashBoundary;
+    action.sa_flags = SA_SIGINFO;
     sigemptyset(&action.sa_mask);
     for (int signal_number : {SIGABRT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP}) sigaction(signal_number, &action, nullptr);
 }

@@ -934,6 +934,28 @@ TYPED_EDITS["include/pathzone.h"] = [
     (r"/\* 0x1E0 \*/ QB state;", "union { QB state; DLE dleState; };", 1),
 ]
 
+# A movie's records are allocated by retail's sizes (a sprite 0x30, an instance 0x18, a slot 0x70, ...): the host's have pointers, so each array is
+# allocated by the host's size (the doubled size where the element is not named).
+TYPED_EDITS["screen-font/LoadMovieSprites.cpp"] = [
+    (r"pmovie->csprite \* 0x30,", "pmovie->csprite * (int)sizeof(SPRITE),", 1),
+    (r"psprite->cinstance \* 0x18,", "psprite->cinstance * (int)sizeof(SPRITEINST),", 1),
+    (r"cslot \* 0x70,", "cslot * (int)sizeof(SLOT),", 1),
+    (r"psprite->clabel \* 0x18,", "psprite->clabel * (int)sizeof(SPRITELABEL),", 1),
+    (r"plabel->ckey << 5,", "plabel->ckey * (int)sizeof(SPRITEKEY),", 1),
+    (r"pkey->cplace << 6,", "pkey->cplace * (int)sizeof(SPRITEPLACE),", 1),
+    (r"pkey->cpair << 3,", "pkey->cpair * (int)sizeof(SPRITEPAIR),", 1),
+    (r"pkey->cactionRec << 3,", "pkey->cactionRec * (int)sizeof(SPRITEACTION),", 1),
+]
+TYPED_EDITS["screen-font/LoadMovieDictionary.cpp"] = [
+    (r"\(\*count \+ 1\) << 6,", "((*count + 1) << 6) * 2,", 1),
+    # the blot is the class (retail's view reads the allocator at 0xC4, which is somewhere else in a host object)
+    (r"struct BLOT \{ u8 unknown_0x0\[0xC4\]; SLOTHEAP \*heap; \};", '#include "blot.h"', 1),
+    (r"PvAllocSlotheapClearImpl__FP8SLOTHEAP\(blot->heap,", "PvAllocSlotheapClearImpl__FP8SLOTHEAP((SLOTHEAP *)blot->palloc,", 1),
+]
+TYPED_EDITS["screen-font/LoadMovieCharacter.cpp"] = [
+    (r"\*\(unsigned short \*\)&pchar->u\.i\[8\] \* 0x18,", "*(unsigned short *)&pchar->u.i[8] * 0x18 * 2,", 1),
+]
+
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [
