@@ -980,6 +980,10 @@ TYPED_EDITS["screen-font/fun_00215850.cpp"] = [
 
 # The root list is SW + 0x2C and the root slots SW + 0x398C at retail: the host's are other places (SW's members, not base +- retail offsets).
 TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] = [
+    # the copy of the object's own members takes the host's allocation (retail's cb is the 32-bit layout's size: the factories allocate twice that)
+    # (a derived class's members start inside LO's tail padding: SO::cxf is at 148 of a 152-byte LO, so the copy starts where LO's data ends)
+    (r"CopyAb__FPvT0Ui\(\(char \*\)plo \+ sizeof\(LO\), \(char \*\)ploBase \+ sizeof\(LO\), pcls->cb - sizeof\(LO\)\);",
+     "struct LOPROBE_1A6730 : LO { char probe; };\n    const unsigned long cbData = __builtin_offsetof(LOPROBE_1A6730, probe);\n    CopyAb__FPvT0Ui((char *)plo + cbData, (char *)ploBase + cbData, pcls->cb * 2 - cbData);", 1),
     # PsidebagClone and PframeClone take the result handle as their first argument (what a return of a type with a destructor is, as retail's
     # ABI writes it); declared as returning by value, the host's ABI passes the address in another register and shifts the arguments
     (r"SIDEBAGPTR_1A6730 PsidebagClone\(SIDEBAG \*psidebag, LO \*plo\);", "SIDEBAGPTR_1A6730 *PsidebagClone(SIDEBAGPTR_1A6730 *result, SIDEBAG *psidebag, LO *plo);", 1),
@@ -994,6 +998,9 @@ TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] = [
     (r"FreeSlotheapPv\(base \+ 0x3960, lo->proot\);", "FreeSlotheapPv((void *)&((SW *)&B_003DD490)->slotheapRoot, lo->proot);", 1),
 ]
 
+TYPED_EDITS["new_1ed1a8/new_1ed1a8_1ed7a8.cpp"] = [
+    (r"CopyAb__FPvT0Ui_1ED850\(temp_v0, pobj, pclassinfo->cb\);", "CopyAb__FPvT0Ui_1ED850(temp_v0, pobj, pclassinfo->cb * 2);", 1),
+]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
 TYPED_EDITS["include/ropesim.h"] = [
