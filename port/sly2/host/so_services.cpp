@@ -985,6 +985,9 @@ struct SOPROPERTYHOST {
 };
 extern "C" unsigned D_002C0258[];
 extern "C" void *PpartFindAlo(SO *, int);
+extern "C" void func_001F2AD0(SO *);
+extern "C" void *func_001F5FF8(SO *, int);
+extern "C" void func_001F69F8(SO *, int);
 extern "C" LO *PloFindSwObject_thunk(SW *, int, int, LO *);
 
 extern "C" long sly2_host_option_offset(void *object, int retail);
@@ -1008,8 +1011,19 @@ extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop)
                     break;
                 }
             }
-        } else if (prop->flags & 0x20 || prop->flags & 0x40) {
-            sly2_host_trap("SetSoProperties: part and glob properties");
+        } else if (prop->flags & 0x20) {
+            // (the draft passes the count where the key goes: a register leftover, the key is meant)
+            void *part = PpartFindAlo(pso, prop->key);
+            if (part != nullptr) {
+                *(void **)slot = part;
+                if (prop->flags & 0x200) func_001F2AD0(pso);
+            }
+        } else if (prop->flags & 0x40) {
+            void *glob = func_001F5FF8(pso, prop->key);
+            if (glob != nullptr) {
+                *(void **)slot = glob;
+                if (prop->flags & 0x200) func_001F69F8(pso, prop->key);
+            }
         } else {
             int search = 4;
             if ((prop->flags & 2) == 0) {
