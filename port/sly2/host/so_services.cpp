@@ -955,7 +955,7 @@ extern "C" void SetGadgetObjState(void *object, int state) {
     if (state == previous) return;
     gadget->state = state;
     gadget->field_0x158 = -1;
-    __builtin_memcpy(gadget->unknown_0x154, &g_2dded0, sizeof(float));
+    gadget->field_0x154 = g_2dded0;
     func_0012E460(gadget->unknown_0x17C + 8);   // retail's 0x180 and 0x17C: the two act references the states 0 and 2 make
     func_0012E460(gadget->unknown_0x17C);
     if (previous == 0 || previous == 4) RecalcSwOxfFilterForObject(&B_003DD490, gadget);
@@ -985,7 +985,7 @@ struct SOPROPERTYHOST {
 };
 extern "C" unsigned D_002C0258[];
 extern "C" void *PpartFindAlo(SO *, int);
-extern "C" void func_001F2AD0(SO *);
+extern "C" void func_001F2AD0(SO *, void *);
 extern "C" void *func_001F5FF8(SO *, int);
 extern "C" void func_001F69F8(SO *, int);
 extern "C" LO *PloFindSwObject_thunk(SW *, int, int, LO *);
@@ -1016,7 +1016,7 @@ extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop)
             void *part = PpartFindAlo(pso, prop->key);
             if (part != nullptr) {
                 *(void **)slot = part;
-                if (prop->flags & 0x200) func_001F2AD0(pso);
+                if (prop->flags & 0x200) func_001F2AD0(pso, part);  // the draft drops the geom it just found (a1 is still the part in retail)
             }
         } else if (prop->flags & 0x40) {
             void *glob = func_001F5FF8(pso, prop->key);

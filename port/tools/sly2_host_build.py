@@ -105,19 +105,52 @@ def whole_requested(units):
     return isinstance(units, str) and units == "all"
 
 
-def without_host_replaced(objects, build):
+def staged_unit(obj, build, staged):
+    """The staged source file an object of build/objects was compiled from, and its name relative to the objects directory."""
+    relative = Path(obj).relative_to(build / "objects").with_suffix("")  # sdk__file.cpp.o -> the staged unit
+    unit = next(path for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp")
+                and path.relative_to(staged / "src").as_posix().replace("/", "__") == relative.as_posix())
+    return unit, relative
+
+
+def compile_renamed(obj, names, build, staged):
+    """Compile the unit of `obj` again with each of `names` renamed (-D name=name_<unit>), as static would have done.
+    Returns the compiler's error text, or None when the object was rewritten."""
+    clang = stage_sly2.width_debt.clang_executable()
+    unit, relative = staged_unit(obj, build, staged)
+    flags = []
+    for name in names:
+        base = link_report.mangled_base(name) or name
+        flags += ["-D%s=%s_%s" % (base, base, relative.as_posix().replace(".", "_").replace("-", "_"))]
+        print("renaming %s in %s" % (base, relative))
+    language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
+    language += link_report.WRITABLE_RODATA if relative.parts[0] == "rodata" else []
+    done = subprocess.run([clang, "-c", "-O0", "-w", "-fno-exceptions", "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0",
+                           "-I", str(staged / "include"), "-I", str(staged / "src"), *flags,
+                           *(["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []), *language, str(unit), "-o", obj],
+                          capture_output=True, text=True)
+    return None if done.returncode == 0 else done.stderr[:1500]
+
+
+def without_host_replaced(objects, build, staged, host_defined=frozenset()):
     """The objects of the game's own SDK units that the host replaces (the pad, memory card and CD libraries answer by port/sly2/host):
-    an object that defines a name the host defines is left out of the link."""
+    an object that defines only names the host defines is left out of the link. A unit that also defines other functions (the matched
+    file of a class whose one method the host rewrites) is compiled again with the host-defined names renamed, so the rest of it links."""
     nm = link_report.nm_executable()
-    host_names = sly2.host_service_names()
+    host_names = sly2.host_service_names() | set(host_defined)  # the headers' calls and whatever the host modules define
     kept = []
     for obj in objects:
         defined, _ = link_report.read_symbols(nm, obj, sys.platform == "darwin")
         replaced = sorted(name for name in defined if name in host_names or link_report.mangled_base(name) in host_names)
-        if replaced:
-            print("host replaces %s (%s)" % (Path(obj).name, ", ".join(replaced[:3])))
-        else:
+        if not replaced:
             kept.append(obj)
+            continue
+        others = [name for name in defined if name not in replaced]
+        if others and compile_renamed(obj, replaced, build, staged) is None:
+            print("host replaces %s of %s, the rest is kept" % (", ".join(replaced[:3]), Path(obj).name))
+            kept.append(obj)
+        else:
+            print("host replaces %s (%s)" % (Path(obj).name, ", ".join(replaced[:3])))
     return kept
 
 
@@ -172,7 +205,8 @@ def world_member_aliases(source, staged, build):
     wanted = [(row["alias"], members[int(row["offset"], 16)]) for row in rows if int(row["offset"], 16) in members]
     probe = build / "sw_probe.cpp"
     probe.write_text('#include "sw.h"\n#include <stdio.h>\nint main() {\n' + "".join(
-        '    printf("%%s %%ld\\n", "%s", (long)__builtin_offsetof(SW, %s));\n' % (member, member) for _, member in wanted) + "}\n")
+        '    printf("%%s %%ld\\n", "%s", (long)__builtin_offsetof(SW, %s));\n' % (member, member) for _, member in wanted)
+        + '    printf("SW_SIZE %ld\\n", (long)sizeof(SW));\n}\n')
     done = subprocess.run(["clang++", "-w", "-std=gnu++98", "-I", str(staged / "include"), "-I", str(staged / "src"), str(probe), "-o", str(build / "sw_probe")],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[:2000]
@@ -181,8 +215,31 @@ def world_member_aliases(source, staged, build):
              "#define SLY2_LABEL(name) name", "#endif"]
     for alias, member in wanted:
         lines.append('__asm__(".globl " SLY2_LABEL("%s") "\\n.set " SLY2_LABEL("%s") ", " SLY2_LABEL("B_003DD490") "+%s");' % (alias, alias, offsets[member]))
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n", [(alias, int(offsets[member])) for alias, member in wanted], int(offsets["SW_SIZE"])
 
+
+def place_world_aliases(stubs_path, pairs, world_size):
+    """Mach-O cannot alias a symbol of another object at an offset (`.set` to an undefined symbol stays undefined), so on macOS the world
+    and its aliases are defined in one object, the stubs: the world gets the size of SW and each alias that would be a zero stub is an
+    offset into it. Returns the names placed."""
+    lines = Path(stubs_path).read_text().splitlines()
+    if not any(line.startswith("unsigned char B_003DD490[") for line in lines):
+        return []
+    placed = []
+    kept = []
+    names = dict(pairs)
+    for line in lines:
+        match = re.match(r"unsigned char (\w+)\[", line)
+        if match and match.group(1) == "B_003DD490":
+            line = "unsigned char B_003DD490[0x%X] __attribute__((aligned(16)));" % max(0x1000, world_size)
+        elif match and match.group(1) in names:
+            placed.append(match.group(1))
+            continue
+        kept.append(line)
+    for name in placed:
+        kept.append('__asm__(".globl _%s\\n.set _%s, _B_003DD490+%d");' % (name, name, names[name]))
+    Path(stubs_path).write_text("\n".join(kept) + "\n")
+    return placed
 
 
 def build_program(program_source, build, executable, units=UNITS, tables=TABLES, host_modules=HOST_MODULES, stubs=False,
@@ -237,7 +294,9 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     result["missing"] = [row for row in result["missing"] if row["symbol"] not in {name for name, _ in aliases}]
     shaders = build / "shaders"
     shaders.mkdir()
-    (build / "sw_aliases.cpp").write_text(world_member_aliases(source, staged, build))
+    sw_source, sw_pairs, sw_size = world_member_aliases(source, staged, build)
+    # on macOS the aliases go into stubs.c (place_world_aliases): an empty module here
+    (build / "sw_aliases.cpp").write_text(sw_source if sys.platform != "darwin" else "// the world's aliases are defined in stubs.c on macOS\n")
     host_modules = tuple(host_modules) + (("sw_aliases", build),)
     done = subprocess.run([sys.executable, str(ROOT / "port" / "tools" / "embed_renderer_shaders.py"), "--out", str(shaders),
                            *(str(ROOT / "port" / "renderer" / "shaders" / name)
@@ -276,16 +335,18 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
         result["missing"] = [row for row in result["missing"]
                              if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in host_defined]
         link_report.write_stubs(str(build / "stubs.c"), result, placeholders=True)
+        if sys.platform == "darwin":
+            place_world_aliases(build / "stubs.c", sw_pairs, sw_size)
         stubbed = {row["symbol"] for row in result["missing"]}
         with open(build / "stubs.c", "a") as handle:  # the base of a data alias that no source needs by itself: weak, so a definition wins
             for target in sorted({target for _, target in data_aliases} - stubbed):
                 handle.write("unsigned char %s[0x1000] __attribute__((weak, aligned(16)));\n" % target)
-        done = subprocess.run(["clang", "-c", "-w", "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")], capture_output=True, text=True)
+        done = subprocess.run(["clang", "-c", "-w", "-fno-common", "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")], capture_output=True, text=True)  # no common symbols: an alias cannot name one
         assert done.returncode == 0, done.stderr[:2000]
         names.append("stubs.o")
     objects = sorted(str(path) for path in (build / "objects").rglob("*.o"))
     if whole_requested(units_requested):
-        objects = without_host_replaced(objects, build)
+        objects = without_host_replaced(objects, build, staged, host_defined)
         objects = rename_duplicates(objects, build, staged)
     binary = build / executable
     done = subprocess.run(["clang++", *objects, *(str(build / name) for name in names), *sdl3_flags()[1], "-o", str(binary)],

@@ -260,14 +260,6 @@ TYPED_EDITS = {
         (r"void PrimeSlotheap\(s32 arg0\) \{\n    FreeSlotheapPv\(arg0, PvAllocSlotheapImpl\(\)\);",
          "void PrimeSlotheap(SLOTHEAP *arg0) {\n    FreeSlotheapPv(arg0, (void **)PvAllocSlotheapImpl(arg0));", 1),
     ],
-    # AddSuck takes the difficulty record as an `s32` and calls GetSuck without it (retail's a0 is still the record): a pointer truncated to 32 bits
-    # on a host, and a call with no argument.
-    "difficulty/OnDifficultyGameLoad_file.cpp": [
-        (r"s32 ChangeSuck__FfP10DIFFICULTY_154D88\(s32, f32\);", "s32 ChangeSuck__FfP10DIFFICULTY_154D88(void *, f32);", 1),
-        (r"f32 GetSuck_154D88\(\);", "f32 GetSuck_154D88(void *);", 1),
-        (r"void AddSuck\(s32 arg0, f32 fparg0\) \{\n    ChangeSuck__FfP10DIFFICULTY_154D88\(arg0, GetSuck_154D88\(\) \+ fparg0\);",
-         "void AddSuck(void *arg0, f32 fparg0) {\n    ChangeSuck__FfP10DIFFICULTY_154D88(arg0, GetSuck_154D88(arg0) + fparg0);", 1),
-    ],
     # InitXfm_file.cpp declares g_2a2dd0 twice, once with C++ linkage and once extern "C": a host compiler refuses (config/us/host_syntax.tsv).
     "alo-lo/InitXfm_file.cpp": [
         (r"(?m)^extern QW g_2a2dd0;", 'extern "C" QW g_2a2dd0;', 1),
@@ -491,6 +483,25 @@ TYPED_EDITS = {
         (r"extern \"C\" void LoadPzgraphFromBrx_1C0EC0\(void \*, int, int\);", 'extern "C" void LoadPzgraphFromBrx_1C0EC0(void *, int, void *);', 1),
         (r"extern \"C\" int U32Read__18CBinaryInputStream_1C0EC0\(int\);", 'extern "C" int U32Read__18CBinaryInputStream_1C0EC0(void *);', 1),
         (r"void LoadSwPzgraphFromBrx\(SW \*psw, int stream\)", "void LoadSwPzgraphFromBrx(SW *psw, void *stream)", 1),
+        # InsertPathzoneEndpoints adds the endpoint array's address as a u32 (the operand order of retail's addu)
+        (r"\(u32\)aep\)", "(sptr)aep)", 4),
+    ],
+    # StaticInit_Cnvo's unit declares g_2a2dd0 with C++ linkage at the top and as extern "C" further down: a host compiler refuses the pair
+    "new_1942f0/StartJmpDirectionAseg_file.cpp": [
+        (r"\nextern QW g_2a2dd0;\n", '\nextern "C" QW g_2a2dd0;\n', 1),
+    ],
+    # LoadSwObjectsFromBrx reads an object's vtable at retail's 0xC through a local view and calls its slot 14 with the delta added: a host object has
+    # its C++ vptr at 0 and LO declares the slot (LoadFromBrx). The first member of a class 0x84 or 0x85 object sits right after the LO (retail 0x50).
+    "new_13f888/LoadSwObjectsFromBrx.cpp": [
+        (r'#include "bis.h"\n', '#include "bis.h"\n#include "lo.h"\n#include "sw.h"\n', 1),
+        # the world through a retail-offset view (pcnodeRoot 0x3F0C, iwlLoading 0x3F10): the real members, and the clone path's root as a pointer
+        (r"struct SW_13FB40 \{ char pad\[0x3F0C\]; int pcnodeRoot; int iwlLoading; \};", "typedef struct SW SW_13FB40;", 1),
+        (r"void \*PcnodeFindOrAddClonePath\(int pcnode, int c, int \*acloneid\);", "void *PcnodeFindOrAddClonePath(void *pcnode, int c, int *acloneid);", 1),
+        (r"B_003DD490\.iwlLoading", "B_003DD490.field_0x3F10", 1),
+        (r"B_003DD490\.pcnodeRoot", "B_003DD490.pscopeDefault", 1),
+        (r"plo->field_0x50 = 1;", "*(int *)((char *)plo + sizeof(LO)) = 1;", 1),
+        (r"plo->pvtlo->pfnLoadFromBrx\(\(int \*\)plo \+ plo->pvtlo->delta, pbis\);", "((LO *)plo)->LoadFromBrx(pbis);", 1),
+        (r"plo->pvtlo->pfnLoadFromBrx\(\(char \*\)plo \+ plo->pvtlo->delta, pbis\);", "((LO *)plo)->LoadFromBrx(pbis);", 1),
     ],
     # The bitmap (BMP) and palette (CLUT, PALETTE) records hold a pointer after their first 0x14 and 0xC bytes (the stream fills the part before it): a host
     # widens that slot to 8 bytes, so what follows moves up (the BMP's quadword count to 0x20 and TEX0 to 0x28, the palette's count to 0x18 and TEX2 to 0x20; BMP
@@ -553,11 +564,6 @@ TYPED_EDITS = {
         (r"BLOTVIEW \*Blot_Construct\(BLOTVIEW \*blot\) \{(?s:.*?)    return blot;\n\}",
          "BLOT *Blot_Construct(BLOT *blot) {\n    sly2_host_set_vptr_sized(blot, (void *const *)D_002DAF30, 104);\n    blot->cur = -1;\n"
          "    for (unsigned index = 0; index < 10U; index++)\n        blot->alabel[index] = -1;\n    InitSl(&blot->sl, 0x68);\n    return blot;\n}", 1),
-    ],
-    # A blot's movie dictionary is an array reached through a pointer: the member takes a pointer's width on a host, and the dictionary loader
-    # reads the slot heap from the blot's own member where retail's view stepped to 0xC4.
-    "include/blot.h": [
-        (r"    /\* 0x54 \*/ s32 field_0x54;", "#ifdef __mips__\n    s32 field_0x54;\n#else\n    void *field_0x54;\n#endif\n    /* 0x54 */", 1),
     ],
     "screen-font/LoadMovieDictionary.cpp": [
         (r"struct BLOT \{ u8 unknown_0x0\[0xC4\]; SLOTHEAP \*heap; \};", '#include "blot.h"', 1),
@@ -925,7 +931,14 @@ TYPED_EDITS["stream-chkpnt/Sw_Construct.cpp"] = [
     (r"InitDl__FP2DLi\(&this_->dlAttachZone, 0x154\);", "InitDl__FP2DLi(&this_->dlAttachZone, (int)__builtin_offsetof(ATTACHZONE, dle));", 1),
     (r"InitDl__FP2DLi\(&this_->dlObstacleGroup, 0x1D0\);", "InitDl__FP2DLi(&this_->dlObstacleGroup, sly2_host_obstaclegroup_link);", 1),
     (r"InitDl__FP2DLi\(&this_->dlObstacle, 0x1E0\);", "InitDl__FP2DLi(&this_->dlObstacle, (int)__builtin_offsetof(OBSTACLE, dleState));", 1),
-    (r"\A", '#include "pipe.h"\n#include "pathzone.h"\nextern "C" const int sly2_host_obstaclegroup_link;\n', 1),
+    # the blots' stream list links its entries through BLOTSTREAM::pnext (retail's 0x4C)
+    (r"InitSl\(&this_->slStream, 0x4C\);", "InitSl(&this_->slStream, (int)__builtin_offsetof(BLOTSTREAM, pnext));", 1),
+    (r"\A", '#include "pipe.h"\n#include "pathzone.h"\n#include "blot.h"\nextern "C" const int sly2_host_obstaclegroup_link;\n', 1),
+]
+
+# LoadBlotFromBrx allocates a streamed blot's record at retail's 0x50 bytes: a host's is larger (its movie record and pointers are wider)
+TYPED_EDITS["po-screen/LoadBlotFromBrx.cpp"] = [
+    (r"request\.cb = 0x50;", "request.cb = sizeof(BLOTSTREAM);", 1),
 ]
 
 # An obstacle sits in two lists through 8-byte members (retail's DLE); a host entry is 16 bytes and would overlap the next field.
@@ -1054,10 +1067,6 @@ TYPED_EDITS["new_258658/fun_00258b38.cpp"] = TYPED_EDITS.get("new_258658/fun_002
 ]
 # The missile family's loader passes the object and the stream on (retail's registers carried them), the property list by address.
 TYPED_EDITS["ac-rog/InitMissile_file.cpp"] = TYPED_EDITS.get("ac-rog/InitMissile_file.cpp", []) + [
-    # the missile's act bank is the pointer CreateXfActbank returns, whose real arguments are the two floats first (the draft's order only matches retail's registers)
-    (r"/\* 0x268 \*/ s32 actbank;", "/* 0x268 */ void *actbank;", 1),
-    (r'extern "C" int CreateXfActbank\(SO \*, XF \*, float, float, int, int\);', 'extern "C" void *CreateXfActbank(float, float, SO *, XF *, int, int);', 1),
-    (r"pmissile->actbank = CreateXfActbank\(pmissile, pmissile->pxfAngular, pmissile->gain, 0\.0f, 0, 5\);", "pmissile->actbank = CreateXfActbank(pmissile->gain, 0.0f, pmissile, pmissile->pxfAngular, 0, 5);", 1),
     (r"s32 CSo_LoadFromBrx\(\);( *)/\* extern \*/", "extern \"C\" s32 CSo_LoadFromBrx(void *, void *);\\1/* extern */", 1),
     (r"s32 SetSoProperties\(s32, s32, s32 \*\);( *)/\* extern \*/", "extern \"C\" void SetSoProperties(void *, s32, void *);\\1/* extern */", 1),
     (r"void func_001B1E00\(s32 arg0\) \{\n    CSo_LoadFromBrx\(\);\n    SetSoProperties\(arg0, 1, &D_002C0258\);",
@@ -1093,10 +1102,6 @@ TYPED_EDITS["spliceobj/RefSetPeopid.cpp"] = TYPED_EDITS.get("spliceobj/RefSetPeo
 # LoadAloIkLimbs allocates retail's 0xE0 bytes for a record whose four pointers are 8 bytes wide on a host.
 TYPED_EDITS["binoc-joy/binoc_joy_186610.cpp"] = TYPED_EDITS.get("binoc-joy/binoc_joy_186610.cpp", []) + [
     (r"int cbRec = 0xE0;", "int cbRec = (int)sizeof(IKLIMB);", 1),
-]
-# SetStepGravityRatio has a host version (host/step_services.cpp): the draft reads the step's physics block through retail's 0xE8.
-TYPED_EDITS["step_204ca8/SetStepGravityRatio__FP4STEPf.c"] = TYPED_EDITS.get("step_204ca8/SetStepGravityRatio__FP4STEPf.c", []) + [
-    (r"void \*SetStepGravityRatio__FP4STEPf\(void \*arg0\)", "void *SetStepGravityRatioRetailLayout(void *arg0)", 1),
 ]
 # soview.h is the C view of SO at retail's offsets (4-byte pointers, the vtable word at 0xC): on a host the members are where so.h puts them (the vptr first,
 # 8-byte pointers). The offsets below are checked against so.h's by port/tests (SO is C++ only: the view takes the numbers).

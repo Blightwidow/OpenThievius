@@ -333,6 +333,14 @@ static inline VectorHolder VectorHolderLoadWord(const u32 *word)
     return VectorHolderFromWord(*word);
 }
 
+#ifdef __cplusplus
+/* a float read through its address in lane x of a holder, the other lanes 0 (the decompilation's form keeps the operand in memory for GCC) */
+static inline VectorHolder VectorHolderFromMemory(const float &value)
+{
+    return VectorHolderFromFloat(value);
+}
+#endif
+
 /* lane x of a VU product as a float (mtc1 of the low word) */
 static inline float LaneXMoved(QW v)
 {
@@ -344,6 +352,24 @@ static inline u32 VectorWordX(QW v)
     u32 words[4];
     Sly2HostUnpack(v, words);
     return words[0];
+}
+
+/* the forms the decompilation's units name for the helpers above */
+static inline VectorHolder VectorHolderMoveFloat(float value)
+{
+    VectorHolder holder;
+    holder.m_q = VectorFromFloat(value);
+    return holder;
+}
+
+static inline u32 DotProductWord(QW first, QW second)
+{
+    return VectorWordX(DotProduct(first, second));
+}
+
+static inline QW TransformVectorRowsFirst(QW v, QW row0, QW row1, QW row2)
+{
+    return TransformVector(v, row0, row1, row2);
 }
 
 /* a quadword moved into a VU0 register: the same bits */

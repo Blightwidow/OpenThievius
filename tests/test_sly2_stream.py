@@ -25,6 +25,10 @@ PROGRAM = r"""
 static const int kFileBytes = 0x5800;  // 11 sectors' worth of 0x800: more than the two 0x2000 slots hold
 static unsigned char disc_byte(long index) { return (unsigned char)((index * 7 + (index >> 8)) & 0xFF); }
 
+// the game's own stream virtuals, which no scenario here calls
+void CBinaryFileStream_Pump(CBinaryFileStream*) {}
+void CBinaryFileStream_Close(CBinaryFileStream*) {}
+
 extern "C" {
 int sceCdGetReadPos(void) { return 0; }
 int sceCdSync(int) { return 0; }

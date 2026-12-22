@@ -24,6 +24,8 @@ PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 # Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
 # the host's C definitions answer them.
 ALIASES = (("_Z7sceReadiii", "sceRead"),
+           # func_001CC5E8 (the carry code) calls MeasureCrv as a C++ function; the host defines it as C (so_services.cpp)
+           ("_Z10MeasureCrvP3CRV", "MeasureCrv"),
            # the source file of the cut-camera binding at 0x107888 defines it under another name (RefAddJsgEvent17); the option table uses the manifest's
            ("RefCallCutCamera", "RefAddJsgEvent17"),
            # calls by the address-style name of a function the decompilation has named since (config/us/calls.tsv, src/MANIFEST.tsv)

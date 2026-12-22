@@ -172,4 +172,9 @@ uint64_t sly2_host_count_register(void);
 #endif
 static inline uint64_t ReadCountRegister(void) { return sly2_host_count_register(); }
 
+/* an empty scheduling barrier and the global pointer register, which a host has none of (the reads give 0) */
+static inline void SchedulingBarrier(void) {}
+static inline u32 ReadGlobalPointer(void) { return 0; }
+static inline u32 ReadGlobalPointerClobber(void) { return 0; }
+
 #endif

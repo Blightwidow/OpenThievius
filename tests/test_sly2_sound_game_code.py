@@ -136,7 +136,9 @@ class SoundGameCodeTest(unittest.TestCase):
         os.symlink(staged / "include", mini / "include")
         left_out = set(report["left_out"])
         cls.wrappers = sorted(path.name for path in (staged / "src" / "sdk").iterdir()
-                              if (path.name.startswith("snd_") or path.name in WRAPPER_FUNCTIONS))
+                              if (path.name.startswith("snd_") or path.name in WRAPPER_FUNCTIONS)
+                              # the SDK's own batch sender reads SDK data; the host service replaces the whole batch
+                              and not path.name.startswith("snd_SendCurrentBatch"))
         for name in cls.wrappers:
             shutil.copy(staged / "src" / "sdk" / name, mini / "src" / "sdk" / name)
         empty = cls.build / "empty"

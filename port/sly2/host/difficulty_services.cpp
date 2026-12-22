@@ -42,7 +42,6 @@ extern "C" {
 extern unsigned int D_002BDC00[];  // the parameters
 void AddSuck(void* difficulty, float step);
 CRef RefGetGameSaveValue(void* path, SAVEDATA* data);
-CRef RefSetGameSaveValue(SAVEPATH* path, CRef* value, SAVEDATA* data);
 extern SW B_003DD490;
 }
 SAVEPATH* PsavepathNew(const char* first, ...);
@@ -56,8 +55,7 @@ constexpr int kEventJobEnded = 34;
 constexpr int kEventTaskState = 37;
 
 void Store(void* path, const CRef& value) {
-    CRef copy(value);
-    CRef result = RefSetGameSaveValue(static_cast<SAVEPATH*>(path), &copy, &B_003D4A60);
+    CRef result = RefSetGameSaveValue(static_cast<SAVEPATH*>(path), value, &B_003D4A60);
     (void)result;
 }
 
