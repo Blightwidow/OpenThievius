@@ -54,9 +54,10 @@ Rewrites, each keyed to the text it expects and refusing to run when that text i
                    save area, which the printf core, the save path builder and the splice list read) becomes the slots built
                    from the host's own va_list (port/sly2/host/varargs.cpp): by parsing the format string where a format
                    follows, otherwise as pointer-sized slots
-    helper headers include/ps2inline.h and include/vu0inline.h are replaced by the port's host
-                   versions (port/sly2/host/include, with sly2_host_float.h), portable C over the PS2
-                   float model; the functions that use them link against port/sly2/host/ps2_float_c.cpp
+    helper headers include/ps2inline.h, vu0inline.h and vu0class.h are the checkout's own: they carry host forms (ordinary
+                   host floats) beside the console's. Only include/include_asm.h is replaced by the port's
+    refused code   a function that a host compiler refuses (a pointer cut to 32 bits, a VU0 microprogram) becomes a declaration,
+                   so the rest of its whole-file unit builds; the build lists how many of each unit it left out
 
 Drafts. A retail function that is still assembly and has a near-miss C draft in nonmatching/ (HOST_DRAFT_UNITS:
 sceGsSetDefClear and sceGsSetDefDispEnv, which StartupGs reaches through sceGsSetDefDBuff) is staged from the draft
@@ -97,7 +98,7 @@ HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
 HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h", "sly2_host_ee.h")
 INCLUDE_ASM_HEADER = "include/include_asm.h"
 # headers the port replaces whole: the decompilation's inline assembly and its INCLUDE_ASM marker
-REPLACED_HEADERS = ("include/ps2inline.h", "include/vu0inline.h", "include/vu0class.h", INCLUDE_ASM_HEADER)
+REPLACED_HEADERS = (INCLUDE_ASM_HEADER,)
 LIBC_DECLARATIONS = {"fabsf": "float fabsf(float);", "strcpy": "char *strcpy(char *, const char *);"}
 # a line shaped like a declaration of NAME (type words, stars, the name, an opening parenthesis), not a call or a return
 DECLARATION = (r"^[ \t]*(?:extern\s+(?:\"C\"\s+)?)?(?:static\s+)?(?!return\b|else\b|if\b|while\b|do\b|case\b|goto\b)"
@@ -105,7 +106,103 @@ DECLARATION = (r"^[ \t]*(?:extern\s+(?:\"C\"\s+)?)?(?:static\s+)?(?!return\b|els
 # A loop with no body that waits on a global another thread or an interrupt sets (FlushFrames waits for the render thread's flag). The EE preempts it;
 # the host kernel switches threads and delivers interrupts only inside a kernel call, so the loop calls the host's poll to let them happen.
 EMPTY_POLL = re.compile(r"^([ \t]*while \([^()\n]*\)) \{[ \t]*\n[ \t]*\}[ \t]*$", re.MULTILINE)
-GCC_MIN_MAX = re.compile(r"(?<![\w.>])([A-Za-z_]\w*)\s*(<\?|>\?)\s*([A-Za-z_]\w*)(?![\w(\[.])")
+GCC_MIN_MAX = re.compile(r"<\?|>\?")
+# GNU C++'s named return value: `T f(...) return name;` before the body declares `name`, and the function returns it
+NAMED_RETURN = re.compile(
+    r"^(?P<head>(?:(?:static|inline|__inline__)\s+|extern\s+\"C\"\s+)*)(?P<type>[A-Za-z_]\w*(?:\s*\*)?)"
+    r"(?P<signature>\s+\**\w+\s*\((?:[^()]|\([^()]*\))*\))\s*return\s+(?P<name>\w+)\s*;?\s*\{", re.MULTILINE)
+OPERAND_CHARACTER = re.compile(r"[\w.]")
+
+
+def operand_start(text, end):
+    """where the unary expression that ends at `end` begins: a name or number with its member accesses, calls and subscripts."""
+    position = end
+    while position > 0:
+        if text[position - 1] in ")]":
+            depth = 0
+            while position > 0:
+                position -= 1
+                depth += {")": 1, "]": 1, "(": -1, "[": -1}.get(text[position], 0)
+                if depth == 0:
+                    break
+        elif OPERAND_CHARACTER.match(text[position - 1]):
+            position -= 1
+        elif text[position - 2:position] == "->":
+            position -= 2
+        else:
+            break
+    return position
+
+
+def operand_end(text, start):
+    """where the unary expression that begins at `start` ends."""
+    position = start + 1 if text[start:start + 1] == "-" else start
+    while position < len(text):
+        if text[position] in "([":
+            depth = 0
+            while position < len(text):
+                depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(text[position], 0)
+                position += 1
+                if depth == 0:
+                    break
+        elif OPERAND_CHARACTER.match(text[position]):
+            position += 1
+        elif text.startswith("->", position):
+            position += 2
+        else:
+            break
+    return position
+
+
+def standard_min_max(text):
+    """(text, count) with GNU C++'s `a <? b` (minimum) and `a >? b` (maximum) written as conditionals."""
+    count = 0
+    searched = 0
+    while (match := GCC_MIN_MAX.search(text, searched)) is not None:
+        left_end = len(text[:match.start()].rstrip())
+        right_start = match.end() + len(text[match.end():]) - len(text[match.end():].lstrip())
+        left_start = operand_start(text, left_end)
+        right_end = operand_end(text, right_start)
+        left, right = text[left_start:left_end], text[right_start:right_end]
+        if not left or not right or any(re.search(r"[\w\]]\s*\(", operand) for operand in (left, right)):  # a comment, or a call that would run twice: left alone
+            searched = match.end()
+            continue
+        conditional = "((%s %s %s) ? %s : %s)" % (left, match.group()[0], right, left, right)
+        text = text[:left_start] + conditional + text[right_end:]
+        searched = left_start
+        count += 1
+    return text, count
+
+
+def one_linkage(text):
+    """(text, count): a variable a unit declares `extern "C"` somewhere is declared so everywhere (whole-file units repeat the declarations of
+    their parts, which a host compiler refuses to see disagree)."""
+    count = 0
+    for name in set(re.findall(r'^extern "C" (?:[A-Za-z_]\w*[\s*]+)+(\w+)(?:\[\w*\])?;', text, re.MULTILINE)):
+        text, changed = re.subn(r"^extern ((?:[A-Za-z_]\w*[\s*]+)+%s(?:\[\w*\])?;)" % name, r'extern "C" \1', text, flags=re.MULTILINE)
+        count += changed
+    return text, count
+
+
+def standard_named_returns(text):
+    """(text, count) with GNU C++'s named return values written as a local that each return names."""
+    count = searched = 0
+    while (match := NAMED_RETURN.search(text, searched)) is not None:
+        if text[:match.start()].rstrip().endswith("#ifdef __mips__"):  # the console's form beside a host form of its own
+            searched = match.end()
+            continue
+        depth, position = 1, match.end()
+        while depth and position < len(text):
+            depth += {"{": 1, "}": -1}.get(text[position], 0)
+            position += 1
+        name = match.group("name")
+        body = re.sub(r"\breturn\s*;", "return %s;" % name, text[match.end():position - 1])
+        function = "%s%s%s\n{\n    %s %s;%s    return %s;\n}" % (
+            match.group("head"), match.group("type"), match.group("signature"), match.group("type"), name, body, name)
+        text = text[:match.start()] + function + text[position:]
+        count += 1
+    return text, count
+
 OPERATOR_NEW_SIZE = re.compile(r"\boperator new\(unsigned int (\w+)")
 GAME_MAIN = re.compile(r"^int main\(int (\w+), (?:int |char \*\*)(\w+)\)", re.MULTILINE)
 STAGEABLE_CLASSES = frozenset({sly2.CLASS_PLAIN, "helper-vu", "helper-mmi", "helper-system"})
@@ -120,6 +217,38 @@ ASM_LABEL = re.compile(r'(\bextern\b[^;{]*?)\basm\s*\(\s*"[\w.$]+"\s*\)')
 # so is the label of a function declaration that names the symbol it already has (`void LoadExplgFromBrx(EXPLG *, void *) __asm__("LoadExplgFromBrx");`)
 # (also a member's: `void Init(CPair *) asm("PairHandle_Init");` in a class; a statement such as `if (x) asm("sync");` is not one)
 FUNCTION_ASM_LABEL = re.compile(r'^([ \t]*)(?![ \t]*(?:if|while|for|else|return|do|switch)\b)([\w:<>,*&~=+\-\[\] \t]+\([^;{}]*\))[ \t]*(?:__asm__|asm)[ \t]*\([ \t]*"[\w.$]+"[ \t]*\)([ \t]*;)', re.MULTILINE)
+
+
+# what is not code but may hold a brace or the word `asm`: comments and string and character literals
+NOT_CODE = re.compile(r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'", re.DOTALL)
+FUNCTION_HEADER_END = re.compile(r"\)\s*(?:const\s*)?(?:return\s+\w+\s*;?\s*)?\Z")
+
+
+def without_functions_at(text, offsets):
+    """(text, count): each function whose body holds one of the offsets becomes a declaration, so the rest of a whole-file unit stays; the link
+    reports the function missing (a trap when it is called) unless the host defines it."""
+    masked = NOT_CODE.sub(lambda match: re.sub(r"[^\n]", " ", match.group(0)), text)
+    open_braces, bodies, header_start = [], [], 0
+    for match in re.finditer(r"[{};]", masked):
+        position = match.start()
+        if match.group() == "{":
+            open_braces.append((position, bool(FUNCTION_HEADER_END.search(masked[header_start:position]))))
+        elif match.group() == "}" and open_braces:
+            start, is_function = open_braces.pop()
+            # a control statement's brace also follows `)`, but sits inside a function: only the outermost such block is a body
+            if is_function and any(start < offset < position for offset in offsets) and not any(function for _, function in open_braces):
+                bodies.append((start, position + 1))
+        header_start = position + 1
+    for start, end in reversed(bodies):
+        text = text[:start].rstrip() + ";" + text[end:]
+    return text, len(bodies)
+
+
+def without_assembly_functions(text):
+    """(text, count): the functions with assembly of their own (a VU0 microprogram's registers, held in `register ... asm("vf1")` locals) left out."""
+    masked = NOT_CODE.sub(lambda match: re.sub(r"[^\n]", " ", match.group(0)), text)
+    # the labels (`register QW x asm("vf1")`) are inside string literals' quotes, so the word itself is what the mask keeps
+    return without_functions_at(text, [match.start() for match in LOCAL_ASSEMBLY.finditer(masked)])
 
 
 def without_asm_labels(text):
@@ -196,6 +325,12 @@ def with_stageable_handlers(classified):
     return [(row, "plain" if row["name"] in HOST_STAGEABLE_HANDLERS else name) for row, name in classified]
 
 
+def holds_assembly(text):
+    """whether a unit is left out for its assembly: some is outside its functions, or no function is left once those with assembly are."""
+    remaining, count = without_assembly_functions(without_asm_labels(width_debt.without_comments(text)))
+    return bool(LOCAL_ASSEMBLY.search(remaining)) or (count > 0 and re.search(r"\)\s*(?:const\s*)?\{", remaining) is None)
+
+
 def select_files(classified, read_source):
     """({file: functions}, {file: reason}) from [(row, class)]: the files to stage and the ones left out."""
     classes = collections.defaultdict(set)
@@ -207,7 +342,7 @@ def select_files(classified, read_source):
     for file, names in sorted(classes.items()):
         if not names <= STAGEABLE_CLASSES:
             left_out[file] = REASON_NOT_STAGEABLE
-        elif LOCAL_ASSEMBLY.search(without_asm_labels(width_debt.without_comments(read_source(file)))):
+        elif holds_assembly(read_source(file)):
             left_out[file] = REASON_LOCAL_ASSEMBLY
         else:
             staged[file] = functions[file]
@@ -248,14 +383,14 @@ TYPED_EDITS = {
         (r"\b(" + ALLOCATOR_VARIABLES + r")_1AE[0-9A-F]{3}\b", r"\1", 4),
         (r"\(sptr\)&D_0047220F & ~0xF", "(sptr)sly2_host_heap_begin() & ~0xF", 1),
         # retail's own malloc and free are stubs (0 and nothing): on a host they would replace the C library's for the whole program
-        (r'extern "C" \{\ns32 malloc\(void\) \{\n    return 0;\n\}\n\}\n', "", 1),
+        (r'extern "C" \{\ns32 malloc\(unsigned int cb\) \{\n    return 0;\n\}\n\}\n', "", 1),
         (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
     # PrimeSlotheap takes the slot heap as an `s32` and calls PvAllocSlotheapImpl without it (retail's a0 is still the heap): a pointer truncated to
     # 32 bits on a host, and a call with no argument.
     "util-alo/CreateSlotheapSwAlign_file.cpp": [
-        (r"s32 FreeSlotheapPv\(s32, s32\);[^\n]*", "void FreeSlotheapPv(SLOTHEAP *, void **);", 1),
+        (r"void FreeSlotheapPv\(s32, s32\);[^\n]*", "void FreeSlotheapPv(SLOTHEAP *, void **);", 1),
         (r"s32 PvAllocSlotheapImpl\(\);[^\n]*", "char *PvAllocSlotheapImpl(SLOTHEAP *);", 1),
         (r"void PrimeSlotheap\(s32 arg0\) \{\n    FreeSlotheapPv\(arg0, PvAllocSlotheapImpl\(\)\);",
          "void PrimeSlotheap(SLOTHEAP *arg0) {\n    FreeSlotheapPv(arg0, (void **)PvAllocSlotheapImpl(arg0));", 1),
@@ -285,8 +420,8 @@ TYPED_EDITS = {
     ],
     # The matrix inversions take their two matrices as `s32`: a pointer truncated to 32 bits on a host. FInvertMatrix is the host's (backfills.h).
     "jsg/FInvertMatrix3_file.cpp": [
-        (r"s32 FInvertMatrix__FiPfT1\(s32, s32, s32, s32\);", "s32 FInvertMatrix__FiPfT1(s32, s32, void *, void *);", 1),
-        (r"void FInvertMatrix3__FP7MATRIX3T0\(s32 arg0, s32 arg1\)", "void FInvertMatrix3__FP7MATRIX3T0(void *arg0, void *arg1)", 1),
+        (r"s32 FInvertMatrix__FiPfT1\(s32, s32, s32, s32\);", 'extern "C" int FInvertMatrix__FiPfT1(int, int, float *, float *);', 1),
+        (r"(\w+) FInvertMatrix3__FP7MATRIX3T0\(s32 arg0, s32 arg1\)", r"\1 FInvertMatrix3__FP7MATRIX3T0(void *arg0, void *arg1)", 1),
         (r"void FInvertMatrix4__FP7MATRIX4T0\(s32 arg0, s32 arg1\)", "void FInvertMatrix4__FP7MATRIX4T0(void *arg0, void *arg1)", 1),
     ],
     # The stream's decompression window (func_001179D8's second argument, the word at 0x24) is the console's scratchpad address, 0x70000000, which a host
@@ -454,7 +589,14 @@ TYPED_EDITS = {
     # vtable pointer on a host.
     # The world reserves the save variables' symbol table as 0xDC bytes: 53 four-byte bucket pointers, a count and a pointer. A host's SYMTAB (SymidFindSymtab's
     # own view, src/new_1d7780) holds eight-byte pointers: 0x1B8 bytes, which written over the world's next fields (the tasks' list).
+    # memset is declared with retail's 32-bit size, which the units repeat (kept for them); the host modules (C++20) take the host's own
+    "include/sly2.h": [
+        (r'#ifdef __cplusplus\nextern "C" void \*memset\(void \*, int, unsigned int\);',
+         '#if __cplusplus >= 202002L\n#include <string.h>\n#elif defined(__cplusplus)\nextern "C" void *memset(void *, int, unsigned int);', 1),
+    ],
     "include/sw.h": [
+        # TGT::Clear's memset is declared with retail's 32-bit size, which conflicts with a host's
+        (r'(extern "C" void \*memset\(void \*, int, unsigned int\);)([^\n]*)', r"\n#if __cplusplus >= 202002L\n#include <string.h>\n#else\n\1\n#endif", 1),
         (r"u8 symtab\[0xDC\];", "#ifdef __mips__\n    u8 symtab[0xDC];\n#else\n    u8 symtab[0x1C0]; /* a host's SYMTAB: 53 pointers, a count and a pointer */\n#endif", 1),
     ],
     # InitSymtab sizes the entry array as 16 bytes an entry (retail's SYMENTRY: a hash and three 4-byte words); a host's holds two pointers.
@@ -490,19 +632,6 @@ TYPED_EDITS = {
     "new_1942f0/StartJmpDirectionAseg_file.cpp": [
         (r"\nextern QW g_2a2dd0;\n", '\nextern "C" QW g_2a2dd0;\n', 1),
     ],
-    # LoadSwObjectsFromBrx reads an object's vtable at retail's 0xC through a local view and calls its slot 14 with the delta added: a host object has
-    # its C++ vptr at 0 and LO declares the slot (LoadFromBrx). The first member of a class 0x84 or 0x85 object sits right after the LO (retail 0x50).
-    "new_13f888/LoadSwObjectsFromBrx.cpp": [
-        (r'#include "bis.h"\n', '#include "bis.h"\n#include "lo.h"\n#include "sw.h"\n', 1),
-        # the world through a retail-offset view (pcnodeRoot 0x3F0C, iwlLoading 0x3F10): the real members, and the clone path's root as a pointer
-        (r"struct SW_13FB40 \{ char pad\[0x3F0C\]; int pcnodeRoot; int iwlLoading; \};", "typedef struct SW SW_13FB40;", 1),
-        (r"void \*PcnodeFindOrAddClonePath\(int pcnode, int c, int \*acloneid\);", "void *PcnodeFindOrAddClonePath(void *pcnode, int c, int *acloneid);", 1),
-        (r"B_003DD490\.iwlLoading", "B_003DD490.field_0x3F10", 1),
-        (r"B_003DD490\.pcnodeRoot", "B_003DD490.pscopeDefault", 1),
-        (r"plo->field_0x50 = 1;", "*(int *)((char *)plo + sizeof(LO)) = 1;", 1),
-        (r"plo->pvtlo->pfnLoadFromBrx\(\(int \*\)plo \+ plo->pvtlo->delta, pbis\);", "((LO *)plo)->LoadFromBrx(pbis);", 1),
-        (r"plo->pvtlo->pfnLoadFromBrx\(\(char \*\)plo \+ plo->pvtlo->delta, pbis\);", "((LO *)plo)->LoadFromBrx(pbis);", 1),
-    ],
     # The bitmap (BMP) and palette (CLUT, PALETTE) records hold a pointer after their first 0x14 and 0xC bytes (the stream fills the part before it): a host
     # widens that slot to 8 bytes, so what follows moves up (the BMP's quadword count to 0x20 and TEX0 to 0x28, the palette's count to 0x18 and TEX2 to 0x20; BMP
     # is 0x30 bytes, CLUT and PALETTE 0x28) and every view and every stride of the tables agrees with it.
@@ -529,16 +658,6 @@ TYPED_EDITS = {
     # SHD is wider on a host (pointers in it): its table is allocated by size, not by retail's 0x2C.
     "shd/LoadShadersFromBrx.cpp": [
         (r"B_003DCFE8 \* 0x2C;", "B_003DCFE8 * (int)sizeof(SHD);", 1),
-    ],
-    # AdjustSoMomint (a near-miss draft) reads the object's physics block through a local retail-layout view of SO (pphys at 0xE8): the shared types.
-    "so/AdjustSoMomint__FP2SOf.cpp": [
-        (r"struct PHYS \{ MATRIX3Q momint; MATRIX3 inverse; \};\nstruct SO \{ char pad\[0xE8\]; PHYS \*phys; \};",
-         '#include "so.h"\n#include "phys.h"\nstatic inline MATRIX3Q *MomintOf(PHYS *phys) { return (MATRIX3Q *)phys; }', 1),
-        (r"so->phys\b", "so->pphys", 3),
-        (r"&phys->momint", "MomintOf(phys)", 1),
-        (r"phys->momint = copy;", "*MomintOf(phys) = copy;", 1),
-        (r"\(MATRIX3 \*\)&so->pphys->momint, &so->pphys->inverse", "(MATRIX3 *)MomintOf(so->pphys), (MATRIX3 *)&so->pphys->matTorqueScale", 1),
-        (r"memset\(&so->pphys->inverse,", "memset(&so->pphys->matTorqueScale,", 1),
     ],
     # RefSetArgsFromSplice returns its CRef by value to every binding (refsplice.h); a host passes that result's address in x8, not as a first argument,
     # so the definition returns it by value too.
@@ -659,7 +778,7 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"    u8 unknown_0x1C4\[0x14\];\n", "    u8 unknown_0x1C4[0xC];\n    DLE dleGroup;  /* the entry in SW::dlObstacleGroup (retail's 0x1D0) */\n    u8 unknown_0x1D4[0x4];\n", 1),
         (r"(extern \"C\" OBSTACLEGROUP \*PloNew\(int, int, int, int\);)", r'\1\nextern "C" const int sly2_host_obstaclegroup_link = (int)__builtin_offsetof(OBSTACLEGROUP, dleGroup);', 1),
         (r"s32 AddLoHierarchy\(\);", "s32 AddLoHierarchy(void *);", 1),
-        (r"s32 AppendDlEntry\(s32 \*, s32\);", "s32 AppendDlEntry(s32 *, void *);", 1),
+        (r"void AppendDlEntry\(s32 \*, s32\);", "void AppendDlEntry(s32 *, void *);", 1),
         (r"void Obstacle_AddLoHierarchy\(s32 arg0\) \{\n    AddLoHierarchy\(\);", "void Obstacle_AddLoHierarchy(void *arg0) {\n    AddLoHierarchy(arg0);", 1),
         (r'extern "C" void RemoveLoHierarchy\(\);', 'extern "C" void RemoveLoHierarchy(void *);', 1),
         (r"    RemoveLoHierarchy\(\);\n    group = obstacle->group;", "    RemoveLoHierarchy(obstacle);\n    group = obstacle->group;", 1),
@@ -707,13 +826,13 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
          '};\ntypedef char check_EMITTER_C_view[(__builtin_offsetof(EMITTER, ensured) == 0x130) ? 1 : -1]; /* the C view of EMITTER starts its words there */\n#else\nstruct EMITTER {\n    u8 unknown_0x0[0x130];\n    /* 0x130 */ s32 ensured;', 1),
     ],
     "missile-proxy/missile_proxy_12eb48.cpp": [
-        (r"s32 func_001A6CA8\(s32, s32\);", "s32 func_001A6CA8(void *, s32);", 1),
+        (r"void func_001A6CA8\(s32, s32\);", "void func_001A6CA8(void *, s32);", 1),
         (r"void func_0012EB48\(s32 arg0\) \{", "void func_0012EB48(void *arg0) {", 1),
     ],
     # The object starts its first field (retail's 0xE0, where XFM ends) with the object as the argument: its place in a host's XFMOBJECT, not a sum.
     "button/InitXfmObject_file.cpp": [
-        (r"s32 InitXfm\(\);", "s32 InitXfm(void *);", 1),
-        (r"s32 bevy_player_p6_182c70\(s32\);", "s32 bevy_player_p6_182c70(void *);", 1),
+        (r"void InitXfm\(\);", "void InitXfm(void *);", 1),
+        (r"void bevy_player_p6_182c70\(s32\);", "void bevy_player_p6_182c70(void *);", 1),
         (r"void InitXfmObject\(s32 arg0\) \{\n    InitXfm\(\);\n    bevy_player_p6_182c70\(arg0 \+ 0xE0\);\n\}\n", "", 1),
         (r'extern "C" void PostLoLoad\(\);\n',
          'extern "C" void InitXfmObject(void *arg0) {\n    InitXfm(arg0);\n    bevy_player_p6_182c70((char *)arg0 + __builtin_offsetof(XFMOBJECT, unknown_0xE0));\n}\n\nextern "C" void PostLoLoad();\n', 1),
@@ -771,16 +890,9 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"(CBinaryInputStream_Read_thunk\(pbis, 0x10, ppalette\);\n)", r"\1    ppalette->pdata = (unsigned *)(sptr) * (unsigned *)((char *)ppalette + 0xC);\n", 1),
     ],
     # The drafts of the two id table adders store an entry's address in an `int` slot; the host's tables (InitIdHashTables) hold pointers.
-    "new_1ed1a8/AddToIdTableA_1ed470.cpp": [
-        (r"extern int \*B_003DD010;", "extern int **B_003DD010;", 1),
-        (r"int \*slot = &B_003DD010\[index\];", "int **slot = &B_003DD010[index];", 1),
-        (r"\*slot = \(int\)bmp;", "*slot = (int *)bmp;", 1),
-    ],
-    "new_1ed1a8/AddToIdTableB_1ed560.c": [
-        (r"extern int \*B_003DD018;", "extern int **B_003DD018;", 1),
-        (r"    int \*slot;", "    int **slot;", 1),
-        (r"slot = \(__typeof__\(&\(B_003DD018\)\[0\]\)\)\(\(index\) \* sizeof\(\(B_003DD018\)\[0\]\) \+ \(unsigned\)\(B_003DD018\)\);", "slot = &B_003DD018[index];", 1),
-        (r"\*slot = \(int\)entry;", "*slot = entry;", 1),
+    # the unit's host form declares the second id table as entry pointers, and AddToIdTableB still stores an int in it
+    "new_1ed1a8/new_1ed1a8_1ed3a8.c": [
+        (r"B_003DD018\[index\] = \(int\)entry;", "B_003DD018[index] = entry;", 2),
     ],
     # Retail reads the reference count of a null block (address 0 is readable on the console, and holds a word below 2): the emitter has no block yet.
     "suv-end/fun_002590f0.cpp": [
@@ -821,8 +933,8 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     ],
     # The setter takes the emitter as an `int`, which cuts a host pointer to 32 bits.
     "suv-end/SetSuvSuvgk.cpp": [
-        (r"void func_00259330\(int, int\);", "void func_00259330(void *, int);", 1),
-        (r"void func_002593B8\(int, int\);", "void func_002593B8(void *, int);", 1),
+        (r"struct EMITPARAMS \*func_00259330\(int, int\);", "struct EMITPARAMS *func_00259330(void *, int);", 1),
+        (r"struct EMITPARAMS \*func_002593B8\(int, int\);", "struct EMITPARAMS *func_002593B8(void *, int);", 1),
         (r"void SetSuvSuvgk\(int arg0, int arg1\)", "void SetSuvSuvgk(void *arg0, int arg1)", 1),
     ],
     # The loader keeps its own views of the emitter and its block (`u8 unknown_0x0[0xE4]; EMITB *pemitb;`): the block pointer sits at 0xE4 only on the console.
@@ -1003,7 +1115,6 @@ TYPED_EDITS["include/vifunpacktable.h"] = [
     (r"u8 unknown_0x0\[0x20\];\n    /\* 0x20 \*/ VIFUNPACKENTRY \*aentry;", "u8 unknown_0x0[0x28];\n    /* 0x28 on the host (SHD::apart) */ VIFUNPACKENTRY *aentry;", 1),
 ]
 TYPED_EDITS["new_167320/LoadGlobsetBndTreeFromBrx_file.cpp"].extend([
-    (r"struct SHD_16CAA0 \{ u8 unknown_0x0\[0x1C\]; int cslot; \};", "struct SHD_16CAA0 { u8 unknown_0x0[0x20]; int cslot; };", 1),
     (r"struct REC2 \{ u8 unknown_0x0\[0x10\]; int detached; /\* reader: DMAS_DetachCopyPermanent destination \*/ u8 unknown_0x14\[4\]; ENTRY \*arr; \};",
      "struct REC2 { u8 unknown_0x0[0x18]; void *detached; ENTRY *arr; };", 1),
     (r"char vifs\[0x30\];", "char vifs[0x40] __attribute__((aligned(8)));", 1),
@@ -1016,14 +1127,6 @@ TYPED_EDITS["vifs/__4VIFS_file.cpp"] = TYPED_EDITS.get("vifs/__4VIFS_file.cpp", 
     (r'extern "C" void CBinaryInputStream_Read_thunk\(void \*stream, s32, s32\);', 'extern "C" void CBinaryInputStream_Read_thunk(void *stream, s32, void *);', 1),
     (r"    s32 sp0;\n    s32 sp4;\n\n    UnpackHelper__4VIFS3UPKiiPiPPUi\(thisVifs, upk, arg2, arg4, &sp0, \(u32 \*\*\)&sp4\);\n    CBinaryInputStream_Read_thunk\(stream, sp0, sp4\);",
      "    s32 sp0;\n    void *sp4;\n\n    UnpackHelper__4VIFS3UPKiiPiPPUi(thisVifs, upk, arg2, arg4, &sp0, (u32 **)&sp4);\n    CBinaryInputStream_Read_thunk(stream, sp0, sp4);", 1),
-]
-# The skinned glob loader: its VIFS and GIFS are the host's 0x40 bytes (vptr first, pbBase and pbCur as pointers), and the glob entry keeps the entry array
-# in its second spare 8-byte slot (32), as the streamed loader's view.
-TYPED_EDITS["new_167320/LoadGlobSkinnedFromBrx.cpp"] = TYPED_EDITS.get("new_167320/LoadGlobSkinnedFromBrx.cpp", []) + [
-    (r"struct GLOBI \{ char pad0\[0x18\]; ENTRY \*aentry; \};", "struct GLOBI { char pad0[0x20]; ENTRY *aentry; };", 1),
-    (r"char vifs\[0x30\];", "char vifs[0x40] __attribute__((aligned(8)));", 1),
-    (r"struct \{ int w0; unsigned pqwStart; int w8; unsigned pqwCur; char pad10\[0x20\]; \} gifs;",
-     "struct { void *vptr; char *pbMax; char *pqwStart; char *pbCnt; char *pqwCur; char pad28[0x18]; } gifs;", 1),
 ]
 TYPED_EDITS["new_167320/LoadGlobsetFromBrx.cpp"] = TYPED_EDITS.get("new_167320/LoadGlobsetFromBrx.cpp", []) + [
     (r"PvAllocSwClear\(pglobset->cpsaa \* 4\)", "PvAllocSwClear(pglobset->cpsaa * (int)sizeof(SAA *))", 1),
@@ -1041,7 +1144,7 @@ TYPED_EDITS["emitter-font/PdlFromSwOid_file.cpp"] = TYPED_EDITS.get("emitter-fon
 TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] = TYPED_EDITS.get("so-sm/so_sm_1f77c0.cpp", []) + [
     (r"s32 PloFindSwObject_thunk\(s32 \*, s32, s32, s32\); /\* extern \*/", "void *PloFindSwObject_thunk(void *, s32, s32, void *); /* extern */", 1),
     (r"s32 PloNew\(s32, s32, s32, s32\);     /\* extern \*/", "void *PloNew(s32, void *, s32, s32);     /* extern */", 1),
-    (r"void func_001F7B98\(s32 arg0\) \{\n    if \(PloFindSwObject_thunk\(&B_003DD490, 2, 0x187, arg0\) == 0\) \{\n        PloNew\(0x12, arg0, 0x187, -1\);\n    \}\n\}",
+    (r"s32 func_001F7B98\(s32 arg0\) \{\n    s32 plo = PloFindSwObject_thunk\(&B_003DD490, 2, 0x187, arg0\);\n    if \(plo == 0\) \{\n        plo = PloNew\(0x12, arg0, 0x187, -1\);\n    \}\n    return plo;\n\}",
      "void *func_001F7B98(void *arg0) {\n    void *plo = PloFindSwObject_thunk(&B_003DD490, 2, 0x187, arg0);\n    if (plo == 0) {\n        plo = PloNew(0x12, arg0, 0x187, -1);\n    }\n    return plo;\n}", 1),
 ]
 # An act's clone: the act's own vtable table keeps retail's words as pointers (slot k: delta at 16k, function at 16k + 8: the clone's slot 6 is at 0x60),
@@ -1068,7 +1171,7 @@ TYPED_EDITS["new_258658/fun_00258b38.cpp"] = TYPED_EDITS.get("new_258658/fun_002
 # The missile family's loader passes the object and the stream on (retail's registers carried them), the property list by address.
 TYPED_EDITS["ac-rog/InitMissile_file.cpp"] = TYPED_EDITS.get("ac-rog/InitMissile_file.cpp", []) + [
     (r"s32 CSo_LoadFromBrx\(\);( *)/\* extern \*/", "extern \"C\" s32 CSo_LoadFromBrx(void *, void *);\\1/* extern */", 1),
-    (r"s32 SetSoProperties\(s32, s32, s32 \*\);( *)/\* extern \*/", "extern \"C\" void SetSoProperties(void *, s32, void *);\\1/* extern */", 1),
+    (r"void SetSoProperties\(s32, s32, s32 \*\);( *)/\* extern \*/", "extern \"C\" void SetSoProperties(void *, s32, void *);\\1/* extern */", 1),
     (r"void func_001B1E00\(s32 arg0\) \{\n    CSo_LoadFromBrx\(\);\n    SetSoProperties\(arg0, 1, &D_002C0258\);",
      "void func_001B1E00(void *pso, void *pbis) {\n    CSo_LoadFromBrx(pso, pbis);\n    SetSoProperties(pso, 1, (void *)&D_002C0258);", 1),
 ]
@@ -1089,7 +1192,7 @@ TYPED_EDITS["tn-screen/LoadGadgetObjFromBrx.c"] = TYPED_EDITS.get("tn-screen/Loa
 ]
 # The step hull clone has a host version (host/geom_services.cpp): the draft keeps retail's 32-bit views of the step and its geoms.
 TYPED_EDITS["new_203790/CloneStepHullGeom.cpp"] = TYPED_EDITS.get("new_203790/CloneStepHullGeom.cpp", []) + [
-    (r'extern "C" void CloneStepHullGeom\(HULLSTEP \*pstep, HULLGEOM \*pgeomSource\)', 'extern "C" void CloneStepHullGeomRetailLayout(HULLSTEP *pstep, HULLGEOM *pgeomSource)', 1),
+    (r'extern "C" void CloneStepHullGeom\(STEP \*pstep, GEOM \*pgeomSource\)', 'extern "C" void CloneStepHullGeomRetailLayout(STEP *pstep, GEOM *pgeomSource)', 1),
 ]
 # The cloth's vertex set copy is a mesh block, 0x30 bytes on the host (CloneGeom reads its edge words).
 TYPED_EDITS["so-sm/CloneCloth.cpp"] = TYPED_EDITS.get("so-sm/CloneCloth.cpp", []) + [
@@ -1149,6 +1252,53 @@ for _thunk in ("2599f0", "259a00", "259a10", "259a20", "259a30", "259a40", "259a
 
 
 
+# Units with entries of the constructor list: every one has to compile, or the program stops before the game's main. Each edit below is a pointer
+# retail holds in 32 bits, or a signature a whole-file unit declares two ways.
+for _file, _edits in {
+        "new_14d1d0/new_14d1d0_14d470.cpp": [(r"\(unsigned int\)pcm\b", "(sptr)pcm", 2)],
+        "light-stepguard/RemoveLightFromSw_file.cpp": [(r"\(\(int\)pdmas->pwCur & 0xF\)", "((sptr)pdmas->pwCur & 0xF)", 1)],
+        "new_1d54b8/InitRenderNodeStack_file.cpp": [
+        (r"pso->grfSw = \(u32\)pgrfentry \| 0x80;", "pso->pgrfentry = (GRFENTRY *)((sptr)pgrfentry | 0x80);", 1),
+    ],
+        "stepguard-jsg/AddJsgContext_file.cpp": [(r"\(u32\)pseqnode\)", "(sptr)pseqnode)", 2)],
+        "font/PglyffFromCh_file.cpp": [
+        (r"s32 start;(\s+/\* the text, a pointer held in an s32 \*/)", r"sptr start;\1", 1),
+        (r"s32 cur;(\s+/\* the cursor in it \*/)", r"sptr cur;\1", 1),
+        (r"\(s32\)\(pch \+ 1\)", "(sptr)(pch + 1)", 1),
+        (r"(__9CRichTextPcP5CFont\(CRichText \*richText, )s32 text,", r"\1sptr text,", 1),
+    ],
+        "include/dzg.h": [(r"s32 axp;", "sptr axp;", 1), (r"s32 apso;", "sptr apso;", 1)],
+        "dmas-dzg/InitDzg_file.cpp": [(r"int cxp, int axp, int cso, int apso\)", "int cxp, sptr axp, int cso, sptr apso)", 1)],
+        "new_1f88d8/SolveSw_file.cpp": [
+        (r"int cxp, int axp, int cso, int apso\);", "int cxp, sptr axp, int cso, sptr apso);", 1),
+        (r"InitDzg\(&dzg, cxp, \(int\)axp, cso, \(int\)apso\);", "InitDzg(&dzg, cxp, (sptr)axp, cso, (sptr)apso);", 1),
+    ],
+        "sw/FreeSwMqList_file.cpp": [(r"(void PxpAdd\(SW \*, GEOM \*, GEOM \*, QW, QW, float, int, )int, int, XP \*\*\);", r"\1sptr, sptr, XP **);", 1)],
+        "cnvo-steppipe/bevy_player_p15_binoc_default_file.cpp": [
+        (r'extern "C" void func_0019D948\(\);', 'struct BINOCHUD_19D948;\nextern "C" void func_0019D948(BINOCHUD_19D948 *);', 1),
+        (r"func_0019D948\(\);\n    int previous", "func_0019D948((BINOCHUD_19D948 *)phud);\n    int previous", 1),
+    ],
+    # the filter is a function, passed where the declaration says `void *`
+        "new_1942f0/StartJmpDirectionAseg_file.cpp": [(r"(FFindJtObstruction_19B110\(pjmp, dt, )(FFilterOxa|func_0019B0A8_19B110),", r"\1(void *)\2,", 7)],
+    # VU0 microprogram 0x60 (include/microprograms.h): the 4x4 product. The port's general product is vu0_services' (the matrix first, then the parent).
+        "jsg/FInvertMatrix3_file.cpp": [
+        (r"(FInvertMatrix__FiPfT1\(4, [34], )arg0, arg1\)", r"\1(float *)arg0, (float *)arg1)", 2),
+        (r"    LoadProductFirst\(first\.row\[0\].*\n    LoadProductSecond\(.*\n    StartProduct\(\);\n    FinishProduct\(.*\n",
+         "    c169AC8__ml__FRC7MATRIX4T0(&__ret, &first, &second);\n", 1),
+        (r'(extern "C" MATRIX4 c11C168__ml__FRC7MATRIX4T0\()', r'extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);\n\1', 1),
+    ],
+        "alo-lo/bevy_physics_driven_22de88.cpp": [
+        (r"        LoadProductFirst\(parent\.row\[0\].*\n        LoadProductSecond\(.*\n        StartProduct\(\);\n",
+         "        c169AC8__ml__FRC7MATRIX4T0(&world, &pxf->mat, &parent);\n", 1),
+        (r"        FinishProduct\(&world\.row\[0\].*\n", "", 1),
+        (r"(/\* product of two transforms)", r'extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);\n\1', 1),
+    ],
+        "button-cd/fun_0014aa30.cpp": [(r"(?m)^struct LM \{ float gMin; float gMax; \};\n", '#include "lm.h"\n', 1)],
+        "new_167320/LoadGlobsetBndTreeFromBrx_file.cpp": [(r"(?m)^extern s32 g_2deb50;", 'extern "C" s32 g_2deb50;', 2)],
+}.items():
+    TYPED_EDITS[_file] = TYPED_EDITS.get(_file, []) + _edits
+
+
 def apply_typed_edits(text, relative):
     """(text, edits applied): the file with its TYPED_EDITS, or unchanged and 0 when one of them does not match as often as it must."""
     edits = TYPED_EDITS.get(relative)
@@ -1193,7 +1343,11 @@ def placeholder_data(text, relative):
 # two conventions for these and one symbol cannot serve both: a unit that declares the by-value form calls InvertMatrix4AffineByValue.
 # The same holds for any function that returns a matrix of quadwords by value: retail passes the result's address in the first argument
 # register, an arm64 host in x8. The by-value declarations name the host's wrapper (backfills.h), the pointer ones keep the game's function.
-BY_VALUE_RETURNS = (("(?:MATRIX4|M4)", "InvertMatrix4Affine"), ("MATRIX3Q", "LoadRotateMatrixRad"))
+BY_VALUE_RETURNS = (("(?:MATRIX4|M4)", "InvertMatrix4Affine"), ("MATRIX3Q", "LoadRotateMatrixRad"),
+                    ("MATRIX3Q", "LoadRotateMatrix"), ("MATRIX3Q", "LoadRotateMatrixEuler__FP6VECTORP7MATRIX3"),
+                    ("(?:MATRIX3Q|MATRIX3)", "LoadRotateMatrixPanTilt"), ("(?:MATRIX3Q|MATRIX3)", "LoadLookAtMatrix"),
+                    ("(?:MATRIX3Q|MATRIX3|M4)", "ConvertXfMat"), ("MATRIX4", "GetXfLocalRateMatrix"), ("(?:MATRIX4|MATRIX44)", "func_0011C288"),
+                    ("MATRIX4", "func_0022D148"))
 BY_VALUE_DECLARATIONS = tuple((re.compile(r"^(?:extern \"C\" )?%s\s+%s\(" % (type_name, name), re.MULTILINE), re.compile(r"\b%s\b" % name), name)
                               for type_name, name in BY_VALUE_RETURNS)
 
@@ -1203,6 +1357,10 @@ def inverse_by_value(text):
     total = 0
     for declaration, name_pattern, name in BY_VALUE_DECLARATIONS:
         if declaration.search(text) is not None:
+            # the wrapper is a C function whatever the caller's parameter types; the unit that defines the pointer form keeps it
+            if re.search(r"^[^\n;=]*\*\s*%s\([^;{]*\)\s*\{" % name, text, re.MULTILINE):
+                continue
+            text = re.sub(r'^(?!extern "C")(?:extern )?(?=%s\s+%s\()' % (dict((n, t) for t, n in BY_VALUE_RETURNS)[name], name), 'extern "C" ', text, flags=re.MULTILINE)
             text, count = name_pattern.subn(name + "ByValue", text)
             total += count
     return text, total
@@ -1372,10 +1530,15 @@ def adapt_unit(text, relative):
     text, count = inverse_by_value(text)
     if count:
         counts["by-value matrix inverse"] = count
-    text, count = GCC_MIN_MAX.subn(lambda match: "((%s %s %s) ? %s : %s)" % (
-        match.group(1), "<" if match.group(2) == "<?" else ">", match.group(3), match.group(1), match.group(3)), text)
+    text, count = one_linkage(text)
+    if count:
+        counts["declarations given C linkage"] = count
+    text, count = standard_min_max(text)
     if count:
         counts["gcc min and max"] = count
+    text, count = standard_named_returns(text)
+    if count:
+        counts["gcc named return values"] = count
     text, count = EMPTY_POLL.subn(r"\1 { sly2_host_poll(); }", text)
     if count:
         counts["empty poll loops"] = count
@@ -1797,6 +1960,9 @@ def stage(source, out, classified):
             destination.write_text(chain_units[file])
             unit_rewrites["chain factories"] += 1
             continue
+        edited, count = without_assembly_functions(edited)
+        if count:
+            unit_rewrites["functions of assembly left out"] += count
         edited = prefix_asm_labels(edited)
         if file in plain_factories:
             edited, count = host_factory(edited, lengths)

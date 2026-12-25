@@ -41,6 +41,10 @@ class SelectionTest(unittest.TestCase):
         _, left_out = self.select([(row("a.cpp"), "plain")], {"a.cpp": 'float f() { asm volatile("sqrt.s"); }'})
         self.assertEqual(left_out, {"a.cpp": stage_sly2.REASON_LOCAL_ASSEMBLY})
 
+    def test_a_file_with_one_function_of_assembly_keeps_its_others(self):
+        staged, _ = self.select([(row("a.cpp"), "plain")], {"a.cpp": 'void f() { asm volatile("sync"); }\nvoid g() { }\n'})
+        self.assertEqual(staged, {"a.cpp": 1})
+
     def test_assembly_in_a_comment_does_not_count(self):
         staged, _ = self.select([(row("a.cpp"), "plain")], {"a.cpp": "/* an asm helper */ int x;\n// asm\n"})
         self.assertEqual(staged, {"a.cpp": 1})
@@ -89,6 +93,27 @@ class RewriteTest(unittest.TestCase):
     def test_a_unit_that_passes_two_pointers_keeps_the_inverse_name(self):
         text, count = stage_sly2.inverse_by_value("void InvertMatrix4Affine(float *, float *);\n")
         self.assertEqual(count, 0)
+
+    def test_gnu_minimum_and_maximum_of_expressions_become_conditionals(self):
+        text, count = stage_sly2.standard_min_max("x = a->b[1] <? c[d]; y = e >? (g - h);")
+        self.assertEqual((text, count), ("x = ((a->b[1] < c[d]) ? a->b[1] : c[d]); y = ((e > (g - h)) ? e : (g - h));", 2))
+
+    def test_a_named_return_value_becomes_a_local_that_every_return_names(self):
+        text, count = stage_sly2.standard_named_returns("M f(int s) return r;\n{\n    if (s) { return; }\n}\n")
+        self.assertEqual((text, count), ("M f(int s)\n{\n    M r;\n    if (s) { return r; }\n    return r;\n}\n", 1))
+
+    def test_the_consoles_named_return_beside_a_host_form_is_left_alone(self):
+        source = "#ifdef __mips__\nM f(int s) return r\n{\n#else\nM f(int s)\n{\n#endif\n}\n"
+        self.assertEqual(stage_sly2.standard_named_returns(source), (source, 0))
+
+    def test_a_variable_with_c_linkage_somewhere_has_it_everywhere(self):
+        text, count = stage_sly2.one_linkage('extern int g;\nextern "C" int g;\n')
+        self.assertEqual((text, count), ('extern "C" int g;\nextern "C" int g;\n', 1))
+
+    def test_a_function_of_assembly_becomes_a_declaration_and_the_others_stay(self):
+        text, count = stage_sly2.without_assembly_functions(
+            'void a(int x)\n{\n    if (x) {\n        register int r asm("vf1");\n    }\n}\nvoid b() { c(); }\n')
+        self.assertEqual((text, count), ("void a(int x);\nvoid b() { c(); }\n", 1))
 
     def test_address_integers_become_pointer_wide_and_assertion_macros_are_defined(self):
         text = stage_sly2.widen_address_integers(TYPES)
@@ -280,7 +305,7 @@ class TypedEditsTest(unittest.TestCase):
                 'extern "C" char *g_2f6384_1AE168;\nextern "C" char *g_2f6388_1AE168;\nextern "C" char *g_2f6380_1AE300;\n'
                 'extern "C" int g_2f639c_1AE3D8;\n'
                 'extern "C" void func_001AE168(void) {\n    char *base = (char *)((sptr)&D_0047220F & ~0xF);\n}\n'
-                'extern "C" {\ns32 malloc(void) {\n    return 0;\n}\n}\n'
+                'extern "C" {\ns32 malloc(unsigned int cb) {\n    return 0;\n}\n}\n'
                 'extern "C" {\nvoid free(void) {\n\n}\n}\n')
         edited, applied = stage_sly2.apply_typed_edits(text, stage_sly2.ALLOCATOR_FILE)
         self.assertEqual(applied, len(stage_sly2.TYPED_EDITS[stage_sly2.ALLOCATOR_FILE]))
@@ -460,7 +485,7 @@ class StageTest(unittest.TestCase):
             self.assertTrue((staged / "src" / "lo" / "a.cpp").is_file())
             self.assertFalse((staged / "src" / "lo" / "b.cpp").exists())
             self.assertIn("__INTPTR_TYPE__", (staged / "include" / "types.h").read_text())
-            self.assertIn("Host versions of Sly 2's shared EE helpers", (staged / "include" / "ps2inline.h").read_text())
+            self.assertEqual((staged / "include" / "ps2inline.h").read_text(), "asm\n")  # the checkout's own host forms are used
             self.assertTrue((staged / "include" / "sly2_host_float.h").is_file())
             self.assertNotIn("check_A", (staged / "include" / "thing.h").read_text())
             self.assertTrue((staged / "src" / "data" / "d.cpp").is_file())

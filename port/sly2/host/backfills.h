@@ -69,6 +69,7 @@ struct MATRIX4 InvertMatrix4AffineByValue(const struct MATRIX4 *matrix);
    pointer form. */
 struct MATRIX3Q;
 struct MATRIX3Q LoadRotateMatrixRadByValue(__int128 axis, float radians);
+struct MATRIX3Q LoadRotateMatrixByValue(__int128 rotation);
 
 #ifdef __cplusplus
 }

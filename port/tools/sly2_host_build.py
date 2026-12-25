@@ -242,6 +242,37 @@ def place_world_aliases(stubs_path, pairs, world_size):
     return placed
 
 
+def unit_errors(clang, staged, unit):
+    """The offsets in a staged unit of the compile errors it holds itself, and whether it compiles at all."""
+    language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
+    done = subprocess.run([clang, "-fsyntax-only", "-w", "-ferror-limit=0", "-fno-exceptions", "-fno-rtti", "-D_FORTIFY_SOURCE=0",
+                           "-I", str(staged / "include"), "-I", str(staged / "src"), *language, str(unit)], capture_output=True, text=True)
+    if not done.returncode:
+        return [], True
+    starts = [0] + [match.end() for match in re.finditer("\n", unit.read_text())]
+    return [starts[int(line) - 1] + int(column) - 1
+            for line, column in re.findall("^%s:(\\d+):(\\d+): (?:fatal )?error:" % re.escape(str(unit)), done.stderr, re.MULTILINE)], False
+
+
+def leave_out_failing_functions(staged, unit):
+    """The number of functions of a staged unit that a host compiler refuses (a pointer cut to 32 bits, a microprogram) and that were made
+    declarations, so the unit's other functions and its globals still build. A unit that fails outside its functions is left as it was."""
+    clang = stage_sly2.width_debt.clang_executable()
+    original = unit.read_text()
+    total = 0
+    for _ in range(5):
+        offsets, compiles = unit_errors(clang, staged, unit)
+        if compiles:
+            return total
+        text, count = stage_sly2.without_functions_at(unit.read_text(), offsets)
+        if not count:
+            break
+        unit.write_text(text)
+        total += count
+    unit.write_text(original)
+    return 0
+
+
 def build_program(program_source, build, executable, units=UNITS, tables=TABLES, host_modules=HOST_MODULES, stubs=False,
                   defined_by_program=(), aliases=(), allow_failed=False, data_aliases=()):
     """Stage the decompilation, build `units` of the game, the host, the renderer and `program_source`; returns the binary.
@@ -269,6 +300,11 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
         (mini / "src" / "data" / "tables.cpp").write_text(table)
     if units == "all":  # every staged unit, the data files too (they define the tables the code reads: no stand-in table unit then)
         units = sorted(str(path.relative_to(staged / "src")) for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp"))
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        left_out = dict(zip(units, pool.map(lambda unit: leave_out_failing_functions(staged, staged / "src" / unit), units)))
+    for unit, count in sorted(left_out.items()):
+        if count:
+            print("functions that do not compile left out: %d of %s" % (count, unit))
     for unit in units:
         (mini / "src" / unit).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(staged / "src" / unit, mini / "src" / unit)
@@ -279,7 +315,9 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     link_report.write_aliases(str(build / "aliases.c"), result)
     settled = (build / "aliases.c").read_text()  # a name the link report aliased itself (its function now builds) is not aliased twice
     still_missing = {row["symbol"] for row in result["missing"]}  # a name the decompilation now defines under the name callers use needs no alias
-    aliases = tuple((name, target) for name, target in aliases if 'SLY2_ALIAS("%s"' % name not in settled and name in still_missing)
+    aliases = tuple((name, target) for name, target in aliases if 'SLY2_ALIAS("%s"' % name not in settled
+                    # a matched C++ unit the host replaces is left out of the link later, so the report does not list its name yet
+                    and (name in still_missing or link_report.mangled_base(name) == target))
     with open(build / "aliases.c", "a") as handle:
         for name, target in aliases:
             handle.write('SLY2_ALIAS("%s", "%s");\n' % (name, target))

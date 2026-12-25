@@ -31,9 +31,10 @@ void func_00117F90(void *, void *);
 void func_00117FB0(void *, void *);
 int FIsBasicDerivedFrom(void *, int);
 void FilterColorRgba8_1ed278(void *);
-void FilterColorRgba5551_1ed1a8(void *);
 extern int B_003DA790;
 }
+struct RGBA5551;
+void FilterColorRgba5551_1ed1a8(RGBA5551 *);   // matched C++ in the decompilation
 
 #include "globset.h"
 #include "sw.h"
@@ -89,10 +90,10 @@ struct HostGlob {
     bool hasMap = false;
 };
 
-// retail's B_003E12D0, the word at 0x3E40 of the world (SW::unknown_0x3E40, whose one reader is this function)
+// retail's B_003E12D0, the word at 0x3E40 of the world (SW::field_0x3E40, whose one reader is this function)
 unsigned sceneWord() {
     unsigned word;
-    std::memcpy(&word, B_003DD490.unknown_0x3E40, sizeof word);
+    std::memcpy(&word, &B_003DD490.field_0x3E40, sizeof word);
     return word;
 }
 
@@ -111,8 +112,8 @@ bool ReadVertexMap(void *stream) {
             unsigned short first = static_cast<unsigned short>(U16Read__18CBinaryInputStream(stream));
             unsigned short second = static_cast<unsigned short>(U16Read__18CBinaryInputStream(stream));
             U8Read__18CBinaryInputStream(stream);
-            FilterColorRgba5551_1ed1a8(&first);
-            FilterColorRgba5551_1ed1a8(&second);
+            FilterColorRgba5551_1ed1a8(reinterpret_cast<RGBA5551 *>(&first));
+            FilterColorRgba5551_1ed1a8(reinterpret_cast<RGBA5551 *>(&second));
         }
     }
     const int valueCount = U16Read__18CBinaryInputStream(stream);

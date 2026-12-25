@@ -956,8 +956,8 @@ extern "C" void SetGadgetObjState(void *object, int state) {
     gadget->state = state;
     gadget->field_0x158 = -1;
     gadget->field_0x154 = g_2dded0;
-    func_0012E460(gadget->unknown_0x17C + 8);   // retail's 0x180 and 0x17C: the two act references the states 0 and 2 make
-    func_0012E460(gadget->unknown_0x17C);
+    func_0012E460(&gadget->pactLinear);   // the two act references the states 0 and 2 make
+    func_0012E460(&gadget->pactAngular);
     if (previous == 0 || previous == 4) RecalcSwOxfFilterForObject(&B_003DD490, gadget);
     switch (state) {
     case 0:
