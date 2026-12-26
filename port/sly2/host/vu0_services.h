@@ -20,6 +20,7 @@ void EvaluateBezierPos__FfffP6VECTORN63(float duration, float time, float scale,
                                         unsigned __int128 end, unsigned __int128 endTangent, unsigned __int128 *position,
                                         unsigned __int128 *velocity, unsigned __int128 *acceleration);
 void __ml__FRC7MATRIX4T0(void);
+void __ml__FRC7MATRIX4T0ByAddress(void);
 void c14D8F8__ml__FRC7MATRIX4T0(void);
 void c1A71B0__ml__FRC7MATRIX4T0(void);
 void c1CD098__ml__FRC7MATRIX4T0(void);

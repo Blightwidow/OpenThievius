@@ -1469,7 +1469,7 @@ TYPED_EDITS["so/CSo_Clone.cpp"] = [(r"PvAllocSwCopy\(0xE0, ", "PvAllocSwCopy(0xE
 TYPED_EDITS["vec-alo/BuildXfAngularRateMatrix.cpp"] = [(r"\bint arg([12])", r"sptr arg\1", 4)]
 TYPED_EDITS["jsg/FInvertMatrix3_file.cpp"] = TYPED_EDITS.get("jsg/FInvertMatrix3_file.cpp", []) + [
     (r"MATRIX4_11C3D0 InvertMatrix4Affine\(int\);\nvoid __ml__FRC7MATRIX4T0\(MATRIX4_11C3D0 \*, int, MATRIX4_11C3D0 \*\);",
-     'MATRIX4_11C3D0 InvertMatrix4Affine(sptr);\n}\nvoid __ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);\nextern "C" {', 1),
+     'MATRIX4_11C3D0 InvertMatrix4Affine(sptr);\nvoid __ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);', 1),
     (r"void CalculateDmat4\(int arg0, int arg1, ", "void CalculateDmat4(sptr arg0, sptr arg1, ", 1),
     (r"__ml__FRC7MATRIX4T0\(&product, arg1, &inverse\);",
      "__ml__FRC7MATRIX4T0((MATRIX4 *)&product, (const MATRIX4 *)arg1, (const MATRIX4 *)&inverse);", 1),
@@ -2043,6 +2043,11 @@ def named_data_types(text):
     return "".join(pieces) + text[position:], count
 
 
+# The matrix product (operator* on the console) as a function that takes its result's address: the host has that form under a name of its own
+# (vu0_services.cpp), since the plain name returns the matrix by value.
+PRODUCT_BY_ADDRESS = re.compile(r"\bvoid __ml__FRC7MATRIX4T0\(")
+
+
 def adapt_unit(text, relative):
     """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
     counts = {}
@@ -2056,6 +2061,8 @@ def adapt_unit(text, relative):
     text, count = inverse_by_value(text)
     if count:
         counts["by-value matrix inverse"] = count
+    if PRODUCT_BY_ADDRESS.search(text):
+        text, counts["matrix products by address"] = re.subn(r"\b__ml__FRC7MATRIX4T0\b", "__ml__FRC7MATRIX4T0ByAddress", text)
     text, count = one_linkage(text)
     if count:
         counts["declarations given C linkage"] = count
