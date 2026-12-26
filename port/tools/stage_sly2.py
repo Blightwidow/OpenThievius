@@ -765,6 +765,27 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"pglobset->cglob \* sizeof\(GLOBINFO\)", "pglobset->cglob * sizeof(GLOBENTRY)", 1),
         (r"    void \*pxf;\n    u8 unknown_0x8\[4\];\n", "    void *pxf;\n    void *pmat;\n", 1),
     ],
+    # The current camera step of a zone, through views of the zone at retail's offsets: TN::pstepCurrent is where the class puts it. The options of a
+    # step (D_002AE450 and those after it) reach it through func_00221958.
+    "unsorted/fun_00221948.c": [
+        (r"struct FOCUSOWNER \{[^}]*\};", '#include "tn.h"', 1),
+        (r"struct FOCUSOWNER \*owner", "struct TN *owner", 1),
+        (r"\*owner->pfocus", "*(s32 *)owner->pstepCurrent", 1),
+    ],
+    "unsorted/fun_00221958.c": [
+        (r"struct FOCUSOWNER \{[^}]*\};", '#include "tn.h"', 1),
+        (r"struct FOCUSOWNER \*owner", "struct TN *owner", 1),
+        (r"owner->pfocus", "(struct FOCUS *)owner->pstepCurrent", 1),
+    ],
+    "unsorted/fun_00221960.cpp": [
+        (r"struct TN \{[^}]*\};", '#include "tn.h"', 1),
+        (r"ptn->pstepCur->", "((TNFN *)ptn->pstepCurrent)->", 3),
+    ],
+    "unsorted/fun_00221980.c": [
+        (r"struct FOCUSOWNER \{[^}]*\};", '#include "tn.h"', 1),
+        (r"struct FOCUSOWNER \*owner", "struct TN *owner", 1),
+        (r"owner->pfocus->ratio", "((struct FOCUS *)owner->pstepCurrent)->ratio", 1),
+    ],
     # The loaders' view of a glob's entry (GLOBINFO) is GLOBENTRY under other names: on a host it needs the same pointers, or the flags and the chain
     # land on other members and BindGlobset steps through the table by the wrong size.
     "include/glob.h": [
