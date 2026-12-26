@@ -432,6 +432,19 @@ class PointerArrayTest(unittest.TestCase):
 
 
 class HostSoundUnitsTest(unittest.TestCase):
+    def test_a_queued_callbacks_argument_is_as_wide_as_a_pointer(self):
+        text, count = stage_sly2.widen_callback_arguments(
+            "void QueueSwCallback(SW *, void *, PMFARG, int);\n"
+            "void QueueSwCallbackOnce(struct SW *psw, void *plo, PMFARG pmfArg, s32 arg)\n{\n}\n"
+            "void CancelSwCallbacks(SW *, unsigned, SO *, PMFARG, int);\n")
+        self.assertEqual(count, 3)
+        self.assertEqual(text.count("sptr"), 3)
+        self.assertNotRegex(text, r"\b(int|s32)\b")
+
+    def test_a_callback_argument_that_is_a_pointer_already_is_left(self):
+        text = "void QueueSwCallback(void *, BLOT *, PMFARG, void *);\n    QueueSwCallback(psw, so, PMF_ARG(D, D.v), 0);\n"
+        self.assertEqual(stage_sly2.widen_callback_arguments(text), (text, 0))
+
     def test_the_sound_transport_and_its_data_are_left_out_and_the_wrappers_stay(self):
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "decomp"

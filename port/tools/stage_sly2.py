@@ -1812,6 +1812,8 @@ LO_VIEW_OF_XFM = re.compile(r"(struct \w+ : (?:public )?LO \{\n    u8 unknown_0x
 
 
 # An array of pointers sized as retail's 4-byte words: the request's byte count, then the allocation cast to a pointer to pointers in the same block.
+# the last parameter of the functions that queue and cancel a callback (the host's take the callback as a PMFARG), declared or defined
+CALLBACK_ARGUMENT = re.compile(r"(\b(?:QueueSwCallback|QueueSwCallbackOnce|CancelSwCallbacks)\([^;{}()]*\bPMFARG\b[^,;{}()]*, )(?:int|s32)\b")
 POINTER_ARRAY_REQUEST = re.compile(
     r"(\b(?:\w+(?:->|\.)cb|int bytes) = )([^;{}+*/<>]+?)(?: << 2| \* 4);(?=(?:[^;{}]*;){0,3}?[^;{}]*\(\w+ \*\*\)\s*\w*[Aa]lloc\w*\()")
 POINTER_ARRAY_ARGUMENT = re.compile(r"(\(\w+ \*\*\)\s*\w*[Aa]lloc\w*\((?:&\w+, )?)([\w.>-]+)(?: << 2| \* 4)\)")
@@ -1855,6 +1857,38 @@ add_typed_edits({
         (r"    u8 unknown_0x1C\[0x4\];\n(    /\* 0x20 \*/ s32 mode;)", r"    /* 0x1C */ struct SO *field_0x1C; /* JT::field_0xF1C */\n\1", 1),
     ],
     "include/blot.h": [(r"/\* 0xF8 \*/ s32 field_0xF8;", "/* 0xF8 */ void *field_0xF8;", 1)],  # SetBlotTransform: the transform it allocates
+    # a queued callback's argument may be an object (BuildBitmapTexturePacket's character): widen_callback_arguments types the functions
+    "include/swcb.h": [(r"    s32 nArg;\n", "    sptr nArg;\n", 1)],
+    "button-cd/UpdateSwCallbacks.cpp": [(r"\(\(void \(\*\)\(void \*, int\)\)pcb->pmf", "((void (*)(void *, sptr))pcb->pmf", 1)],
+    # the readers of a movie's bitmap, window and shape characters, by the layout LoadMovieCharacter's record has on a host
+    "screen-font/BuildBitmapTexturePacket.cpp": [
+        (r"    u8 unknown_0x8\[0x8\];\n    /\* 0x10 \*/ int shaderId;\n    u8 unknown_0x14\[0x8\];\n    /\* 0x1C \*/ int packetSize;\n    /\* 0x20 \*/ int packet;\n",
+         "    void *owner;\n    int shaderId;\n    int bitmapPacketSize;\n    void *bitmapPacket;\n    int packetSize;\n    void *packet;\n", 1),
+        (r"DMAS_DetachCopy\(GIFS \*, void \*, int \*, int, int \*\);", "DMAS_DetachCopy(GIFS *, void *, int *, void **, void **);", 1),
+    ],
+    "font-break/DrawMovieBitmapCharacter.cpp": [
+        (r"    u8 unknown_0xC\[0x8\];\n    MOVIEBITMAP \*pbitmap;\n    s32 field_0x18;\n    s32 field_0x1C;[^\n]*\n    void \*pqw;\n",
+         "    union {\n"
+         "        struct { s32 idObject; MOVIEBITMAP *pbitmap; s32 cqwWindow; void *pvWindow; }; /* kind 6 */\n"
+         "        struct { s32 idShader; s32 cqwBitmap; void *pvBitmap; s32 field_0x1C; void *pqw; }; /* kind 7: its packet, then its texture's */\n"
+         "    };\n", 1),
+        (r"slot->call = pcharacter->field_0x1C;", "slot->call = (s32)DMA_ADDRESS(pcharacter->pvWindow);", 1),
+        (r"slot->call = pcharacter->field_0x18;", "slot->call = (s32)DMA_ADDRESS(pcharacter->pvBitmap);", 1),
+        (r"struct MOVIEBITMAP \{ u8 unknown_0x0\[0x18\]; s32 cqw; void \*pqw; \};",
+         "struct MOVIEBITMAP { u8 unknown_0x0[__builtin_offsetof(ROGWINDOW, cqwTexture)]; s32 cqw; void *pqw; };", 1),
+        (r'#include "vifs\.h"\n', '#include "vifs.h"\n#include "rogwindow.h"\n', 1),
+    ],
+    "font-break/DrawMovieShapeCharacter.cpp": [
+        (r"BLOT \*pblot; u8 unknown_0xC\[0x6\]; u16 count; s32 limit; u8 unknown_0x18\[0x4\]; s32 call; \};",
+         "BLOT *pblot; u16 cprimitive; u16 count; s32 limit; s32 cqw; void *call; };", 1),
+        (r"slot->call = pcharacter->call;", "slot->call = (s32)DMA_ADDRESS(pcharacter->call);", 1),
+    ],
+    "font-break/EmitGlyphDma.cpp": [
+        (r"struct BLOT \*pblot; u8 unknown_0xC\[0x6\]; u16 count; s32 limit; u8 unknown_0x18\[0x4\]; s32 call; \};",
+         "struct BLOT *pblot; u16 cprimitive; u16 count; s32 limit; s32 cqw; void *call; };", 1),
+        (r'#include "vifs\.h"\n', '#include "vifs.h"\n#include "ee.h"\n', 1),
+        (r"\(\(s64\)pcharacter->call << 32\)", "((s64)DMA_ADDRESS(pcharacter->call) << 32)", 1),
+    ],
     "new_190c58/StartAttach.cpp": [(r"LO \*ptarget, s32 imember\)", "LO *ptarget, sptr imember)", 1)],
     "jp-stepzap/AddSafePointOnMember_file.cpp": [
         (r"struct SPL \{ void \*pjt; int count; u8 unknown_0x8\[8\]; SP items\[1\]; \};",
@@ -1933,6 +1967,11 @@ def widen_pointer_arrays(text):
     text, requests = POINTER_ARRAY_REQUEST.subn(r"\1\2 * (int)sizeof(void *);", text)
     text, arguments = POINTER_ARRAY_ARGUMENT.subn(r"\1\2 * (int)sizeof(void *))", text)
     return text, requests + arguments
+
+
+def widen_callback_arguments(text):
+    """(text, count) with the argument of a queued callback as wide as a pointer: some callers pass an object, others a number."""
+    return CALLBACK_ARGUMENT.subn(r"\1sptr", text)
 
 
 def widen_xfm_padding(text):
@@ -2274,6 +2313,9 @@ def adapt_unit(text, relative):
     text, count = widen_pointer_arrays(text)
     if count:
         counts["pointer arrays"] = count
+    text, count = widen_callback_arguments(text)
+    if count:
+        counts["callback arguments"] = count
     text, count = NEXT_ARGUMENT.subn(lambda match: host_arguments(match, text), text)
     if count:
         counts["variable arguments"] = count
