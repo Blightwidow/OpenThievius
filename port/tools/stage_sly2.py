@@ -1830,6 +1830,21 @@ TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] += [
      "    PostScriptMessage(plo, event, fQueue, cArg, pvArgs, prefResult);", 1),
 ]
 add_typed_edits({
+    # the state machines: sizes, the list's link and the running machine's vtable are the host's, and two calls pass on what retail left in registers
+    "shdanim-sm/InitSm_file.cpp": [
+        (r"InitDl__FP2DLi_1EFAC0\(&psm->dlsma, 0x14\);", "InitDl__FP2DLi_1EFAC0(&psm->dlsma, (int)__builtin_offsetof(SMA, psmaNext));", 1),
+        (r"psm->csmt \* 0x18", "psm->csmt * (int)sizeof(SMT)", 2),
+        (r"PvAllocSw\(&request, csmg \* 8, 0x10\)", "PvAllocSw(&request, csmg * (int)sizeof(SMDIST), 0x10)", 1),
+        (r"struct SMAHEAP \{ DL dl; int heap; \};", "struct SMAHEAP { DL dl; SLOTHEAP heap; };", 1),
+        (r"memset\(psma, 0, 0x50\);", "memset(psma, 0, sizeof(SMA));", 1),
+        (r'extern "C" char D_002D9768\[\];', 'extern "C" void *D_002D9768[16];\nextern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);', 1),
+        (r"\(\(SMAVIEW \*\)psma\)->vtable = &D_002D9768;", "sly2_host_set_vptr_sized(psma, D_002D9768, 16);", 1),
+        (r'extern "C" void PostLoLoad\(\);', 'extern "C" void PostLoLoad(LO *);', 1),
+        (r"(?m)^    PostLoLoad\(\);", "    PostLoLoad(psm);", 1),
+        (r"s32 IsmsFindSmOptional__FP2SM3OID_1F0438\(\);", "s32 IsmsFindSmOptional__FP2SM3OID_1F0438(SM *, int);", 1),
+        (r"s32 IsmsFindSmRequired__FP2SM3OID\(void\) \{\n    return IsmsFindSmOptional__FP2SM3OID_1F0438\(\);",
+         "s32 IsmsFindSmRequired__FP2SM3OID(SM *psm, int oid) {\n    return IsmsFindSmOptional__FP2SM3OID_1F0438(psm, oid);", 1),
+    ],
     "lo/OnLoAdd_file.cpp": [
         (r"void PostScriptMessage\(CFrame \*\*pobject,", "void PostScriptMessage(BASIC *pobject,", 1),
         (r"CFrame \*pframe = \*pobject;", "CFrame *pframe = pobject->pframe;", 1),
