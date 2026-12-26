@@ -84,6 +84,7 @@ import width_debt  # noqa: E402
 import address_tables  # noqa: E402
 import c_views  # noqa: E402
 import forwarded_arguments  # noqa: E402
+import jt_parts  # noqa: E402
 import pointer_words  # noqa: E402
 import object_arguments  # noqa: E402
 import result_conventions  # noqa: E402
@@ -630,6 +631,12 @@ TYPED_EDITS = {
     # StaticInit_Cnvo's unit declares g_2a2dd0 with C++ linkage at the top and as extern "C" further down: a host compiler refuses the pair
     "new_1942f0/StartJmpDirectionAseg_file.cpp": [
         (r"\nextern QW g_2a2dd0;\n", '\nextern "C" QW g_2a2dd0;\n', 1),
+        # views of the jump: every field says its retail offset, by which jt_parts.py lays them out
+        (r"    char pad0\[8\];\n    int iaseg;\n    char pad_c\[0x120 - 0xC\];\n    void \*apasegLand\[5\];\n    void \*apasegFall\[5\];",
+         "    /* 0x8 */ int iaseg;\n    /* 0x120 */ void *apasegLand[5];\n    /* 0x134 */ void *apasegFall[5];", 1),
+        (r"    u8 unknown_0x0\[0x108\];\n    float xLow;      /\* 0x108 \*/\n    float zLow;      /\* 0x10C \*/\n    float zMid;      /\* 0x110 \*/\n"
+         r"    float xHigh;     /\* 0x114 \*/\n    float zHigh;     /\* 0x118 \*/\n    float zTop;      /\* 0x11C \*/",
+         "    /* 0x108 */ float xLow;\n    /* 0x10C */ float zLow;\n    /* 0x110 */ float zMid;\n    /* 0x114 */ float xHigh;\n    /* 0x118 */ float zHigh;\n    /* 0x11C */ float zTop;", 1),
     ],
     # The bitmap (BMP) and palette (CLUT, PALETTE) records hold a pointer after their first 0x14 and 0xC bytes (the stream fills the part before it): a host
     # widens that slot to 8 bytes, so what follows moves up (the BMP's quadword count to 0x20 and TEX0 to 0x28, the palette's count to 0x18 and TEX2 to 0x20; BMP
@@ -1790,6 +1797,121 @@ POINTER_ARRAY_REQUEST = re.compile(
 POINTER_ARRAY_ARGUMENT = re.compile(r"(\(\w+ \*\*\)\s*\w*[Aa]lloc\w*\((?:&\w+, )?)([\w.>-]+)(?: << 2| \* 4)\)")
 
 
+# The player's parts (jt_parts.py lays them out): the pointers their headers do not name, the retail offsets their comments and views lack, and the
+# places that kept an address in 32 bits or counted a part in retail's bytes.
+def add_typed_edits(edits_by_unit):
+    for unit, edits in edits_by_unit.items():
+        TYPED_EDITS[unit] = TYPED_EDITS.get(unit, []) + edits
+
+
+add_typed_edits({
+    "include/jmp.h": [
+        (r"struct LANDING \{[^}]*\};",
+         "/* a safe point (safept.h SAFEPT, jp-stepzap's SP), as the jump keeps the one it lands on */\nstruct LANDING {\n    /* 0x0 */ LO *plo;\n"
+         "    /* 0x4 */ void *field_0x4;\n    /* 0x8 */ void *field_0x8;\n    /* 0xC */ f32 tStamp;\n    /* 0x10 */ QW pos;\n};", 1),
+        (r"    u8 unknown_0xB0\[0xC8 - 0xB0\];\n",
+         "    u8 unknown_0xB0[0xC];\n    /* 0xBC */ LO *field_0xBC; /* JT::field_0x37C */\n    u8 unknown_0xC0[0x8];\n", 1),
+        (r"    u8 unknown_0x148\[0x164 - 0x148\];\n",
+         "    /* 0x148 */ void *apasegState[6]; /* StartJmpDirectionAseg: one animation a state */\n    /* 0x160 */ LO *ploRide;\n", 1),
+        (r"    u8 unknown_0x168\[0x1C0 - 0x168\];\n",
+         "    /* 0x168 */ f32 field_0x168;\n    /* 0x16C */ void *ppower;\n    /* 0x170 */ s32 field_0x170;\n    /* 0x174 */ s32 field_0x174;\n"
+         "    /* 0x178 */ void *pasegGlide;\n    /* 0x17C */ u8 ablGlide[0x3C];\n    /* 0x1B8 */ void *pasegbl;\n    /* 0x1BC */ void *pblendGlide;\n", 1),
+        (r"    u8 unknown_0x1C8\[0x1D0 - 0x1C8\];\n", "    /* 0x1C8 */ void *pasegLast;\n    u8 unknown_0x1CC[0x4];\n", 1),
+        (r"    u8 unknown_0x1DC\[0x1F0 - 0x1DC\];\n", "", 1),
+    ],
+    "include/attach.h": [
+        (r'#include "sw\.h"\n', '#include "sw.h"\n#include "carrypart.h"\n', 1),
+        (r"s32 imember;", "sptr imember;", 1),
+        (r"LO \*ptarget, s32 imember\);", "LO *ptarget, sptr imember);", 1),
+        (r"    u8 unknown_0x504\[0x8\];\n", "    /* 0x504 */ void *ptemplateTargetIndicator; /* JT's name for it */\n    u8 unknown_0x508[0x4];\n", 1),
+        (r"    /\* 0x440 \*/ u8 carry\[0x30\];[^\n]*\n    /\* 0x470 \*/ struct ASEG \*pasegCarry;[^\n]*\n    u8 unknown_0x474\[0x50\];\n    /\* 0x4C4 \*/ LO \*carryTarget;[^\n]*\n    u8 unknown_0x4C8\[0x28\];\n",
+         "    union { /* the carry part, with the two of its words the attachment names */\n"
+         "        /* 0x440 */ u8 carry[sizeof(CARRYPART)];\n"
+         "        struct { u8 host_pad_pasegCarry[__builtin_offsetof(CARRYPART, pasegbl)]; struct ASEG *pasegCarry; };\n"
+         "        struct { u8 host_pad_carryTarget[__builtin_offsetof(CARRYPART, plo)]; LO *carryTarget; };\n"
+         "    } __attribute__((aligned(16)));\n", 1),
+    ],
+    "include/carrythrow.h": [
+        (r"    u8 unknown_0x8\[0x8\];\n", "    /* 0x08 */ f32 tState;\n    /* 0x0C */ struct LO *ploSource;\n", 1),
+        (r"    u8 unknown_0x5C\[0xC\];\n", "    /* 0x5C */ void *pasegTurnRight;\n    /* 0x60 */ void *pasegTurnLeft;\n    /* 0x64 */ void *pasegPickUp;\n", 1),
+        (r"    u8 unknown_0x9C\[0x8\];\n", "    /* 0x9C */ void *pasegAimTurnRight;\n    /* 0xA0 */ void *pasegAimTurnLeft;\n", 1),
+    ],
+    "cnvo-steppipe/bevy_player_p15_binoc_default_file.cpp": [
+        (r"    u8 unknown_0x1C\[0x4\];\n(    /\* 0x20 \*/ s32 mode;)", r"    /* 0x1C */ struct SO *field_0x1C; /* JT::field_0xF1C */\n\1", 1),
+    ],
+    "new_190c58/StartAttach.cpp": [(r"LO \*ptarget, s32 imember\)", "LO *ptarget, sptr imember)", 1)],
+    "jp-stepzap/AddSafePointOnMember_file.cpp": [
+        (r"struct SPL \{ void \*pjt; int count; u8 unknown_0x8\[8\]; SP items\[1\]; \};",
+         "struct SPL {\n    /* 0x0 */ void *pjt;\n    /* 0x4 */ int count;\n    u8 unknown_0x8[8];\n    /* 0x10 */ SP items[0x20];\n};", 1),
+        (r"list->count \* 32 - 32\)", "(list->count - 1) * sizeof(SP))", 2),
+        (r"\(found - 1\) \* 32\)", "(found - 1) * sizeof(SP))", 2),
+        (r"memset\(slot, 0, 0x20\)", "memset(slot, 0, sizeof(SP))", 2),
+        (r"QW \*d = \(QW\*\)dst; QW \*s = \(QW\*\)src;\s*d\[0\] = s\[0\]; d\[1\] = s\[1\];", "*dst = *src;", 1),
+    ],
+    "jp-stepzap/FindBestSafePoint.cpp": [
+        (r"struct SAFEPOINT \{ QW a; QW b; \};", "struct SAFEPOINT { void *plo; void *pmember; void *pgeom; float tStamp; QW b; };", 1),
+        (r"memset\(out, 0, 0x20\)", "memset(out, 0, sizeof(SAFEPOINT))", 1),
+    ],
+    "jp/ScoreSafePoint.cpp": [
+        (r"struct SAFEPOINT \{ void \*pbasic; int field4; int field8; int fieldC; QW pos; \};",
+         "struct SAFEPOINT { void *pbasic; void *field4; void *field8; int fieldC; QW pos; };", 1),
+    ],
+    "transition/WarpJtToPoint.cpp": [(r"memset\(&safe, 0, 0x20\)", "memset(&safe, 0, sizeof(safe))", 1)],
+    "transition-jp/WarpJtToSafePoint.cpp": [
+        (r"    pjt->field_0x490 = \*\(QW \*\)ppoint;\n    pjt->field_0x4A0 = ppoint->pos;\n", "    *(SAFEPT *)&pjt->field_0x490 = *ppoint;\n", 1),
+    ],
+    "new_13f888/new_13f888_144638.cpp": [
+        (r"void func_00144638\(s32 \*arg0, s32 arg1\)", "void func_00144638(void **arg0, void *arg1)", 1),
+        (r"struct Act_144640 \{ JT \*jt; u8 unknown_0x4\[0x10 - 4\]; QW pos; float distance; float tNext; int flag; \};",
+         "struct Act_144640 {\n    /* 0x0 */ JT *jt;\n    /* 0x10 */ QW pos;\n    /* 0x20 */ float distance;\n    /* 0x24 */ float tNext;\n    /* 0x28 */ int flag;\n};", 1),
+    ],
+    "new_19e110/fun_0019f3e8.c": [(r"s32 \*arg0, s32 arg1", "void **arg0, void *arg1", 1)],
+    "rwm-steprun/fun_0020b840.cpp": [
+        (r"struct Owner \{ int unk0; u8 unknown_0x4\[0x8C\];", "struct Owner { void *unk0; u8 unknown_0x8[0x88];", 1),
+        (r"Owner \*owner, int first,", "Owner *owner, void *first,", 1),
+    ],
+    "new_1942f0/fun_001959c0.cpp": [
+        (r'#include "types\.h"\n', '#include "types.h"\n}\n#include "jmp.h"\nextern "C" {\n', 1),
+        (r"s32 \*arg0", "JMP *pjmp", 1),
+        (r"    char \*base = \(char \*\)arg0;\n", "", 1),
+        (r"\*arg0, 0xC, 5, base \+ 0x17C, 0, 0, 0, base \+ 0x1B8", "(sptr)pjmp->pjt, 0xC, 5, pjmp->ablGlide, 0, 0, 0, &pjmp->pasegbl", 1),
+    ],
+    "cnvo-steppipe/InitJtPipe.cpp": [
+        (r"    int field0;\n    int field4;\n    u8 unknown_0x8\[0x28\];\n    Limit limitA;\n    u8 unknown_0x3C\[4\];\n    Limit limitB;",
+         "    /* 0x0 */ void *field0;\n    /* 0x4 */ int field4;\n    /* 0x30 */ Limit limitA;\n    /* 0x40 */ Limit limitB;", 1),
+        (r"JtPipe \*pipe, int owner", "JtPipe *pipe, void *owner", 1),
+    ],
+    "cnvo-steppipe/PostJtLoadPipe.cpp": [
+        (r"    void \*pjt;\n    u8 unknown_0x4\[0x4C\];\n    PIPEBLENDENTRY aent\[2\];\n    s32 unk70;",
+         "    /* 0x0 */ void *pjt;\n    /* 0x50 */ PIPEBLENDENTRY aent[2];\n    /* 0x70 */ void *unk70;", 1),
+        (r"ppipe->pjt, 0x10, 2,", "ppipe->pjt, sizeof(PIPEBLENDENTRY), 2,", 1),
+    ],
+    "new_19e110/UpdateJtActivePipe.cpp": [
+        (r"    JTV \*pjt; int state; int pad8; PIPEV \*pipe; float s; float vS; int fReverse; float gStick; int nStick;\n"
+         r"    char pad24\[0x50 - 0x24\]; float w0; char pad54\[0x5C - 0x54\]; float sv0; float w1; char pad64\[0x6C - 0x64\]; float sv1; void \*pasegbl;",
+         "    /* 0x0 */ JTV *pjt;\n    /* 0x4 */ int state;\n    /* 0xC */ PIPEV *pipe;\n    /* 0x10 */ float s;\n    /* 0x14 */ float vS;\n    /* 0x18 */ int fReverse;\n"
+         "    /* 0x1C */ float gStick;\n    /* 0x20 */ int nStick;\n    /* 0x50 */ float w0;\n    /* 0x5C */ float sv0;\n    /* 0x60 */ float w1;\n    /* 0x6C */ float sv1;\n"
+         "    /* 0x70 */ void *pasegbl;", 1),
+    ],
+    "jt-alo/GetAttachCpdefi.cpp": [
+        (r"struct ATTACH \{[^}]*\};",
+         "struct ATTACH {\n    /* 0x0 */ JT *pso;\n    /* 0x8 */ int state;\n    /* 0x14 */ CRV *pcrv;\n    /* 0x20 */ float s;\n    /* 0x2C */ int dir;\n"
+         "    /* 0x40 */ VECTOR posTarget;\n    /* 0x50 */ float speed;\n    /* 0x68 */ CAMHOLD *pcam;\n};", 1),
+    ],
+    # The attachment by two functions that call it the player
+    "stephide/ResetJtDynamicTunnel__FP2JT.cpp": [
+        (r"\A", '#include "attach.h"\n', 1),
+        (r"struct JT_194118 \{[^}]*\};\n", "", 1),
+        (r"JT_194118 \*self", "JT *self", 1),
+        (r"self->tunnel", "(Tunnel_194118 *)((ATTACH *)self)->ptn", 1),
+    ],
+    "stephide/PresetJtAccelHide__FP2JT.cpp": [
+        (r"struct JT \{ OBJ \*pobj; char pad\[4\]; int state; char pad2\[8\]; SOB \*pso; char pad3\[4\]; float u; \};",
+         "struct JT { OBJ *pobj; char pad[4]; int state; char pad2[8]; SOB *pso; __INTPTR_TYPE__ pad3; float u; };", 1),
+    ],
+})
+
+
 def widen_pointer_arrays(text):
     """(text, count) with the allocations of pointer arrays sized by the host's pointer."""
     text, requests = POINTER_ARRAY_REQUEST.subn(r"\1\2 * (int)sizeof(void *);", text)
@@ -2317,6 +2439,15 @@ def align_c_views(staged_root):
     return c_views.align_c_views(staged_root, clang, cplusplus_view) if clang else {}
 
 
+def lay_out_player_parts(staged_root):
+    """Give the parts of the player a host's layout (jt_parts.py); the number of retail offsets moved. Needs clang, as align_c_views does."""
+    try:
+        clang = width_debt.clang_executable()
+    except (OSError, RuntimeError, SystemExit):
+        return 0
+    return jt_parts.lay_out_parts(staged_root, clang, cplusplus_view) if clang else 0
+
+
 def class_offset_units(staged_root):
     """{relative file: source} of the generated class offset units, and the names of the structs they define."""
     include_dir = staged_root / "include"
@@ -2696,6 +2827,7 @@ def stage(source, out, classified):
         staged_data.append(RESULT_THUNKS_FILE)
     unit_rewrites["object arguments in pointer-wide variables"] = widen_object_arguments(staged_root)
     unit_rewrites["words widened to addresses"] = widen_pointer_words(staged_root)
+    unit_rewrites["retail offsets moved to the player's parts"] = lay_out_player_parts(staged_root)
     unit_rewrites["C views laid out as their class"] = sum(len(views) for views in align_c_views(staged_root).values())
     offset_units, offset_defined = class_offset_units(staged_root)
     for relative, text in offset_units.items():
