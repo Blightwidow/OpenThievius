@@ -1821,6 +1821,26 @@ POINTER_ARRAY_ARGUMENT = re.compile(r"(\(\w+ \*\*\)\s*\w*[Aa]lloc\w*\((?:&\w+, )
 
 # The player's parts (jt_parts.py lays them out): the pointers their headers do not name, the retail offsets their comments and views lack, and the
 # places that kept an address in 32 bits or counted a part in retail's bytes.
+# A script event of an object: the arguments after the event reach PostScriptMessage in retail's registers, as the call and the frame reach RefEval through
+# EvalScriptCall. The owner is the object itself, whose frame follows the vptr on a host (retail's is at 0).
+TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] += [
+    (r'extern "C" void PostScriptMessage\(\);', 'extern "C" void PostScriptMessage(LO *, unsigned, s32, int, void *, void *);', 1),
+    (r'extern "C" void HandleLoSpliceEvent\(LO \*plo, s32 event\) \{\n    PostScriptMessage\(\);',
+     'extern "C" void HandleLoSpliceEvent(LO *plo, s32 event, s32 fQueue, s32 cArg, void *pvArgs, void *prefResult) {\n'
+     "    PostScriptMessage(plo, event, fQueue, cArg, pvArgs, prefResult);", 1),
+]
+add_typed_edits({
+    "lo/OnLoAdd_file.cpp": [
+        (r"void PostScriptMessage\(CFrame \*\*pobject,", "void PostScriptMessage(BASIC *pobject,", 1),
+        (r"CFrame \*pframe = \*pobject;", "CFrame *pframe = pobject->pframe;", 1),
+        (r"(EvalScriptCall_1331F8\(pobject, ppairCall, )\*pobject,", r"\1pframe,", 1),
+        (r'extern "C" void RefEval\(struct CRef \*\);', 'extern "C" CRef *RefEval(CRef *, CPair *, CFrame *);', 1),
+        (r'extern "C" void c133000__as__4CRefRC4CRef\(s32, struct CRef \*\);', 'extern "C" void c133000__as__4CRefRC4CRef(CRef *, CRef *);', 1),
+        (r"void EvalScriptCall\(s32 arg0, s32 arg1, s32 arg2, s32 arg3\) \{\n    char sp\[0x10\];\n    RefEval\(\(struct CRef \*\)sp\);",
+         "void EvalScriptCall(void *arg0, CPair *arg1, CFrame *arg2, CRef *arg3) {\n    char sp[0x10] __attribute__((aligned(8)));\n"
+         "    RefEval((struct CRef *)sp, arg1, arg2);", 1),
+    ],
+})
 add_typed_edits({
     "include/jmp.h": [
         (r"struct LANDING \{[^}]*\};",
@@ -1859,7 +1879,8 @@ add_typed_edits({
     "include/blot.h": [(r"/\* 0xF8 \*/ s32 field_0xF8;", "/* 0xF8 */ void *field_0xF8;", 1)],  # SetBlotTransform: the transform it allocates
     # a queued callback's argument may be an object (BuildBitmapTexturePacket's character): widen_callback_arguments types the functions
     "include/swcb.h": [(r"    s32 nArg;\n", "    sptr nArg;\n", 1)],
-    "button-cd/UpdateSwCallbacks.cpp": [(r"\(\(void \(\*\)\(void \*, int\)\)pcb->pmf", "((void (*)(void *, sptr))pcb->pmf", 1)],
+    "button-cd/UpdateSwCallbacks.cpp": [(r"\(\(void \(\*\)\(void \*, int\)\)pcb->pmf", "((void (*)(void *, sptr))pcb->pmf", 1),
+        (r"struct OWNER \{ CFrame \*pframe; \};", "struct OWNER { void *vptr; CFrame *pframe; }; /* the calling object: BASIC (lo.h) */", 1)],
     # the readers of a movie's bitmap, window and shape characters, by the layout LoadMovieCharacter's record has on a host
     "screen-font/BuildBitmapTexturePacket.cpp": [
         (r"    u8 unknown_0x8\[0x8\];\n    /\* 0x10 \*/ int shaderId;\n    u8 unknown_0x14\[0x8\];\n    /\* 0x1C \*/ int packetSize;\n    /\* 0x20 \*/ int packet;\n",
