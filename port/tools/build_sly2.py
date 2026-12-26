@@ -30,6 +30,8 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("VarbClone", "func_0012B0E8"),
            # the source file of the cut-camera binding at 0x107888 defines it under another name (RefAddJsgEvent17); the option table uses the manifest's
            ("RefCallCutCamera", "RefAddJsgEvent17"),
+           # the streamed glob loader calls the instance loader by a name of its own; the host defines it (glob_services.cpp)
+           ("func_001699E8_16CAA0", "func_001699E8"),
            # calls by the address-style name of a function the decompilation has named since (config/us/calls.tsv, src/MANIFEST.tsv)
            ("func_001E0820", "AddSeqRecordCutCamera"), ("func_001E1540", "AddSeqRecordBinocCut"), ("func_00128CB8", "PpairClone"),
            # the decompilation's source files of these bindings and helpers (src/MANIFEST.tsv) define one function under a different name than the manifest's,

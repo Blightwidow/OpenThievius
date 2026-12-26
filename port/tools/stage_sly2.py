@@ -763,6 +763,14 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     # loader's own view of an entry (GLOBINFO, narrower on a host).
     "new_167320/LoadGlobsetFromBrx.cpp": [
         (r"pglobset->cglob \* sizeof\(GLOBINFO\)", "pglobset->cglob * sizeof(GLOBENTRY)", 1),
+        (r"    void \*pxf;\n    u8 unknown_0x8\[4\];\n", "    void *pxf;\n    void *pmat;\n", 1),
+    ],
+    # The loaders' view of a glob's entry (GLOBINFO) is GLOBENTRY under other names: on a host it needs the same pointers, or the flags and the chain
+    # land on other members and BindGlobset steps through the table by the wrong size.
+    "include/glob.h": [
+        (r"(void \*pxf;\n)    u8 unknown_0x8\[4\];\n", r"\1    void *pmat;\n", 1),
+        (r"/\* 0x10 \*/ u32 dma;\n    /\* 0x14 \*/ s32 field_0x14;", "/* 0x10 */ void *dma;\n    /* 0x14 */ s32 field_0x14;", 1),
+        (r"(GLOBWEIGHT \*aweight;\n)    u8 unknown_0x1C\[0xC\];", r"\1    void *pviews;\n    u8 unknown_0x20[4];\n    void *pgeom;", 1),
     ],
     # A curve is a transform (XFM: its local matrix at 0x60, its world matrix at 0xA0 and the transform pointer ahead of them), whose fields follow
     # XFM's: the view of its bytes as an LO and unnamed words put the world matrix on top of the curve's own fields on a host.
@@ -1114,7 +1122,21 @@ TYPED_EDITS["include/vifunpacktable.h"] = [
 ]
 TYPED_EDITS["new_167320/LoadGlobsetBndTreeFromBrx_file.cpp"].extend([
     (r"struct REC2 \{ u8 unknown_0x0\[0x10\]; int detached; /\* reader: DMAS_DetachCopyPermanent destination \*/ u8 unknown_0x14\[4\]; ENTRY \*arr; \};",
-     "struct REC2 { u8 unknown_0x0[0x18]; void *detached; ENTRY *arr; };", 1),
+     "struct REC2 { GLOBENTRY entry; };", 1),
+    (r"u8 unknown_0xC\[0x50 - 0xC\]; \};", "u8 unknown_0xC[sizeof(GLOBWEIGHT) - 0xC]; };", 1),
+    (r"rec2->arr = \(ENTRY \*\)PvAllocSwClear", "rec2->entry.aweight = (GLOBWEIGHT *)PvAllocSwClear", 1),
+    (r"&rec2->arr\[count\]", "(ENTRY *)&rec2->entry.aweight[count]", 1),
+    (r"&rec2->detached\)", "&rec2->entry.pvDma)", 1),
+    # the finished chain's address comes back through a pointer to a pointer
+    (r"(?m)^    int dmaOut;", "    void *dmaOut;", 3),
+    # the instances of a glob are the host's (glob_services.cpp): the draft is kept under another name, so the loaders of this unit call the host's,
+    # and the bound, the counts of the strips and the strips themselves are pointers
+    (r'extern "C" void func_001699E8\(void \*arg0,', "static void func_001699E8RetailLayout(void *arg0,", 1),
+    (r'extern "C" void func_001699E8\(void \*, GLOBREC \*, GLOBINFO \*, A18 \*, int, int, int, int, BufferedStream \*\);',
+     'extern "C" void func_001699E8(void *, GLOBREC *, GLOBINFO *, A18 *, int, int, int *, void *, BufferedStream *);', 2),
+    (r'void func_001699E8_16CAA0\(void \*, REC \*, REC2 \*, int, int, int, int, int, BufferedStream \*\);',
+     "void func_001699E8_16CAA0(void *, REC *, REC2 *, void *, int, int, int *, void *, BufferedStream *);", 1),
+    (r"REC \*rec, REC2 \*rec2, int unused, int arg4, int arg5,", "REC *rec, REC2 *rec2, void *unused, void *arg4, int arg5,", 1),
     (r"char vifs\[0x30\];", "char vifs[0x40] __attribute__((aligned(8)));", 1),
     # the flags word is SO::field_0xD0, the member that follows the globset (retail's 0x50 after its start)
     (r"struct GLOB_16CAA0 \{ u8 unknown_0x0\[0x50\]; u64 flags; \};", "struct GLOB_16CAA0 { u8 unknown_0x0[sizeof(GLOBSET)]; u64 flags; };", 1),

@@ -8,11 +8,13 @@
 // What it does here: reads the glob's record from the stream exactly as retail does (so the stream stays aligned for what follows), keeps what the
 // renderer will need as host data (HostGlob: per submesh the vertex count, the shader index and the flags, per subglob the position, texture
 // coordinate, normal and colour arrays, the weights and the index and bit arrays), sets the flags of the glob's records that other code reads, and
-// reads the per-extra geometry records the function ends with (retail's func_001699E8 and func_00169AC8, which take their pointers as ints).
+// loads the instances that follow the glob (func_001699E8, below, which every kind's loader ends with).
 // It builds no packet chain, so the fields the chain fills (the detached block's quadword counts, the object list, the saved submesh list and the
 // cache registration of func_001EC740) are left as they are.
 
+#include <cstddef>
 #include <cstring>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -36,29 +38,25 @@ extern int B_003DA790;
 struct RGBA5551;
 void FilterColorRgba5551_1ed1a8(RGBA5551 *);   // matched C++ in the decompilation
 
+#include "sly2.h"
+#include "glob.h"
 #include "globset.h"
 #include "sw.h"
 #include "so.h"
 #include "alloc.h"
 
 extern "C" SW B_003DD490;
+extern "C" void *AllocateZeroedFrontMemory(ALLOCREQ *request);
+extern "C" void *PvAllocSwImpl__Fi(ALLOCREQ *request);
+extern "C" void *PvAllocSwCopyImpl__FiPv(ALLOCREQ *request, void *source);
 
 namespace {
 
-// The records as LoadGlobsetFromBrx (the one staged caller) lays them out on a host.
-struct GlobRecord {
-    unsigned char type;   // byte 0: the glob's type (retail's `type : 8`); LoadGlobsetFromBrx's own `c0`
-    unsigned char count;  // byte 1: how many weight slots the glob has
-    unsigned char grf;    // byte 2
-    unsigned char kind;   // byte 3: the kind the stream's record names (selects the loader)
-    float sMax;           // 0x4
-};
-struct GlobInfo {
-    int field0;               // 0x0
-    void *pxf;                // 0x8 (the transform the glob follows)
-    unsigned char unknown[4];  // 0x10
-    unsigned grf;             // 0x14
-};
+// The entries are GLOBENTRY, the type everything outside the loaders reads them by; the loaders' own view (GLOBINFO) must agree with it on a host.
+static_assert(sizeof(GLOBINFO) == sizeof(GLOBENTRY) && offsetof(GLOBINFO, pxf) == offsetof(GLOBENTRY, pxf) &&
+                  offsetof(GLOBINFO, dma) == offsetof(GLOBENTRY, pvDma) && offsetof(GLOBINFO, aweight) == offsetof(GLOBENTRY, aweight),
+              "the loaders' view of a glob's entry differs from GLOBENTRY");
+
 struct ExtraInfo {  // the per-glob values the caller keeps beside the record (retail's INFO)
     float sFog;
     int unused;
@@ -83,7 +81,6 @@ struct HostSubglob {
 };
 
 struct HostGlob {
-    std::vector<std::pair<int, int>> weights;  // (word, short) per weight slot
     std::vector<HostSubglob> subglobs;
     bool fogged = false;
     float fogRecord[8] = {};
@@ -97,9 +94,36 @@ unsigned sceneWord() {
     return word;
 }
 
-std::unordered_map<const void *, HostGlob> &registry() {
-    static std::unordered_map<const void *, HostGlob> globs;
+// by the address of a glob's entry; an instance and a clone share the data of the glob they repeat
+std::unordered_map<const void *, std::shared_ptr<HostGlob>> &registry() {
+    static std::unordered_map<const void *, std::shared_ptr<HostGlob>> globs;
     return globs;
+}
+
+HostGlob &newData(const GLOBENTRY *entry) {
+    std::shared_ptr<HostGlob> data = std::make_shared<HostGlob>();
+    registry()[entry] = data;
+    return *data;
+}
+
+void shareData(const GLOBENTRY *from, const GLOBENTRY *to) {
+    auto found = registry().find(from);
+    if (found == registry().end()) return;
+    std::shared_ptr<HostGlob> data = found->second;
+    registry()[to] = data;
+}
+
+// the weight slots: a word (the oid of the object BindGlobset looks for) and a short (the reference of its transform) each
+void ReadWeights(void *stream, GLOBREC *glob, GLOBENTRY *entry) {
+    glob->cweight = static_cast<s8>(ReadBufferedU8(stream));
+    ALLOCREQ request;
+    request.cb = glob->cweight * static_cast<int>(sizeof(GLOBWEIGHT));
+    request.cbAlign = 0x10;
+    entry->aweight = static_cast<GLOBWEIGHT *>(AllocateZeroedFrontMemory(&request));
+    for (int slot = 0; slot < glob->cweight; ++slot) {
+        entry->aweight[slot].field_0x0 = ReadBufferedS32(stream);
+        entry->aweight[slot].field_0x8 = ReadBufferedS16(stream);
+    }
 }
 
 // the vertex map (func_0016C8E0): sets of 16-bit pairs and a byte, then the index of each set; the colours of a pair go through the 5551 filter
@@ -121,21 +145,6 @@ bool ReadVertexMap(void *stream) {
     return true;
 }
 
-// the geometry record of each extra (retail's func_001699E8 loops func_00169AC8): a byte, a word when the glob has bounds, the transform's
-// reference, a matrix, a word, a byte, and a vertex map
-void ReadExtras(void *stream, bool hasBounds, int extraCount) {
-    for (int extraIndex = 0; extraIndex < extraCount; ++extraIndex) {
-        ReadBufferedS8(stream);
-        if (hasBounds) ReadBufferedU32(stream);
-        ReadBufferedS16(stream);
-        alignas(16) float matrix[16];
-        ReadBufferedMatrix4(stream, matrix);
-        ReadBufferedS32(stream);
-        ReadBufferedS8(stream);
-        ReadVertexMap(stream);
-    }
-}
-
 void ReadBytes(void *stream, int count, std::vector<unsigned char> &into) {
     into.resize(count > 0 ? count : 0);
     if (count > 0) ReadBufferedStreamBytes(stream, count, into.data());
@@ -151,27 +160,49 @@ void ReadArray(void *stream, int count, std::vector<Element> &into) {
 
 extern "C" const void *sly2_host_glob_data(const void *globInfo) {
     auto found = registry().find(globInfo);
-    return found == registry().end() ? nullptr : &found->second;
+    return found == registry().end() ? nullptr : found->second.get();
 }
 
-extern "C" void LoadGlobFromBrx(GLOBSET *globset, GlobRecord *glob, GlobInfo *info, ExtraInfo *parameters, void *extra, int extraCount, void *stream) {
-    HostGlob &data = registry()[info];
-    data = HostGlob();
-    glob->grf = static_cast<unsigned char>(ReadBufferedU8(stream));
+// func_001699E8 (0x1699E8) and the function it loops, func_00169AC8: the instances of a glob, which follow it in the globset's arrays. Each repeats the
+// glob's record, entry and bound with a transform, a matrix, an oid and a visibility of its own. Retail also gives an instance its own copy of the
+// packet chain, with the matrix (when flag 0x1000 puts it there) and the colours of the instance's vertex map; the loaders whose chains these are
+// (LoadGlobFromBrx) build none on a host, so the matrix is always the entry's own and the map is only read. The last three arguments before the
+// stream describe those colours' places in the chain.
+extern "C" void func_001699E8(GLOBSET *globset, GLOBREC *glob, GLOBENTRY *entry, SUBGLOB *bound, int instanceCount, int, int *, void *, void *stream) {
+    for (int instance = 1; instance <= instanceCount; ++instance) {
+        GLOBENTRY *own = &entry[instance];
+        ReadBufferedS8(stream);
+        glob[instance] = *glob;
+        *own = *entry;
+        if (bound != nullptr) {
+            bound[instance] = *bound;
+            bound[instance].field_0x14 = ReadBufferedU32(stream);
+        }
+        own->pxf = static_cast<XF *>(reinterpret_cast<SO *>(globset->palo)->PxfFromRef(ReadBufferedS16(stream)));
+        ALLOCREQ request;
+        request.cb = sizeof(MATRIX4);
+        request.cbAlign = 0x10;
+        own->pmat = static_cast<MATRIX4 *>(PvAllocSwImpl__Fi(&request));
+        ReadBufferedMatrix4(stream, own->pmat);
+        own->oid = ReadBufferedS32(stream);
+        own->grf = (own->grf & ~0x800) | ((ReadBufferedS8(stream) & 1) << 11);
+        ReadVertexMap(stream);
+        shareData(entry, own);
+    }
+}
+
+extern "C" void LoadGlobFromBrx(GLOBSET *globset, GLOBREC *glob, GLOBENTRY *info, ExtraInfo *parameters, SUBGLOB *bound, int instanceCount, void *stream) {
+    HostGlob &data = newData(info);
+    glob->grf = static_cast<s8>(ReadBufferedU8(stream));
     ReadBufferedS16(stream);  // the material's index in the globset's table (the host keeps no material objects yet)
     if (glob->grf & 1) info->grf |= 0x100;
     if (glob->grf & 2) info->grf |= 0x200;
     info->grf = (info->grf & 0xFFC01FFF) | ((static_cast<unsigned>(B_003DA790) & 0x1FF) << 13);
-    if (!(glob->grf & 1) && FIsBasicDerivedFrom(globset->palo, 0x31) && !(glob->grf & 4) && static_cast<unsigned char>(glob->type - 7) >= 2 &&
-        glob->sMax == 3.402823466e+38f && sceneWord() == 0)
+    if (!(glob->grf & 1) && FIsBasicDerivedFrom(globset->palo, 0x31) && !(glob->grf & 4) && static_cast<unsigned char>(glob->c0 - 7) >= 2 &&
+        glob->f4 == 3.402823466e+38f && sceneWord() == 0)
         info->grf |= 0x1000;
 
-    glob->count = static_cast<unsigned char>(ReadBufferedU8(stream));
-    for (int slot = 0; slot < glob->count; ++slot) {
-        const int word = ReadBufferedS32(stream);
-        const int half = ReadBufferedS16(stream);
-        data.weights.emplace_back(word, half);
-    }
+    ReadWeights(stream, glob, info);
 
     const int fogIndex = ReadBufferedS8(stream);
     data.fogged = fogIndex != -1;
@@ -215,9 +246,9 @@ extern "C" void LoadGlobFromBrx(GLOBSET *globset, GlobRecord *glob, GlobInfo *in
         ReadBytes(stream, positionCount * 4, subglob.colors);
         for (int color = 0; color < positionCount; ++color) FilterColorRgba8_1ed278(&subglob.colors[color * 4]);
         subglob.weightType = ReadBufferedS8(stream);
-        if (glob->count != 0) {
+        if (glob->cweight != 0) {
             for (int slot = 0; slot < 4; ++slot) subglob.weightOffsets[slot] = ReadBufferedU8(stream);
-            subglob.weightsPerVertex = glob->count <= 3 ? glob->count : 4;
+            subglob.weightsPerVertex = glob->cweight <= 3 ? glob->cweight : 4;
             ReadBytes(stream, subglob.weightsPerVertex * positionCount, subglob.weights);
         }
         ReadBytes(stream, vertexTotal, subglob.positionIndices);
@@ -225,7 +256,7 @@ extern "C" void LoadGlobFromBrx(GLOBSET *globset, GlobRecord *glob, GlobInfo *in
         ReadArray(stream, bitBytes / 4, subglob.vertexBits);
     }
 
-    ReadExtras(stream, extra != nullptr, extraCount);
+    func_001699E8(globset, glob, info, bound, instanceCount, 0, nullptr, nullptr, stream);
 
     if (data.hasMap) globset->field_0x4C = B_003DD490.frame;  // retail: B_003E11EC, the world's frame counter (SW::frame)
     (void)parameters;
@@ -234,15 +265,9 @@ extern "C" void LoadGlobFromBrx(GLOBSET *globset, GlobRecord *glob, GlobInfo *in
 // LoadGlobIndexedFromBrx (0x16CF78): a glob whose vertices are indexed into a position table, one display list per pass. The record: the weight slots
 // (a word and a short each), the pass count, and per pass the shader's index, the vertex and position counts, the positions, the weight offsets and
 // weights (when the glob has any), the position index of each vertex and the bit array. The packet chain is not built.
-extern "C" void LoadGlobIndexedFromBrx(void *globset, GlobRecord *glob, GlobInfo *info, void *parameters, void *extra, int extraCount, void *stream) {
-    HostGlob &data = registry()[info];
-    data = HostGlob();
-    glob->count = static_cast<unsigned char>(ReadBufferedU8(stream));
-    for (int slot = 0; slot < glob->count; ++slot) {
-        const int word = ReadBufferedS32(stream);
-        const int half = ReadBufferedS16(stream);
-        data.weights.emplace_back(word, half);
-    }
+extern "C" void LoadGlobIndexedFromBrx(GLOBSET *globset, GLOBREC *glob, GLOBENTRY *info, void *parameters, SUBGLOB *bound, int instanceCount, void *stream) {
+    HostGlob &data = newData(info);
+    ReadWeights(stream, glob, info);
     const int passCount = ReadBufferedS16(stream);
     data.subglobs.resize(passCount > 0 ? passCount : 0);
     for (HostSubglob &pass : data.subglobs) {
@@ -257,44 +282,38 @@ extern "C" void LoadGlobIndexedFromBrx(void *globset, GlobRecord *glob, GlobInfo
             ReadBufferedVector3(stream, vector);
             for (int lane = 0; lane < 3; ++lane) pass.positions[position * 3 + lane] = vector[lane];
         }
-        if (glob->count != 0) {
+        if (glob->cweight != 0) {
             for (int slot = 0; slot < 4; ++slot) pass.weightOffsets[slot] = ReadBufferedU8(stream);
-            pass.weightsPerVertex = glob->count < 4 ? glob->count : 4;
+            pass.weightsPerVertex = glob->cweight < 4 ? glob->cweight : 4;
             ReadBytes(stream, pass.weightsPerVertex * positionCount, pass.weights);
         }
         ReadBytes(stream, vertexCount, pass.positionIndices);
         ReadArray(stream, ((vertexCount + 31) / 32 * 4) / 4, pass.vertexBits);
     }
-    ReadExtras(stream, extra != nullptr, extraCount);
-    (void)globset;
+    func_001699E8(globset, glob, info, bound, instanceCount, 0, nullptr, nullptr, stream);
     (void)parameters;
 }
 
 // CloneGlobset (0x16EA80): a cloned solid object's globset. Retail copies the glob records and the weight slots' transform records and the draw objects with
-// their DMA chains, and moves each transform pointer into the clone through the object's slot 52. The host has no chains; a glob's data (the registry)
-// is keyed by its entry's address, so each copied entry takes a copy of its original's, and the transform pointers are moved. The weight slots keep
-// references, not pointers (the clone resolves them itself). The draw objects that retail clones when their flag 4 is set (scroll and eye animations) stay
+// their DMA chains, and moves each transform pointer into the clone through the object's slot 52. The chains stay shared on a host; a glob's data (the
+// registry) is keyed by its entry's address, so each copied entry shares its original's. The draw objects that retail clones when their flag 4 is set (scroll and eye animations) stay
 // shared for now.
-extern "C" void *PvAllocSwCopyImpl__FiPv(ALLOCREQ *request, void *source);
-
 extern "C" void CloneGlobset(GLOBSET *globset, SO *parent, SO *base) {
-    constexpr int kGlobInfoSize = sizeof(GLOBENTRY);  // the array's stride
-    static_assert(sizeof(GlobInfo) <= kGlobInfoSize, "the entry view outgrew the stride");
     globset->palo = reinterpret_cast<ALO *>(parent);
-    char *original = reinterpret_cast<char *>(globset->aglobi);
+    const GLOBENTRY *original = globset->aglobi;
     ALLOCREQ request;
-    request.cb = globset->cglob * kGlobInfoSize;
+    request.cb = globset->cglob * static_cast<int>(sizeof(GLOBENTRY));
     request.cbAlign = 0x10;
-    char *copy = static_cast<char *>(PvAllocSwCopyImpl__FiPv(&request, original));
-    globset->aglobi = reinterpret_cast<GLOBENTRY *>(copy);
+    globset->aglobi = static_cast<GLOBENTRY *>(PvAllocSwCopyImpl__FiPv(&request, globset->aglobi));
     for (int index = 0; index < globset->cglob; ++index) {
-        GlobInfo *entry = reinterpret_cast<GlobInfo *>(copy + index * kGlobInfoSize);
+        GLOBENTRY *entry = &globset->aglobi[index];
+        const int weightCount = globset->aglob[index].cweight;
         parent->Slot52(base, &entry->pxf);
-        auto found = registry().find(original + index * kGlobInfoSize);
-        if (found != registry().end()) {
-            HostGlob data = found->second;
-            registry()[entry] = data;
-        }
+        request.cb = weightCount * static_cast<int>(sizeof(GLOBWEIGHT));
+        request.cbAlign = 0x10;
+        entry->aweight = static_cast<GLOBWEIGHT *>(PvAllocSwCopyImpl__FiPv(&request, entry->aweight));
+        for (int slot = 0; slot < weightCount; ++slot) parent->Slot52(base, &entry->aweight[slot].pxf);
+        shareData(&original[index], entry);
     }
 }
 
@@ -319,8 +338,6 @@ struct HostBoundNode {
 };
 }  // namespace
 
-extern "C" void *AllocateZeroedFrontMemory(ALLOCREQ *request);
-
 extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *globset, void *stream) {
     const int nodeCount = ReadBufferedS16(stream);
     if (nodeCount == 0) return;
@@ -344,11 +361,9 @@ extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *globset, void *stream) {
             if (bound->limit > 1e10f) bound->limit = 1e10f;
             if (bound->kind == 0) {
                 const int subglob = ReadBufferedS16(stream);
-                constexpr int kGlobRecordSize = 0x14;  // GLOBREC: 20 bytes, no pointers; its first byte is the glob's `c0`
-                const char *record = reinterpret_cast<const char *>(globset->aglob) + subglob * kGlobRecordSize;
-                const GlobInfo *entry = reinterpret_cast<const GlobInfo *>(&globset->aglobi[subglob]);
+                const GLOBENTRY *entry = &globset->aglobi[subglob];
                 if (entry->grf & 0x1000) bound->kind = 3;
-                bound->index = static_cast<unsigned char>(record[0]);
+                bound->index = static_cast<unsigned char>(globset->aglob[subglob].c0);
                 bound->flag = (entry->grf >> 11) & 1;
                 bound->subglob = static_cast<unsigned short>(subglob);
             } else if (bound->kind == 1) {
