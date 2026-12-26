@@ -1527,6 +1527,16 @@ TYPED_EDITS["unsorted/fun_00259b20.cpp"] = TYPED_EDITS.get("unsorted/fun_00259b2
 TYPED_EDITS["mpeg-memcard/UpdateMurray.cpp"] = TYPED_EDITS.get("mpeg-memcard/UpdateMurray.cpp", []) + [(r"int FAsegaGone\(int\);", "int FAsegaGone(sptr);", 1)]
 TYPED_EDITS["new_17dd70/fun_0017f550.cpp"] = TYPED_EDITS.get("new_17dd70/fun_0017f550.cpp", []) + [(r"s32 FAsegaGone\(s32\);", "s32 FAsegaGone(sptr);", 1)]
 
+# Murray's jumper is the last thing in a part the class keeps as bytes: a host's is 0xA0 bytes, not 0x70.
+TYPED_EDITS["include/murray.h"] += [(r"u8 part1850\[0xB8\];", "u8 part1850[0xB8 + 0x40];", 1)]
+# The jumper of a guard or of Murray is an object of its own: its table at the host's place, its state where JUMPER has it.
+TYPED_EDITS["steprun-stream/InitJumper.cpp"] = [
+    (r"a->vt=D_002DAA10; a->f10=-1; a->f0=0; a->f4=0;",
+     "sly2_host_set_vptr_sized(a, (void *const *)D_002DAA10, 16); ((JUMPER *)a)->state = -1;", 1),
+    (r"extern char D_002DAA10\[\];", 'extern char D_002DAA10[];\nextern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);', 1),
+    (r"\A", '#include "sly2.h"\n#include "guard.h"\n', 1),
+]
+
 # Views that derive a class from LO and leave XFM's fields as bytes (retail's 0x50 to 0xE0): XFM is 0x98 bytes past a host's LO, so the class's own first
 # field sat on the last two words of the world matrix.
 LO_VIEW_OF_XFM = re.compile(r"(struct \w+ : (?:public )?LO \{\n    u8 unknown_0x50\[)(?:0x90|0xE0 - 0x50)(\];)")
@@ -1747,6 +1757,38 @@ void *%(factory)s(void)
 """
 
 
+# The chains the decompilation keeps in a function of their own (NewSly calls ConstructSly): the class's table is the one the factory stores, or the last
+# one that function does. What the chain also builds inside the object, the host's sly2_host_construct_* do on its layout.
+CONSTRUCTOR_CALL = re.compile(r"\b(Construct(?:Sly|Murray|Guard))\((?:__builtin_new|pobject)")
+CONSTRUCTOR_TABLE = re.compile(r"\bp?(?:vtbl|vptr) = &?(D_[0-9A-F]{8})\s*;")
+CONSTRUCTOR_PARTS = {"ConstructMurray": "sly2_host_construct_murray", "ConstructGuard": "sly2_host_construct_guard"}
+
+
+def constructor_factory_unit(source, row, lengths):
+    """The host factory of a class whose constructor chain is a function (CONSTRUCTOR_CALL), or None."""
+    path = source / "src" / row["source"]
+    if not path.is_file():
+        return None
+    text = path.read_text(errors="replace")
+    call = CONSTRUCTOR_CALL.search(text)
+    if call is None:
+        return None
+    table = row["vtable"]
+    if not table:
+        constructor = next((source / "src" / "sdk").glob(call.group(1) + ".c*"), None)
+        # the parts of the object have tables too, stored through other names (psub->vptr)
+        stored = [match.group(1) for match in CONSTRUCTOR_TABLE.finditer(constructor.read_text(errors="replace"))
+                  if constructor.read_text(errors="replace")[:match.start()].rsplit("\n", 1)[-1].strip() != "psub->"] if constructor else []
+        table = stored[-1] if stored else ""
+    if table not in lengths:
+        return None
+    unit = CHAIN_FACTORY_UNIT % {"cid": row["cid"], "table": table, "factory": row["factory"], "size": row["size"], "length": lengths[table]}
+    parts = CONSTRUCTOR_PARTS.get(call.group(1))
+    if parts:
+        unit = unit.replace("extern void *", "void %s(void *);\nextern void *" % parts, 1).replace("    return object;", "    %s(object);\n    return object;" % parts, 1)
+    return unit if row["source"].endswith(".cpp") else re.sub(r'extern "C" \{\n|\}\n\Z', "", unit)
+
+
 def chain_factory_units(source, lengths):
     """{source file: text} of the class factories that retail builds through an inlined constructor chain of several classes (the decompilation
     writes them as C++ classes whose virtuals it never defines), each as a host factory when the class's table is known."""
@@ -1757,6 +1799,10 @@ def chain_factory_units(source, lengths):
     tables = {row["cid"]: row["vtable"] for row in sly2.read_tsv(differences) if row.get("vtable")}
     units = {}
     for row in sly2.read_tsv(factories):
+        unit = constructor_factory_unit(source, row, lengths) if row["shape"] == "chain" else None
+        if unit is not None:
+            units[row["source"]] = unit
+            continue
         if row["shape"] != "chain" or not row["vtable"] == "" or row["cid"] not in tables:
             continue
         table = "D_%08X" % int(tables[row["cid"]], 16)

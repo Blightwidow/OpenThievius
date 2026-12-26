@@ -78,6 +78,30 @@ class ClassTableTest(unittest.TestCase):
             stage_sly2.class_table_unit(records, ["0", "198", "199", "64", "0"])
 
 
+class ConstructorFactoryTest(unittest.TestCase):
+    def unit(self, vtable, factory):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "src" / "sdk").mkdir(parents=True)
+            (source / "src" / "new.c").write_text(factory)
+            (source / "src" / "sdk" / "ConstructGuard.cpp").write_text(
+                "    pguard->vptr = D_00000001;\n    pguard->vptr = D_00000002;\n    psub->vptr = D_00000003;\n")
+            row = {"source": "new.c", "vtable": vtable, "cid": "60", "factory": "New", "size": "0x10"}
+            return stage_sly2.constructor_factory_unit(source, row, {"D_00000002": 4, "D_00000009": 6})
+
+    def test_a_guard_class_gets_the_table_its_factory_stores(self):
+        self.assertIn("(void *const *)D_00000009, 6);", self.unit("D_00000009", "ConstructGuard(pobject);"))
+
+    def test_the_guard_itself_gets_the_last_table_its_constructor_stores(self):
+        self.assertIn("(void *const *)D_00000002, 4);", self.unit("", "return ConstructGuard(__builtin_new(0x10));"))
+
+    def test_a_guards_parts_are_built_by_the_host(self):
+        self.assertIn("    sly2_host_construct_guard(object);\n    return object;", self.unit("D_00000009", "ConstructGuard(pobject);"))
+
+    def test_another_chain_is_left_to_the_class_table(self):
+        self.assertIsNone(self.unit("D_00000009", "return ConstructOther(pobject);"))
+
+
 class RewriteTest(unittest.TestCase):
     def test_a_unit_that_returns_the_inverse_by_value_calls_the_by_value_function(self):
         text, count = stage_sly2.inverse_by_value("MATRIX4 InvertMatrix4Affine(const MATRIX4 *);\nx = InvertMatrix4Affine(&m);\n")

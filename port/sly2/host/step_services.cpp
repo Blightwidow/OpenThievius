@@ -9,6 +9,8 @@
 #include "step.h"
 #include "so.h"
 #include "phys.h"
+#include "stepguard.h"
+#include "murray.h"
 #include "trap.h"
 
 extern "C" void SetSoMass__FP2SOf(SO *object, float mass);
@@ -24,4 +26,23 @@ extern "C" void *SetStepGravityRatio__FP4STEPf(STEP *step, float ratio) {
     __builtin_memcpy(&physics->dvGravity, gravity, sizeof(gravity));
     step->field_0x260 = ratio;
     return physics;
+}
+
+// What the constructor chains of the guards and of Murray build inside a new object besides its own table (ConstructGuard, ConstructMurray): the jumper,
+// and a guard's direction animation, whose table is a retail one of eight entries. The rest of those chains clears words the factory has cleared.
+extern "C" void *InitJumper(void *jumper);
+extern "C" void sly2_host_set_vptr_sized(void *object, void *const *retail, int words);
+extern "C" void *D_002DA9D0[];
+
+extern "C" void sly2_host_construct_guard(void *object) {
+    STEPGUARD *guard = static_cast<STEPGUARD *>(object);
+    InitJumper(&guard->jumper);
+    sly2_host_set_vptr_sized(guard->diranim, D_002DA9D0, 16);
+}
+
+extern "C" void sly2_host_construct_murray(void *object) {
+    constexpr int kJumperInPart = 0x1890 - 0x1850;  // retail's places of the two
+    MURRAY *murray = static_cast<MURRAY *>(object);
+    static_assert(sizeof(JUMPER) <= sizeof(murray->part1850) - kJumperInPart, "the jumper fits in the bytes of its part");
+    InitJumper(murray->part1850 + kJumperInPart);
 }
