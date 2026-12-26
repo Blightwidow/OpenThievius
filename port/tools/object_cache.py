@@ -1,0 +1,98 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""A cache of compiler results for the host build of the staged Sly 2 game, keyed by content.
+
+The whole game is some 5000 staged units and most builds change a few of them. A result is found again by the hash of everything
+that decides it: the compiler's version, the command, the unit's text and the text of every file it includes, directly or not
+(conditions ignored, so a file a condition leaves out counts too). It is used only when SLY2_OBJECT_CACHE names its directory
+(port/tools/sly2_loop.py does); without it every call runs the compiler. Failures are not kept: they run again and say why.
+"""
+import functools
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+ENVIRONMENT = "SLY2_OBJECT_CACHE"
+KEPT_SECONDS = 3 * 24 * 3600  # an entry no build used for this long is removed
+INCLUDE = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*(?:"([^"\n]+)"|<([^>\n]+)>|(\S))', re.MULTILINE)
+
+
+@functools.lru_cache(maxsize=None)
+def compiler_version(compiler):
+    return subprocess.run([compiler, "--version"], capture_output=True, text=True).stdout
+
+
+@functools.lru_cache(maxsize=None)
+def file_facts(path, _modified, _size):
+    """(hash of the text, the (name, whether quoted) of its includes; a name that a macro gives is None)."""
+    text = Path(path).read_bytes()
+    includes = [(None, False) if macro else ((quoted or angled).decode(errors="replace"), bool(quoted))
+                for quoted, angled, macro in INCLUDE.findall(text)]
+    return hashlib.sha256(text).hexdigest(), tuple(includes)
+
+
+def facts_of(path):
+    status = path.stat()
+    return file_facts(str(path), status.st_mtime_ns, status.st_size)
+
+
+def closure(unit, include_directories):
+    """[(path, hash)] of the unit and every file it includes from the project's directories, or None when a macro names one.
+    A system header is not listed: the compiler's version stands for it."""
+    pending, found = [Path(unit)], {}
+    while pending:
+        path = pending.pop()
+        if str(path) in found:
+            continue
+        digest, includes = facts_of(path)
+        found[str(path)] = digest
+        for name, quoted in includes:
+            if name is None:
+                return None
+            for directory in ([path.parent] if quoted else []) + include_directories:
+                if (directory / name).is_file():
+                    pending.append(directory / name)
+                    break
+    return sorted(found.items())
+
+
+def key_of(command, unit):
+    include_directories = [Path(command[index + 1]) for index, word in enumerate(command[:-1]) if word == "-I"]
+    files = closure(unit, include_directories)
+    if files is None:
+        return None
+    return hashlib.sha256(repr((compiler_version(command[0]), command, files)).encode()).hexdigest()
+
+
+def run(command, unit, output=None):
+    """subprocess.run of a compiler `command` for `unit` that writes `output` (None: a check that writes nothing), or its kept result."""
+    directory = os.environ.get(ENVIRONMENT)
+    key = key_of([str(word) for word in command], unit) if directory else None
+    entry = Path(directory) / key[:2] / key if key else None
+    if entry is not None and entry.exists():
+        os.utime(entry)
+        if output is not None:
+            shutil.copyfile(entry, output)
+        return subprocess.CompletedProcess(command, 0, "", "")
+    done = subprocess.run(command, capture_output=True, text=True)
+    if entry is not None and done.returncode == 0:
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=entry.parent)
+        os.close(handle)
+        if output is not None:
+            shutil.copyfile(output, temporary)
+        os.replace(temporary, entry)  # a build that is stopped leaves no half-written entry
+    return done
+
+
+def prune(directory, now=None):
+    """Remove the entries no build used for KEPT_SECONDS; returns how many."""
+    limit = (now or time.time()) - KEPT_SECONDS
+    old = [path for path in Path(directory).glob("??/*") if path.stat().st_mtime < limit]
+    for path in old:
+        path.unlink()
+    return len(old)

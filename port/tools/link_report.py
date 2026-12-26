@@ -39,6 +39,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import object_cache  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
@@ -213,11 +214,11 @@ def compile_unit(clang, staged, out, unit, target):
     # The console has no read-only memory: the game writes to tables its symbols call rodata (SetRgba stores into a static bitmap's colours),
     # so the data files that define them are compiled as writable data.
     language += WRITABLE_RODATA if relative.parts[0] == "rodata" else []
-    result = subprocess.run(
+    result = object_cache.run(
         [clang] + (["--target=" + target] if target else []) + ["-c", "-O0", "-w", "-ferror-limit=0", "-fno-exceptions",
          "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0", "-I", str(staged / "include"), "-I", str(staged / "src")] + language
         + (["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []) + [str(unit), "-o", str(obj)],
-        capture_output=True, text=True)
+        unit, obj)
     if result.returncode:
         errors = re.findall(r"error: (.*)", result.stderr)
         return relative.as_posix(), None, errors[0] if errors else result.stderr.strip()[:200]

@@ -7,6 +7,7 @@ programs). It needs a sly2-decomp checkout (OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-
 """
 
 import concurrent.futures
+import functools
 import os
 import re
 import shutil
@@ -21,6 +22,7 @@ RUNTIME = ROOT / "port" / "runtime"
 sys.path.insert(0, str(ROOT / "port" / "tools"))
 
 import link_report  # noqa: E402
+import object_cache  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
@@ -108,9 +110,21 @@ def whole_requested(units):
 def staged_unit(obj, build, staged):
     """The staged source file an object of build/objects was compiled from, and its name relative to the objects directory."""
     relative = Path(obj).relative_to(build / "objects").with_suffix("")  # sdk__file.cpp.o -> the staged unit
-    unit = next(path for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp")
-                and path.relative_to(staged / "src").as_posix().replace("/", "__") == relative.as_posix())
-    return unit, relative
+    return staged_units(staged)[relative.as_posix()], relative
+
+
+@functools.lru_cache(maxsize=None)
+def staged_units(staged):
+    """{name of the object without its suffix: staged source file}."""
+    return {path.relative_to(staged / "src").as_posix().replace("/", "__"): path
+            for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp")}
+
+
+def defined_names(objects):
+    """The names each object defines, in the order of `objects` (read in parallel: the whole game has some 5000)."""
+    nm = link_report.nm_executable()
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        return list(pool.map(lambda obj: link_report.read_symbols(nm, obj, sys.platform == "darwin")[0], objects))
 
 
 def compile_renamed(obj, names, build, staged):
@@ -122,13 +136,13 @@ def compile_renamed(obj, names, build, staged):
     for name in names:
         base = link_report.mangled_base(name) or name
         flags += ["-D%s=%s_%s" % (base, base, relative.as_posix().replace(".", "_").replace("-", "_"))]
-        print("renaming %s in %s" % (base, relative))
+        print("renaming %s in %s\n" % (base, relative), end="")  # one write: the units are compiled in parallel
     language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
     language += link_report.WRITABLE_RODATA if relative.parts[0] == "rodata" else []
-    done = subprocess.run([clang, "-c", "-O0", "-w", "-fno-exceptions", "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0",
-                           "-I", str(staged / "include"), "-I", str(staged / "src"), *flags,
-                           *(["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []), *language, str(unit), "-o", obj],
-                          capture_output=True, text=True)
+    done = object_cache.run([clang, "-c", "-O0", "-w", "-fno-exceptions", "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0",
+                             "-I", str(staged / "include"), "-I", str(staged / "src"), *flags,
+                             *(["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []), *language, str(unit), "-o", obj],
+                            unit, obj)
     return None if done.returncode == 0 else done.stderr[:1500]
 
 
@@ -136,57 +150,38 @@ def without_host_replaced(objects, build, staged, host_defined=frozenset()):
     """The objects of the game's own SDK units that the host replaces (the pad, memory card and CD libraries answer by port/sly2/host):
     an object that defines only names the host defines is left out of the link. A unit that also defines other functions (the matched
     file of a class whose one method the host rewrites) is compiled again with the host-defined names renamed, so the rest of it links."""
-    nm = link_report.nm_executable()
     host_names = sly2.host_service_names() | set(host_defined)  # the headers' calls and whatever the host modules define
-    kept = []
-    for obj in objects:
-        defined, _ = link_report.read_symbols(nm, obj, sys.platform == "darwin")
+
+    def keep(obj, defined):
+        """Whether the object stays in the link (rewritten without the names the host defines, when it has others)."""
         replaced = sorted(name for name in defined if name in host_names or link_report.mangled_base(name) in host_names)
         if not replaced:
-            kept.append(obj)
-            continue
-        others = [name for name in defined if name not in replaced]
-        if others and compile_renamed(obj, replaced, build, staged) is None:
-            print("host replaces %s of %s, the rest is kept" % (", ".join(replaced[:3]), Path(obj).name))
-            kept.append(obj)
-        else:
-            print("host replaces %s (%s)" % (Path(obj).name, ", ".join(replaced[:3])))
-    return kept
+            return True
+        kept = len(replaced) < len(defined) and compile_renamed(obj, replaced, build, staged) is None
+        print("host replaces %s of %s, the rest is kept\n" % (", ".join(replaced[:3]), Path(obj).name) if kept
+              else "host replaces %s (%s)\n" % (Path(obj).name, ", ".join(replaced[:3])), end="")
+        return kept
+
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        verdicts = list(pool.map(keep, objects, defined_names(objects)))
+    return [obj for obj, kept in zip(objects, verdicts) if kept]
 
 
 def rename_duplicates(objects, build, staged):
     """The decompilation has unit-local helpers that are not static and share a name (a function `T` in three units): the host's
     linker refuses two definitions. Each later unit that defines a name already defined is compiled again with the name renamed
     (-D name=name_<unit>), which is what static would have done."""
-    nm = link_report.nm_executable()
-    clang = stage_sly2.width_debt.clang_executable()
-    seen = {}
-    result = []
-    for obj in objects:
-        defined, _ = link_report.read_symbols(nm, obj, sys.platform == "darwin")
+    seen = set()
+    clashing = []
+    for obj, defined in zip(objects, defined_names(objects)):
         clashes = sorted(name for name in defined if name in seen and not name.startswith("_ZT") and not name.startswith("_ZN"))
-        for name in defined:
-            seen.setdefault(name, obj)
-        if not clashes:
-            result.append(obj)
-            continue
-        relative = Path(obj).relative_to(build / "objects").with_suffix("")  # sdk__file.cpp.o -> the staged unit
-        unit = next(path for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp")
-                    and path.relative_to(staged / "src").as_posix().replace("/", "__") == relative.as_posix())
-        flags = []
-        for name in clashes:
-            base = link_report.mangled_base(name) or name
-            flags += ["-D%s=%s_%s" % (base, base, relative.as_posix().replace(".", "_").replace("-", "_"))]
-            print("renaming %s in %s" % (base, relative))
-        language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
-        language += link_report.WRITABLE_RODATA if relative.parts[0] == "rodata" else []
-        done = subprocess.run([clang, "-c", "-O0", "-w", "-fno-exceptions", "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0",
-                               "-I", str(staged / "include"), "-I", str(staged / "src"), *flags,
-                               *(["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []), *language, str(unit), "-o", obj],
-                              capture_output=True, text=True)
-        assert done.returncode == 0, done.stderr[:1500]
-        result.append(obj)
-    return result
+        seen |= defined
+        if clashes:
+            clashing.append((obj, clashes))
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        for error in pool.map(lambda job: compile_renamed(*job, build, staged), clashing):
+            assert error is None, error
+    return objects
 
 
 SW_FIELD = re.compile(r"/\* (0x[0-9A-Fa-f]+) \*/ [^;/{}]*?\b(\w+)(?:\[[^\]]*\])?;")
@@ -245,8 +240,8 @@ def place_world_aliases(stubs_path, pairs, world_size):
 def unit_errors(clang, staged, unit):
     """The offsets in a staged unit of the compile errors it holds itself, and whether it compiles at all."""
     language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
-    done = subprocess.run([clang, "-fsyntax-only", "-w", "-ferror-limit=0", "-fno-exceptions", "-fno-rtti", "-D_FORTIFY_SOURCE=0",
-                           "-I", str(staged / "include"), "-I", str(staged / "src"), *language, str(unit)], capture_output=True, text=True)
+    done = object_cache.run([clang, "-fsyntax-only", "-w", "-ferror-limit=0", "-fno-exceptions", "-fno-rtti", "-D_FORTIFY_SOURCE=0",
+                             "-I", str(staged / "include"), "-I", str(staged / "src"), *language, str(unit)], unit)
     if not done.returncode:
         return [], True
     starts = [0] + [match.end() for match in re.finditer("\n", unit.read_text())]
