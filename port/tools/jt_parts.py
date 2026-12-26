@@ -22,6 +22,7 @@ POINTER_WORDS = ("sptr", "__INTPTR_TYPE__")
 RETAIL_POINTER_SIZE = 4
 STORAGE_ALIGNMENT = 16
 FIELD = re.compile(r"/\*\s*0x([0-9A-Fa-f]+)\s*\*/\s+([^;{}()]*?)\b(\w+)\s*((?:\[[^\]]*\]\s*)*);")
+OFFSET_CHECK = re.compile(r"SLY2_OFFSET_CHECK\((\w+), (\w+), 0x([0-9A-Fa-f]+)\)")
 PADDING = re.compile(r"\bu8\s+(unknown_0x([0-9A-Fa-f]+))\s*\[[^\]]*\]\s*;")
 
 Field = collections.namedtuple("Field", "retail type name array")
@@ -201,7 +202,8 @@ def part_map(layouts, part):
 def slot(field, host, retail):
     """One of JT's names for a word of a part: the field behind the padding that puts it in its place (on lines class_offset_units reads)."""
     padding = ["            u8 host_pad_%s[%d];" % (field.name, host)] if host else []
-    return ["        struct {", *padding, "            /* 0x%X */ %s %s%s;" % (retail, field.type, field.name, field.array), "        } __attribute__((packed));"]
+    return ["        struct {", *padding, "            /* 0x%X */ %s %s%s;" % (retail, field.type, field.name, field.array),
+            "        } __attribute__((packed));"]
 
 
 def part_text(part, places, flat):
@@ -268,20 +270,35 @@ def rewrite_raw_offsets(text, pattern, places):
     return re.subn(pattern, moved, text)
 
 
-def class_map(layouts, name, cplusplus_view):
-    """The OffsetMap of a player class, the members of its bases included."""
-    layout = layouts.layout(CLASS_HEADERS[name], name)
+def checked_places(staged_root, name, body, members):
+    """member_places of the members whose offset a header asserts instead of saying it in a comment."""
+    places = {}
+    for header in sorted((staged_root / "include").glob("*.h")):
+        for struct, member, retail in OFFSET_CHECK.findall(header.read_text(errors="replace")):
+            if struct == name and member in members:
+                places[int(retail, 16)] = (members[member], re.search(r"\*\s*%s\s*;" % member, body) is not None)
+    return places
+
+
+def class_texts(staged_root, cplusplus_view):
+    """{struct: (its base or None, its body)} of the staged headers, as a C++ compile sees them."""
     texts = {}
-    for header in sorted((layouts.staged_root / "include").glob("*.h")):
+    for header in sorted((staged_root / "include").glob("*.h")):
         if not header.stem.endswith("view"):
             text = c_views.without_comment_code(cplusplus_view(header.read_text(errors="replace")))
             for match in re.finditer(r"^struct (\w+)\s*(?::\s*(?:public\s+)?(\w+)[^{;]*)?\{", text, re.MULTILINE):
                 if match.group(1) not in texts or match.group(2):
                     texts[match.group(1)] = (match.group(2), text[match.end():c_views.body_end(text, match.end())])
+    return texts
+
+
+def class_map(layouts, name, texts, header):
+    """The OffsetMap of a class, the members of its bases included; `texts`: class_texts."""
+    layout = layouts.layout(header, name)
     places, current = {}, name
     while current in texts:
         base, body = texts[current]
-        places = {**member_places(body, layout.members), **places}
+        places = {**checked_places(layouts.staged_root, current, body, layout.members), **member_places(body, layout.members), **places}
         current = base
     return OffsetMap({retail: place for retail, place in places.items() if retail != VTABLE_OFFSET}, layout.size, VTABLE_OFFSET)
 
@@ -298,10 +315,11 @@ def lay_out_parts(staged_root, clang, cplusplus_view):
         path.write_text(rewrite_view(path.read_text(), view.struct, by_name[view.part], by_name[view.part].size))
     layouts.path("jt.h").write_text(rewrite_player(layouts.path("jt.h").read_text(), maps))
     layouts.found.clear()
+    texts = class_texts(staged_root, cplusplus_view)
     count = 0
     for file, pattern, owner in RAW_OFFSETS:
         if owner not in by_name:
-            by_name[owner] = class_map(layouts, owner, cplusplus_view)
+            by_name[owner] = class_map(layouts, owner, texts, CLASS_HEADERS[owner])
         path = layouts.path(file)
         text, moved = rewrite_raw_offsets(path.read_text(), pattern, by_name[owner])
         if not moved:

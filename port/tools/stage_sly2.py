@@ -80,6 +80,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sly2  # noqa: E402
+import unit_views  # noqa: E402
 import width_debt  # noqa: E402
 import address_tables  # noqa: E402
 import c_views  # noqa: E402
@@ -2462,6 +2463,19 @@ def lay_out_player_parts(staged_root):
     return jt_parts.lay_out_parts(staged_root, clang, cplusplus_view) if clang else 0
 
 
+def lay_out_unit_views(staged_root, offset_map, class_headers):
+    """Lay the units' own views of a class out as the class (unit_views.py), and list those it leaves; the number laid out. Needs clang."""
+    try:
+        clang = width_debt.clang_executable()
+    except (OSError, RuntimeError, SystemExit):
+        return 0
+    if not clang:
+        return 0
+    changed, left = unit_views.lay_out_unit_views(staged_root, clang, offset_map, class_headers, cplusplus_view)
+    (staged_root.parent / "unit_views_left.txt").write_text("".join("%s %s %s\n" % view for view in left))
+    return len(changed)
+
+
 def class_offset_units(staged_root):
     """{relative file: source} of the generated class offset units, and the names of the structs they define."""
     include_dir = staged_root / "include"
@@ -2851,6 +2865,7 @@ def stage(source, out, classified):
     if offset_map is not None:
         (staged_root / "src" / CLASS_OFFSETS_FILE).write_text(offset_map)
         staged_data.append(CLASS_OFFSETS_FILE)
+        unit_rewrites["units' own views laid out as their class"] = lay_out_unit_views(staged_root, offset_map, offset_defined)
 
     drafts = []
     for file in (*HOST_DRAFT_UNITS, *near_miss_drafts(source)):
