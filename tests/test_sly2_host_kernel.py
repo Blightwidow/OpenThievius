@@ -13,6 +13,9 @@ HOST = ROOT / "port" / "sly2" / "host"
 PROGRAM = r"""
 #include <stdio.h>
 #include <string.h>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include "kernel.h"
 #include "sdk_services.h"
 #include "backfills.h"
@@ -65,6 +68,26 @@ static void SayTwiceWithRotate(void *argument) {
 }
 static void ExitingThread(void *argument) { Say((const char *)argument); ExitThread(); Say("not reached"); }
 static int Handler(int cause) { printf("handler %d\n", cause); iSignalSema(semaphore); return 1; }
+// One round: main makes the partner ready and waits; the partner, which runs first, lets the device raise its interrupt and
+// blocks. The interrupt can then arrive between main getting the processor back and main blocking.
+static std::atomic<int> raise_now{0};
+static int SignalOther(int) { iSignalSema(other_semaphore); return 1; }
+static void Partner(void *) {
+    for (;;) { WaitSema(semaphore); raise_now.store(1); }
+}
+static void Device() {
+    for (;;) {
+        while (raise_now.exchange(0) == 0) { }
+        sly2_host_raise_intc(5);
+    }
+}
+static int DisableWhileAnotherIsRaised(int) {
+    int was_enabled = func_00239450();
+    std::thread([] { sly2_host_raise_intc(5); }).join();
+    Say("raised with interrupts disabled");
+    if (was_enabled) func_002394A0();
+    return 1;
+}
 static void SignalAfter(void *argument) { Say((const char *)argument); SignalSema(semaphore); Say("signalled"); }
 
 int main(int argc, char **argv) {
@@ -203,6 +226,31 @@ int main(int argc, char **argv) {
         Say("inner restore skipped");
         int before = func_002394A0();
         printf("enable returned %d\n", before);
+    } else if (!strcmp(scenario, "interrupt_as_the_last_thread_blocks")) {
+        semaphore = MakeSemaphore(0, 1);
+        other_semaphore = MakeSemaphore(0, 1);
+        AddIntcHandler(5, SignalOther, 0);
+        EnableIntc(5);
+        StartThread(Make(Partner, 10), nullptr);
+        std::thread(Device).detach();
+        for (int round = 0; round < 50000; ++round) {
+            iSignalSema(semaphore);     // no switch yet: the partner runs from inside the wait below
+            WaitSema(other_semaphore);
+        }
+        Say("every interrupt arrived");
+        _Exit(0);  // the partner and the device never end
+    } else if (!strcmp(scenario, "interrupt_during_an_idle_handler")) {
+        other_semaphore = MakeSemaphore(0, 1);
+        AddIntcHandler(5, SignalOther, 0);
+        AddIntcHandler(6, DisableWhileAnotherIsRaised, 0);
+        EnableIntc(5);
+        EnableIntc(6);
+        std::thread([] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));  // main waits by then
+            sly2_host_raise_intc(6);
+        }).detach();
+        WaitSema(other_semaphore);
+        Say("main woke");
     } else if (!strcmp(scenario, "enable_when_enabled")) {
         printf("enable returned %d\n", func_002394A0());
     } else if (!strcmp(scenario, "critical_section_preempts_on_enable")) {
@@ -356,6 +404,8 @@ SCENARIOS = {
     "delete_sema_releases_waiter": ["waiter released", "delete 0"],
     "critical_section": ["outer 1 inner 0", "raised while disabled", "inner restore skipped", "handler 5",
                          "enable returned 0"],
+    "interrupt_as_the_last_thread_blocks": ["every interrupt arrived"],
+    "interrupt_during_an_idle_handler": ["raised with interrupts disabled", "main woke"],
     "enable_when_enabled": ["enable returned 1"],
     "critical_section_preempts_on_enable": ["disabled, handler pending", "handler 5",
                                             "woken once interrupts were enabled", "after enable"],

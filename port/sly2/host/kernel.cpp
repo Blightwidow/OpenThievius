@@ -88,6 +88,7 @@ bool g_interrupts_enabled = true;  // the EE's global interrupt-enable bit
 std::array<std::array<std::vector<Handler>, SLY2_HOST_CAUSES>, 2> g_handlers;
 std::array<uint32_t, 2> g_enabled{};
 std::deque<std::pair<Domain, int>> g_pending_interrupts;
+bool g_idle_interrupt = false;  // a host thread is running handlers while no guest thread runs
 std::multimap<std::chrono::steady_clock::time_point, TimedWake> g_timers;
 std::condition_variable g_timer_changed;
 bool g_timer_thread_started = false;
@@ -157,14 +158,15 @@ void release_token() {
 }
 
 // Waits for the token. A host thread whose generation moved on (the thread was terminated or ended) leaves.
-void wait_for_token(Lock& lock, Thread* thread) {
-    const unsigned generation = thread->generation;
+void wait_for_token(Lock& lock, Thread* thread, unsigned generation) {
     thread->wake.wait(lock, [&] { return g_running == thread || thread->generation != generation; });
     if (thread->generation != generation) {
         lock.unlock();
         pthread_exit(nullptr);
     }
 }
+
+void wait_for_token(Lock& lock, Thread* thread) { wait_for_token(lock, thread, thread->generation); }
 
 // A DMA tag may name memory on the calling thread's stack (the game builds short chains in locals, as ClearFrameBuffers does), so
 // each thread's stack is reported to the registrar that makes memory reachable by the DMA (sly2_host_set_stack_registrar).
@@ -233,6 +235,22 @@ void deliver_pending(Lock& lock) {
     }
 }
 
+// Nothing runs: the queued interrupts arrive here, one at a time, then the best ready thread runs. An interrupt is queued for
+// the running thread's next kernel call, so whoever leaves the processor idle calls this: with every thread blocked there is
+// no next call, and the interrupt that would wake one of them would wait for ever. An interrupt raised meanwhile is queued and
+// taken by the same loop.
+void run_idle(Lock& lock) {
+    if (g_running != nullptr || g_idle_interrupt) {
+        return;
+    }
+    g_idle_interrupt = true;
+    deliver_pending(lock);
+    g_idle_interrupt = false;
+    if (g_running == nullptr) {
+        release_token();
+    }
+}
+
 // A ready thread of higher priority takes the token from the running one, which keeps its place at the front of its queue.
 void maybe_preempt(Lock& lock, Thread* self) {
     if (t_in_interrupt) {
@@ -256,9 +274,11 @@ Thread* enter(Lock& lock) {
 }
 
 void block(Lock& lock, Thread* self, State state) {
+    const unsigned generation = self->generation;  // a handler may terminate this thread before it waits
     self->state = state;
     release_token();
-    wait_for_token(lock, self);
+    run_idle(lock);
+    wait_for_token(lock, self, generation);
 }
 
 int ready_for_wakeup(Thread* thread, bool failed);
@@ -283,9 +303,7 @@ void timer_main() {
         if (thread != nullptr && thread->generation == due.generation && thread->state == State::Waiting &&
             thread->delaying) {
             ready_for_wakeup(thread, false);
-            if (g_running == nullptr) {
-                release_token();
-            }
+            run_idle(lock);
         }
     }
 }
@@ -515,13 +533,10 @@ void raise(Domain domain, int cause) {
     } else if (t_self != nullptr) {
         run_handlers(lock, domain, cause);  // the interrupt arrives now, in this thread
         maybe_preempt(lock, t_self);
-    } else if (g_running == nullptr) {
-        run_handlers(lock, domain, cause);  // nothing runs: the handlers run here, then the best ready thread
-        if (g_running == nullptr) {
-            release_token();
-        }
     } else {
-        g_pending_interrupts.emplace_back(domain, cause);  // delivered at the running thread's next kernel call
+        // delivered at the running thread's next kernel call, or here when nothing runs
+        g_pending_interrupts.emplace_back(domain, cause);
+        run_idle(lock);
     }
 }
 
@@ -607,6 +622,7 @@ void ExitThread(void) {
     self->wakeup_count = 0;
     ++self->generation;
     release_token();
+    run_idle(lock);
     lock.unlock();
     pthread_exit(nullptr);
 }
@@ -618,6 +634,7 @@ void ExitDeleteThread(void) {
     self->state = State::Dormant;
     ++self->generation;
     release_token();
+    run_idle(lock);
     g_threads.erase(id);  // nothing waits on this thread's condition variable any more
     lock.unlock();
     pthread_exit(nullptr);
@@ -915,9 +932,12 @@ void func_00239A40(unsigned, int) {}
 // (26 sources). The first reads the status register's interrupt-enable bit, disables interrupts, and returns 1 when
 // they were enabled; the second reads the bit, enables interrupts and returns 1 when they were enabled. The
 // decompilation names neither yet.
+// A handler may call them on a host thread that is no guest thread, which must not become one.
 int func_00239450(void) {
     Lock lock(g_mutex);
-    current(lock);
+    if (!t_in_interrupt) {
+        current(lock);
+    }
     const bool was_enabled = g_interrupts_enabled;
     g_interrupts_enabled = false;
     return was_enabled ? 1 : 0;
@@ -925,8 +945,12 @@ int func_00239450(void) {
 
 int func_002394A0(void) {
     Lock lock(g_mutex);
-    Thread* self = current(lock);
     const bool was_enabled = g_interrupts_enabled;
+    if (t_in_interrupt) {
+        g_interrupts_enabled = true;
+        return was_enabled ? 1 : 0;  // the loop that runs the handler delivers what was raised meanwhile
+    }
+    Thread* self = current(lock);
     g_interrupts_enabled = true;
     deliver_pending(lock);  // what was raised meanwhile arrives now
     maybe_preempt(lock, self);
