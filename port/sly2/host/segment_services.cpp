@@ -13,6 +13,7 @@
 #include "act.h"
 #include "alloc.h"
 #include "alo.h"
+#include "so_services.h"
 #include "xf.h"
 
 extern "C" {
@@ -22,6 +23,7 @@ int ReadBufferedU8(void *);
 float ReadBufferedFloat(void *);
 int ReadBufferedVector3(void *, void *);
 void *AllocateZeroedFrontMemory(ALLOCREQ *request);
+void *PvAllocSwCopyImpl__FiPv(ALLOCREQ *request, void *source);
 void *PvAllocAct(int size);
 void InsertXfAct(SO *, XF *, ACT *);
 QW ConvertXfPos(XF *from, XF *to, QW position);
@@ -55,7 +57,27 @@ struct SEGMENTACT {
     SEGMENT *segment;
 };
 
+void *CopyRecord(void *source, int bytes) {
+    ALLOCREQ request;
+    request.cb = bytes;
+    request.cbAlign = 0x10;
+    return PvAllocSwCopyImpl__FiPv(&request, source);
+}
+
 }  // namespace
+
+extern "C" void sly2_host_clone_segments(SO *object, SO *base, XF *transform) {
+    SEGMENT *first = reinterpret_cast<SEGMENT *>(transform->pxfmirror);
+    if (first != first->group->segments) return;
+    SEGGROUP *group = static_cast<SEGGROUP *>(CopyRecord(first->group, static_cast<int>(sizeof(SEGGROUP))));
+    group->segments = static_cast<SEGMENT *>(CopyRecord(first, group->count * static_cast<int>(sizeof(SEGMENT))));
+    for (int index = 0; index < group->count; ++index) {
+        SEGMENT *segment = &group->segments[index];
+        segment->group = group;
+        object->Slot52(base, &segment->transform);
+        segment->transform->pxfmirror = reinterpret_cast<XFMIRROR *>(segment);
+    }
+}
 
 extern "C" void func_0021C888(ALO *object, void *stream) {
     const int groupCount = ReadBufferedS8(stream);

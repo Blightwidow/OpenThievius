@@ -1083,6 +1083,12 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     ],
 }
 
+
+def add_typed_edits(edits_by_unit):
+    for unit, edits in edits_by_unit.items():
+        TYPED_EDITS[unit] = TYPED_EDITS.get(unit, []) + edits
+
+
 # The lists of the world that link the attachment and curve classes through a member (SW::dlCrv ... dlAttachZone, Sw_Construct) hold retail's item offset,
 # and a retail entry is 8 bytes: a host entry is 16, so the member the entry lives in is a union with a DLE and the offset is the host's.
 TYPED_EDITS["include/pipe.h"] = [
@@ -1201,6 +1207,19 @@ TYPED_EDITS["emitter-lookat/CloneAct.cpp"] = TYPED_EDITS.get("emitter-lookat/Clo
     (r"CopyAb__FPvT0Ui\(plookatDest->unknown_0x18 \+ 4, plookatSource->unknown_0x18 \+ 4, B_003DD490\.slotheapAct\.cb - 0x1C\);",
      "CopyAb__FPvT0Ui((char *)plookatDest + 56, (char *)plookatSource + 56, B_003DD490.slotheapAct.cb - 56);", 1),
 ]
+# The acts of a limb (kind 7) and of a segment (kind 3) keep a pointer after the act, which their clone takes from the new transform: the clone's other
+# arguments reach CloneAct in retail's registers, and the segment's pointer went through a 32-bit word.
+add_typed_edits({
+    "binoc-joy/binoc_joy_186610.cpp": [
+        (r'extern "C" void CloneAct\(void \*\);', 'extern "C" void CloneAct(void *, void *, void *, void *);', 1),
+        (r"void func_00186610\(ACT1 \*pact\)\n\{\n    CloneAct\(pact\);",
+         "void func_00186610(ACT1 *pact, void *pactSource, void *palo, void *pxf)\n{\n    CloneAct(pact, pactSource, palo, pxf);", 1),
+    ],
+    "break-text/break_text_21c820.cpp": [
+        (r"\*\(s32 \*\)&dst->tGoal = \*\(s32 \*\)&src->tArrive;", "*(struct XFMIRROR **)(&dst->act + 1) = src->pxfmirror;", 1),
+        (r"\*\(s32 \*\)&act->act\.pxf->tArrive = \*\(s32 \*\)&act->tGoal;", "act->act.pxf->pxfmirror = *(struct XFMIRROR **)(&act->act + 1);", 1),
+    ],
+})
 # The transform array of an ALO: its records are the host's XF (0x120 bytes; the two scale halfwords are at 200 and 202).
 TYPED_EDITS["alo-lo/LoadAloFromBrx.cpp"] = TYPED_EDITS.get("alo-lo/LoadAloFromBrx.cpp", []) + [
     (r"req\.cb = count << 8;", "req.cb = count * (int)sizeof(XF);", 1),
@@ -1799,11 +1818,6 @@ POINTER_ARRAY_ARGUMENT = re.compile(r"(\(\w+ \*\*\)\s*\w*[Aa]lloc\w*\((?:&\w+, )
 
 # The player's parts (jt_parts.py lays them out): the pointers their headers do not name, the retail offsets their comments and views lack, and the
 # places that kept an address in 32 bits or counted a part in retail's bytes.
-def add_typed_edits(edits_by_unit):
-    for unit, edits in edits_by_unit.items():
-        TYPED_EDITS[unit] = TYPED_EDITS.get(unit, []) + edits
-
-
 add_typed_edits({
     "include/jmp.h": [
         (r"struct LANDING \{[^}]*\};",

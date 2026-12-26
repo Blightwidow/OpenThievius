@@ -32,6 +32,9 @@ void func_001C9B08(struct SW *world, struct LO *parent, int cid, int oid, int is
 /* a solid object's clone (CloneAloHierarchy calls it): the copy of the template gets its own transforms, acts, collision shapes and physics block, and the
    pointers it kept into the template are moved into it. The decompiled draft reads the object through retail's layout. */
 void CSo_Clone(struct SO *object, struct SO *base);
+/* the group of segments a transform of kind 16 belongs to, copied for a clone of the object when the transform is the group's first
+   (segment_services.cpp, which has their layout) */
+void sly2_host_clone_segments(struct SO *object, struct SO *base, struct XF *transform);
 
 /* SO slot 52 (relocate a transform pointer from a template to its clone); a pointer that is none of the two objects' transforms is left alone */
 void func_001F4CA0(struct SO *object, struct SO *source, struct XF **reference);

@@ -14,6 +14,8 @@
 #include "alloc.h"
 #include "geom.h"
 #include "phys.h"
+#include "link.h"
+#include "po.h"
 #include "act.h"
 #include "oxa.h"
 #include "dl.h"
@@ -294,8 +296,8 @@ extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int ispli
     }
 }
 
-// CSo_Clone (0x1F6068): see so_services.h. Of the transform kinds that keep a pointer to a structure of their own (13, 15 and 16: chains and links of
-// a physics set), only the ones the loader has built on the host are handled; the others stop here.
+// CSo_Clone (0x1F6068): see so_services.h. The transform kinds that keep a pointer to a structure of their own get a copy of it whose transforms are the
+// clone's: a limb (13), a mirror (15) and a group of segments (16).
 struct BSPC;
 struct CloneMesh {
     int vertexCount;
@@ -315,6 +317,7 @@ void CloneGlobset(void *globset, SO *object, SO *base);
 void CloneGeom(CloneMesh *source, MATRIX4 *matrix, CloneMesh *clone);
 void AddSoGeomsToOxa(SO *object);
 void func_001F2500(SO *object);
+extern void *D_002C44F0[64];  // the identity transform
 }
 
 namespace {
@@ -323,6 +326,46 @@ void *CopyOf(const void *source, int bytes) {
     request.cb = bytes;
     request.cbAlign = 0x10;
     return PvAllocSwCopyImpl__FiPv(&request, const_cast<void *>(source));
+}
+
+// A two-bone limb as the loader builds it (the IKLIMB of src/binoc-joy/binoc_joy_186610.cpp, whose layout this mirrors).
+struct IkLimbRecord {
+    XF *xf0;
+    XF *pxfUpper;
+    XF *pxfLower;
+    XF *pxfEnd;
+    MATRIX4 upperMatrix;
+    MATRIX4 lowerMatrix;
+    QW solved[3];      // the joint's axis, the target and the limb's tip
+    float measure[4];  // the two lengths, the angle at rest and the twist
+    void *twistCurve;
+    float *twistTime;
+};
+
+// What a transform of kind 15 mirrors and the transform it drives (src/new_160260/LoadXfMirrors_file.cpp).
+struct MirrorRecord {
+    XF *source;
+    XF *target;
+    int position;
+    int rotation;
+};
+
+// The lower transform of a limb is of kind 14 and gets the copy with the upper one's.
+void CloneLimb(SO *object, SO *base, XF *upper) {
+    IkLimbRecord *limb = static_cast<IkLimbRecord *>(CopyOf(upper->pxfmirror, static_cast<int>(sizeof(IkLimbRecord))));
+    object->Slot52(base, &limb->xf0);
+    object->Slot52(base, &limb->pxfUpper);
+    object->Slot52(base, &limb->pxfLower);
+    object->Slot52(base, &limb->pxfEnd);
+    limb->pxfUpper->pxfmirror = reinterpret_cast<XFMIRROR *>(limb);
+    limb->pxfLower->pxfmirror = reinterpret_cast<XFMIRROR *>(limb);
+}
+
+void CloneMirror(SO *object, SO *base, XF *transform) {
+    MirrorRecord *mirror = static_cast<MirrorRecord *>(CopyOf(transform->pxfmirror, static_cast<int>(sizeof(MirrorRecord))));
+    transform->pxfmirror = reinterpret_cast<XFMIRROR *>(mirror);
+    if (mirror->source != reinterpret_cast<XF *>(D_002C44F0)) object->Slot52(base, &mirror->source);
+    object->Slot52(base, &mirror->target);
 }
 }  // namespace
 
@@ -345,9 +388,14 @@ extern "C" void CSo_Clone(SO *object, SO *base) {
             object->Slot52(base, &transform->pxfSource);
             break;
         case 0xD:
+            CloneLimb(object, base, transform);
+            break;
         case 0xF:
+            CloneMirror(object, base, transform);
+            break;
         case 0x10:
-            __builtin_trap();  // a chain or link entry: not built on the host yet
+            sly2_host_clone_segments(object, base, transform);
+            break;
         }
         if (transform->pactFirst != nullptr) {
             int actCount = 0;
@@ -381,10 +429,20 @@ extern "C" void CSo_Clone(SO *object, SO *base) {
     }
     if (object->pphys != nullptr) {
         object->pphys = static_cast<PHYS *>(CopyOf(object->pphys, static_cast<int>(sizeof(PHYS))));
-        if (object->pphys->plink != nullptr) __builtin_trap();  // the region link: not built on the host yet
+        if (object->pphys->plink != nullptr) {
+            object->pphys->plink = static_cast<LINK *>(CopyOf(object->pphys->plink, static_cast<int>(sizeof(LINK))));
+            object->pphys->plink->pso = object;
+        }
     }
     if (static_cast<int>(object->grfo >> 60) & 1) AddSoGeomsToOxa(object);
     func_001F2500(object);
+}
+
+// ClonePo (0x1C3DF8), PO's slot 41: the SO's clone, whose collector record names the clone. The decompilation's C source has the record's word at
+// retail's offset only.
+extern "C" void ClonePo(PO *object, PO *base) {
+    CSo_Clone(object, base);
+    object->magnet.ppo = object;
 }
 
 // func_001F4CA0 (0x1F4CA0), SO's slot 52: points *reference, a transform of the template's (or of its parent's), at the transform of the same index in the
@@ -904,16 +962,6 @@ extern "C" void RefreshAloIkLimbLengths(SO* /*object*/) {}
 // src/binoc-joy/binoc_joy_186610.cpp, whose layout this mirrors: four transform pointers, then the two joints' matrices from 0x20 on the host) takes
 // the matrices of its upper and lower joint here. What the draft derives from them (the two bone lengths, the bend angle and the rest direction) is
 // not computed: the fields stay zero until the VU0 part is built, which an IK solve would show. Said once.
-namespace {
-struct IkLimbRecord {
-    XF *xf0;
-    XF *pxfUpper;
-    XF *pxfLower;
-    XF *pxfEnd;
-    MATRIX4 upperMatrix;
-    MATRIX4 lowerMatrix;
-};
-}  // namespace
 extern "C" void InitIkLimb(void *record) {
     static bool said = false;
     IkLimbRecord *limb = static_cast<IkLimbRecord *>(record);
