@@ -3,6 +3,7 @@
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -358,6 +359,29 @@ class TypedEditsAgainstTheCheckoutTest(unittest.TestCase):
                 location = source / "nonmatching" / file
             _, applied = stage_sly2.apply_typed_edits(location.read_text(errors="replace"), file)
             self.assertEqual(applied, len(edits), file)
+
+
+class XfmPaddingTest(unittest.TestCase):
+    def test_a_view_of_an_xfm_derived_from_lo_leaves_a_host_xfm_s_bytes(self):
+        for size in ("0x90", "0xE0 - 0x50"):
+            text = stage_sly2.widen_xfm_padding("struct TN : LO {\n    u8 unknown_0x50[%s];\n    int first;\n};\n" % size)
+            self.assertIn("u8 unknown_0x50[0x98];", text)
+
+    def test_other_padding_after_lo_is_left_alone(self):
+        text = "struct BRK : LO {\n    u8 unknown_0x50[0x148 - 0x50];\n};\n"
+        self.assertEqual(stage_sly2.widen_xfm_padding(text), text)
+
+
+class BspWalkEndTest(unittest.TestCase):
+    def test_retail_s_no_end_address_does_not_stop_a_host_walk(self):
+        source = ("typedef unsigned u32; typedef __INTPTR_TYPE__ sptr; typedef __UINTPTR_TYPE__ uptr; struct BSP { BSP *child; };\n"
+                  "int Depth(BSP *pbsp, BSP *pbspMax) {\n" + stage_sly2.BSP_NO_END % {"end": "pbspMax", "node": "BSP"} +
+                  "    int depth = 0;\n    while (pbsp) { depth++; pbsp = pbsp->child < pbspMax ? pbsp->child : 0; }\n    return depth;\n}\n"
+                  "int main() { static BSP nodes[2] = {{&nodes[1]}, {0}}; return Depth(nodes, (BSP *)0x7FFFFFFF) == 2 && Depth(nodes, &nodes[1]) == 1 ? 0 : 1; }\n")
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / "walk"
+            subprocess.run(["clang++", "-x", "c++", "-", "-o", str(program)], input=source, text=True, check=True)
+            self.assertEqual(subprocess.run([str(program)]).returncode, 0)
 
 
 class HostSoundUnitsTest(unittest.TestCase):

@@ -1282,6 +1282,174 @@ for _file, _edits in {
 }.items():
     TYPED_EDITS[_file] = TYPED_EDITS.get(_file, []) + _edits
 
+# A volume (an XFM with a BSP tree at 0xE0 and the mesh of its faces at 0xF0, LoadVolumeFromBrx) holds what ReadFaceTree and ReadMeshFromStream write:
+# 0x18 and 0x30 bytes on a host, where retail has 0x10 and 0x18. Every class that has one takes these sizes: the volume itself, the volume button, the
+# warp (which the header derives from LO with retail's bytes between), the camera's region and the tunnel.
+TYPED_EDITS["new_2271f8/new_2271f8_227bb8.cpp"] = [
+    (r"struct VOLUME \{[^\n]*\};\n", "", 1),
+    (r"extern \"C\" QW ConvertAloPos\(void \*, VOLUME \*, QW\);\n", "", 1),
+    (r"extern \"C\" int PcgtPointInCbspQuick__FP4CBSPP6VECTOR\(void \*, int, QW\);",
+     'extern "C" int PcgtPointInCbspQuick__FP4CBSPP6VECTOR(void *, sptr, QW);', 1),
+    (r"    void \*averts;\n\};", "    void *averts;\n    s32 cface;\n    void *afaces;\n    s32 cedge;\n    void *aedges;\n};", 1),
+    (r"struct VOLUME_227BB8 : XFM \{\n    u8 bspc\[0x10\];\n    VOLUMEGEOM geom;\n    u8 unknown_0xF8\[0x18\];\n    QW center;\n    u32 radiusSquared;\n\};",
+     "struct VOLUME : XFM {\n"
+     "    union {\n        struct { s32 cbsp; s32 cnode; s32 cbspBound; BSP *pbsp; };\n        void *bspc[3];\n    };\n"
+     "    VOLUMEGEOM geom;\n    QW center;\n    union { u32 radiusSquared; float radius; };\n};\n"
+     "typedef VOLUME VOLUME_227BB8;\n"
+     "typedef char check_VOLUME[(sizeof(VOLUMEGEOM) == 0x30 && __builtin_offsetof(VOLUME, geom) == sizeof(XFM) + 0x18 && sizeof(VOLUME) == sizeof(XFM) + 0x70) ? 1 : -1];\n"
+     'extern "C" const int sly2_host_volume_link = (int)sizeof(VOLUME); /* the blocker, a volume and its entry in SW::dlBsp */\n\n'
+     'extern "C" QW ConvertAloPos(void *, VOLUME *, QW);', 1),
+    (r"preq->cb = clamped \* 12;", "preq->cb = clamped * (int)(3 * sizeof(BSP *));", 1),
+    # the blocker's list: the object and the list are pointers, and the base's hooks take the object
+    (r"void (AppendDlEntry|RemoveDlEntry)\(s32 \*, s32\);", r"void \1(void *, void *);", 2),
+    (r"void (func_001A6178|RemoveAloHierarchy)\(\);", r"void \1(void *);", 2),
+    (r"void func_00227E20\(s32 arg0\) \{\n    func_001A6178\(\);", "void func_00227E20(void *arg0) {\n    func_001A6178(arg0);", 1),
+    (r"void func_00227E58\(s32 arg0\) \{\n    RemoveAloHierarchy\(\);", "void func_00227E58(void *arg0) {\n    RemoveAloHierarchy(arg0);", 1),
+]
+TYPED_EDITS["new_154180/NNextSensorState.cpp"] = TYPED_EDITS.get("new_154180/NNextSensorState.cpp", []) + [
+    (r"struct BSP \{ u8 unknown_0x0\[0xEC\]; void \*pclip; u8 unknown_0xF0\[0x130 - 0xF0\]; BSP \*pnext; \};",
+     '#include "xfm.h"\nstruct BSP { u8 unknown_0x0[sizeof(XFM) + 0x10]; void *pclip; u8 unknown_0xF0[0x58]; BSP *pnext; };', 1),
+]
+TYPED_EDITS["stream-chkpnt/Sw_Construct.cpp"] += [
+    (r"InitDl__FP2DLi\(&this_->dlBsp, 0x130\);", "InitDl__FP2DLi(&this_->dlBsp, sly2_host_volume_link);", 1),
+    (r"\A", 'extern "C" const int sly2_host_volume_link;\n', 1),
+]
+TYPED_EDITS["include/bspzone.h"] = [(r"u8 geom\[0x18\];", "u8 geom[0x30];", 1)]
+TYPED_EDITS["include/tn.h"] = [(r"u8 geom\[0x18\];", "u8 geom[0x30];", 1)]
+TYPED_EDITS["include/warp.h"] = [
+    (r'#include "lo\.h"', '#include "xfm.h"', 1),
+    (r"struct WARP : LO \{\n    u8 unknown_0x50\[0xEC - 0x50\];", "struct WARP : XFM {\n    u8 unknown_0xE0[0x10];", 1),
+    (r"u8 unknown_0xF0\[0x130 - 0xF0\];", "u8 unknown_0xF0[0x58];", 1),
+]
+TYPED_EDITS["new_2271f8/PloFindSpawn_file.cpp"] = [
+    (r"allocreq\.cb = cdesc << 2;", "allocreq.cb = cdesc * (int)sizeof(sptr);", 1),
+]
+# The volume button: its BTN follows the volume, its lists hold 8-byte pointers, and its clone passes both objects on.
+TYPED_EDITS["alarm-button/FAbsorbButtonWkr_file.cpp"] = [
+    (r"u8 unknown_0xE0\[0x50\];\n    /\* 0x130 \*/ BTN btn;", "u8 unknown_0xE0[0x70];\n    /* 0x130 */ BTN btn;", 1),
+    (r"req\.cb = 0x100;", "req.cb = 0x40 * (int)sizeof(LO *);", 1),
+    (r"void CloneXfm\(\); /\* extern \*/", "void CloneXfm(void *, void *); /* extern */", 1),
+    (r"void CloneVolbtn__FP6VOLBTNT0\(VOLBTN \*button\) \{\n    CloneXfm\(\);", "void CloneVolbtn__FP6VOLBTNT0(VOLBTN *button, VOLBTN *base) {\n    CloneXfm(button, base);", 1),
+    # the order of two objects by address: retail subtracts the pointers as words
+    (r"s32 func_00149420\(s32 \*arg0, s32 \*arg1\) \{\n    return [^\n]*\n",
+     "s32 func_00149420(s32 *arg0, s32 *arg1) {\n    sptr first = *(sptr *)arg0, second = *(sptr *)arg1;\n    return (first > second) - (first < second);\n", 1),
+    (r"\(int\)pvolbtn->cploPush \* 4\);", "(int)pvolbtn->cploPush * sizeof(LO *));", 1),
+    (r"B_003DD490\.clo \* 4\);", "B_003DD490.clo * sizeof(LO *));", 1),
+    (r"qsort\(aplo, clo, 4, func_00149420\);", "qsort(aplo, clo, sizeof(LO *), func_00149420);", 1),
+    (r"aploIn, cploIn \* 4\);", "aploIn, cploIn * sizeof(LO *));", 1),
+]
+# The camera sorts pointers to its regions.
+TYPED_EDITS["new_14d1d0/new_14d1d0_14d470.cpp"] += [
+    (r"qsort\(apregion, cpregion, 4, ", "qsort(apregion, cpregion, sizeof(BSPZONE *), ", 1),
+]
+# A BSP walk takes the end of the node array, or 0x7FFFFFFF for none: above every address of the console, below every one of a host, where each child then
+# counted as past the end and the walk stopped at its first node. Callers pass it as an `int` or as a pointer, so its low word decides (a node is aligned:
+# its address never ends in it).
+BSP_NO_END = "    if ((u32)(sptr)%(end)s == 0x7FFFFFFFu)\n        %(end)s = (%(node)s *)~(uptr)0; /* host: no end */\n"
+TYPED_EDITS["bsp/CloneBspc_file.cpp"] = TYPED_EDITS.get("bsp/CloneBspc_file.cpp", []) + [
+    (r"(PruneBsp__FP3BSPP6VECTORfPP3BSP\(BSP \*pbsp, BSP \*pbspMax, [^\n;]*\)\n\{\n)", r"\1" + BSP_NO_END % {"end": "pbspMax", "node": "BSP"}, 1),
+    (r"(bevy_physics_point_118d08\(BSP \*pbsp, BSP \*pbspMax, [^\n;]*\)\n\{\n)", r"\1" + BSP_NO_END % {"end": "pbspMax", "node": "BSP"}, 1),
+]
+TYPED_EDITS["bsp/PcgtPointInCbspQuick_file.cpp"] = TYPED_EDITS.get("bsp/PcgtPointInCbspQuick_file.cpp", []) + [
+    (r"(PcgtPointInCbsp(?:Quick__FP4CBSPP6VECTOR)?\(CBSP \*pcbsp, CBSP \*pcbspMax, QW pos\)\n\{\n)",
+     r"\1" + BSP_NO_END % {"end": "pcbspMax", "node": "CBSP"}, 2),
+    # CloneBspc copies the nodes (three pointers) and moves their planes to the clone's mesh, whose faces are its second pointer
+    (r"req\.cb = src->cbsp \* 12;", "req.cb = src->cbsp * (int)sizeof(BSPN);", 1),
+    (r"absn \+ i \* 12\)", "absn + i * sizeof(BSPN))", 2),
+    (r"void CloneBspc\(GEOM \*src, BSPC \*srcBspc, GEOM \*dst, BSPC \*dstBspc\)",
+     "struct BSPCMESH { int cvert; void *avert; int cface; char *aface; int cedge; void *aedge; };\n\n"
+     "void CloneBspc(GEOM *src, BSPC *srcBspc, GEOM *dst, BSPC *dstBspc)", 1),
+    (r"\(char \*\)(src|dst)Bspc->pcbsp", r"((BSPCMESH *)\1Bspc)->aface", 2),
+]
+TYPED_EDITS["sw/FreeSwMqList_file.cpp"] += [
+    (r"req\.cb = cbspMax \* 0xC;", "req.cb = cbspMax * (int)sizeof(BSP);", 1),
+]
+
+
+# LSG, the record of a clipped edge: retail's 0x60 bytes hold two faces (as words, or as pointers: the BSP clipper stores the planes, the obstacle's itself),
+# an edge and a link. On a host they are pointers and the record 0x80 bytes, the same for every unit that has a view of its own.
+TYPED_EDITS["include/lsg.h"] = [
+    (r"s32 aiface\[2\];", "sptr aiface[2];", 1),
+    (r"(    VEC EndNormal\(int iend\) const [^\n]*\n\};\n)",
+     r"\1typedef char check_LSG[(sizeof(LSG) == 0x80 && __builtin_offsetof(LSG, aiface) == 0x50 && __builtin_offsetof(LSG, pedge) == 0x60) ? 1 : -1];\n", 1),
+]
+TYPED_EDITS["bsp/CloneBspc_file.cpp"] += [(r"\(s32\)(p?span(?:\.|->)ppln)", r"(sptr)\1", 3)]
+TYPED_EDITS["mpeg-memcard/Obstacle_Init_file.cpp"] += [
+    (r"= \(int\)pobstacle;", "= (sptr)pobstacle;", 2),
+    (r"struct LSG_1BD560 \{ VECTOR pos; u8 unknown_0x10\[0x50\]; \};", "struct LSG_1BD560 { VECTOR pos; u8 unknown_0x10[0x70]; };", 1),
+]
+TYPED_EDITS["rog-path/ClsgClipEdgeToCg.cpp"] = [(r"= \(s32\)span\.pcgf;", "= (sptr)span.pcgf;", 1)]
+TYPED_EDITS["rog-path/FClipEdgeToCg.cpp"] = [
+    (r"u8 unknown_0x48\[0x78\];", "u8 unknown_0x48[0xB8];", 1),  # two records
+    (r"s32 ClsgClipEdgeToCg\(s32, s32, s32, s32, ClipResult \*, s32\);", "s32 ClsgClipEdgeToCg(void *, QW, QW, s32, ClipResult *, s32);", 1),
+    (r"s32 FClipEdgeToCg\(s32 arg0, s32 arg1, s32 arg2, s32 arg3\)", "s32 FClipEdgeToCg(void *arg0, QW arg1, QW arg2, s32 arg3)", 1),
+]
+TYPED_EDITS["clip/ClsgMergeAlsg.cpp"] = [(r"int aiface\[2\];", "sptr aiface[2];", 1), (r"u8 unknown_0x58\[0x8\];", "u8 unknown_0x58[0x18];", 1)]
+TYPED_EDITS["jp/ScoreSafePoint.cpp"] = TYPED_EDITS.get("jp/ScoreSafePoint.cpp", []) + [
+    (r"int aiface\[2\];", "sptr aiface[2];", 1), (r"u8 unknown_0x58\[0x60 - 0x58\];", "u8 unknown_0x58[0x18];", 1)]
+TYPED_EDITS["clip/PsoHitTestLineObjects__FiP6VECTORT1iPP2SOP3LSG.cpp"] = [
+    (r"struct Lsg \{ QW head\[4\]; float key; QW tail; \};", "struct Lsg { QW head[4]; float key; QW tail[3]; };", 1)]
+TYPED_EDITS["splice-bif-splice-eval/RefOpHitTestObjectsImpl.cpp"] = [
+    (r"struct CLIP \{ QW pos; QW normal; QW rest\[4\]; \};", "struct CLIP { QW pos; QW normal; QW rest[6]; };", 1)]
+TYPED_EDITS["rip/FBounceLeaf_file.cpp"] = TYPED_EDITS.get("rip/FBounceLeaf_file.cpp", []) + [
+    (r"struct LSGHIT \{ QW pos; u8 unknown_0x10\[0x50\]; \};", "struct LSGHIT { QW pos; u8 unknown_0x10[0x70]; };", 1)]
+TYPED_EDITS["new_1715f0/PsenseFindNotice.cpp"] = TYPED_EDITS.get("new_1715f0/PsenseFindNotice.cpp", []) + [
+    (r"struct LSG \{ QW pos; char rest\[0x50\]; \};", "struct LSG { QW pos; char rest[0x70]; };", 1)]
+TYPED_EDITS["new_1c0920/ClsgClipEdgeToPathzoneObstacles.cpp"] = [(r"struct LSG \{ u8 unknown_0x0\[0x60\]; \};", "struct LSG { QW unknown_0x0[8]; };", 1)]
+TYPED_EDITS["new_1c0920/fun_001c0b50.cpp"] = TYPED_EDITS.get("new_1c0920/fun_001c0b50.cpp", []) + [
+    (r"struct LSG \{ QW pos1; QW pos2; u8 unknown_0x20\[0x40\]; \};", "struct LSG { QW pos1; QW pos2; u8 unknown_0x20[0x60]; };", 1)]
+TYPED_EDITS["stephide/MatchJtXmgRail__FP2JTP3XMGP6ACTADJ.cpp"] = TYPED_EDITS.get("stephide/MatchJtXmgRail__FP2JTP3XMGP6ACTADJ.cpp", []) + [
+    (r"(QW posClip;\n    u8 unknown_0x20)\[0x40\];", r"\1[0x60];", 1)]
+TYPED_EDITS["new_154180/NNextSensorState.cpp"] += [(r"struct CLIPEDGE \{ char data\[0x180\]; \};", "struct CLIPEDGE { QW data[4 * 8]; };", 1)]
+TYPED_EDITS["new_14cdb0/ClsgClipEdgeToObjects.cpp"] = [(r"clsg \* 0x60;", "clsg * 0x80;", 1)]
+# The camera's interval search strides over the records, and over a shape's tree, by retail's sizes; its view of a shape is GEOM (geom.h).
+TYPED_EDITS["new_14d1d0/new_14d1d0_14d470.cpp"] += [
+    (r"#include \"geom\.h\"\n", '#include "geom.h"\n#include "lsg.h"\n', 1),
+    (r"struct SOBSP \{ char pad\[0x70\]; int count; char \*first; \};", "struct SOBSP { char pad[__builtin_offsetof(GEOM, bsp) + 8]; int count; char *first; };", 1),
+    (r"char lsg\[0x1800\];", "char lsg[0x40 * sizeof(LSG)] __attribute__((aligned(16)));", 1),
+    (r"pso->count \* 12,", "pso->count * (int)(3 * sizeof(void *)),", 1),
+    (r"lsg \+ clsg \* 0x60", "lsg + clsg * sizeof(LSG)", 2),
+    (r"\(ilsg - 1\) \* 0x60 \+ 0x44\)", "(ilsg - 1) * sizeof(LSG) + 0x44)", 1),
+    (r"ilsg \* 0x60 \+ 0x40\)", "ilsg * sizeof(LSG) + 0x40)", 1),
+]
+TYPED_EDITS["sw/FreeSwMqList_file.cpp"] += [
+    (r"/\* 0x4C \*/ s32 aiface\[2\];", "/* 0x4C */ sptr aiface[2];", 1),
+    (r"int iface = alsg\[0\]\.aiface\[0\];", "sptr iface = alsg[0].aiface[0];", 1),
+    (r"int cookie = 0;", "sptr cookie = 0;", 1),
+    # a face as the search sees it (geom.h's GEOMSURF: two edge pointers between the plane and the marks), and the same record as LSG
+    (r"(struct EMBEDFACE\n\{\n    /\* 0x00 \*/ QW plane;\n    u8 unknown_0x10)\[0x8\];", r"\1[0x10];", 1),
+    (r"(    /\* 0x00 \*/ QW apos\[2\];\n    u8 unknown_0x20)\[0x30\];(\n    /\* 0x50 \*/ EMBEDFACE \*pface;)", r"\1[0x38];\2", 1),
+    (r"\};\n\n(/\* the edge EMBEDLSG::aipos starts)",
+     r"};\ntypedef char check_EMBEDLSG[(sizeof(EMBEDLSG) == 0x80 && __builtin_offsetof(EMBEDLSG, pface) == 0x58 && sizeof(CATEGORYLSG) == 0x80\n"
+     r"    && sizeof(EMBEDFACE) == sizeof(GEOMSURF) && __builtin_offsetof(EMBEDFACE, grf) == 0x20) ? 1 : -1];\n\n\1", 1),
+]
+TYPED_EDITS["new_204250/AddStepCustomXps.cpp"] = TYPED_EDITS.get("new_204250/AddStepCustomXps.cpp", []) + [
+    (r"bevy_physics_motor_2048c8\(STEP \*, QW, GEOM \*, int\);", "bevy_physics_motor_2048c8(STEP *, QW, GEOM *, GEOMSURF *);", 1),
+    (r"pgeomOther, lsg\.aiface\[0\]\)", "pgeomOther, lsg.apsurf[0])", 1),
+]
+# The shape's clipper: the records' address was an `int`, the shape a view at retail's offsets.
+TYPED_EDITS["new_14bff8/ClsgClipEdgeToObject.cpp"] = [
+    (r"struct Obj \{ [^\n]*\};\n", '#include "geom.h"\ntypedef GEOM Obj;\n', 1),
+    (r"ClsgClipEdgeToObjectPruned\(Obj \*, int, QW, QW, int, int\);", "ClsgClipEdgeToObjectPruned(Obj *, void *, QW, QW, int, void *);", 1),
+    (r"int c, int d\)", "int c, void *d)", 1),
+    (r"self->pruned", "self->bsp.absp", 1),
+]
+TYPED_EDITS["clip/ClsgClipEdgeToObjectPruned.cpp"] = [
+    (r"struct Xf_14C6D8 \{[^\n]*\};\nstruct So_14C6D8 \{[^\n]*\};\n", '#include "geom.h"\ntypedef GEOM So_14C6D8;\n', 1),
+    (r"QW, QW, int, int\);", "QW, QW, int, void *);", 2),
+    (r"int clsgMax, int alsg\)", "int clsgMax, void *alsg)", 1),
+    (r"pso->pxf->pos, pso->sRadius", "pso->pxf->matWorld.row[3], pso->radius", 1),
+]
+
+# Views that derive a class from LO and leave XFM's fields as bytes (retail's 0x50 to 0xE0): XFM is 0x98 bytes past a host's LO, so the class's own first
+# field sat on the last two words of the world matrix.
+LO_VIEW_OF_XFM = re.compile(r"(struct \w+ : (?:public )?LO \{\n    u8 unknown_0x50\[)(?:0x90|0xE0 - 0x50)(\];)")
+
+
+def widen_xfm_padding(text):
+    """The text with the bytes an LO view leaves for XFM's fields as many as a host's XFM has."""
+    return LO_VIEW_OF_XFM.sub(r"\g<1>0x98\2", text)
+
 
 def apply_typed_edits(text, relative):
     """(text, edits applied): the file with its TYPED_EDITS, or unchanged and 0 when one of them does not match as often as it must."""
@@ -1978,7 +2146,7 @@ def stage(source, out, classified):
             text, dropped = drop_layout_assertions(text)
             if dropped:
                 assertions_dropped[relative] = dropped
-            text, _ = apply_typed_edits(text, relative)
+            text, _ = apply_typed_edits(widen_xfm_padding(text), relative)
         (staged_root / relative).write_text(text)
 
     for name in HOST_HELPER_FILES[2:]:
@@ -1992,7 +2160,7 @@ def stage(source, out, classified):
         destination = staged_root / "src" / file
         destination.parent.mkdir(parents=True, exist_ok=True)
         original = read_source(file)
-        edited, edits = apply_typed_edits(original, file)
+        edited, edits = apply_typed_edits(widen_xfm_padding(original), file)
         if file in chain_units:
             destination.write_text(chain_units[file])
             unit_rewrites["chain factories"] += 1
