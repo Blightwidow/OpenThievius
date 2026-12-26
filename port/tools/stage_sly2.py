@@ -84,6 +84,9 @@ import width_debt  # noqa: E402
 import address_tables  # noqa: E402
 import c_views  # noqa: E402
 import forwarded_arguments  # noqa: E402
+import pointer_words  # noqa: E402
+import object_arguments  # noqa: E402
+import result_conventions  # noqa: E402
 
 TYPES_HEADER = "include/types.h"
 NARROW_ADDRESS_INTEGERS = "typedef s32 sptr;\ntypedef u32 uptr;\n"
@@ -97,7 +100,8 @@ HOST_ASSERTION_MACROS = (
 )
 LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\[.*\];[ \t]*$", re.MULTILINE)
 HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
-HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h", "sly2_host_ee.h")
+HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h", "sly2_host_ee.h",
+                     "sly2_host_diranim.h")
 INCLUDE_ASM_HEADER = "include/include_asm.h"
 # headers the port replaces whole: the decompilation's inline assembly and its INCLUDE_ASM marker
 REPLACED_HEADERS = (INCLUDE_ASM_HEADER,)
@@ -720,7 +724,10 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         for (CPAIR *node = (CPAIR *)list->m_tag.m_ppair; node != 0; node = node->next) {
             CRef refItem;
             refItem.m_tagk = TAGK_Nil;
-            refItem = RefSetArgsFromSplice__FiP4CRefP4OTYPe_2013D8(1, (CRef *)node->ref, &otyp, &apvArg[*pcArg]);
+            void *slot = &apvArg[*pcArg];
+            if ((otyp & 0x2000) && !(otyp & 0x9000))
+                slot = &((void **)apvArg)[*pcArg]; /* an object's address takes a pointer's room (SetGuardRefLists) */
+            refItem = RefSetArgsFromSplice__FiP4CRefP4OTYPe_2013D8(1, (CRef *)node->ref, &otyp, slot);
             *pcArg = *pcArg + 1;
         }
     }
@@ -728,6 +735,8 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     return result;
 }
 """, 1),
+        # An object's address is stored whole, into the pointer-wide variable object_arguments.py gives the binding.
+        (r"(\} else if \(type & 0x2000\) \{\n\s*)goto store;", r"\1*(void **)dst = q.m_tag.m_pbasic;", 1),
 
         (r'extern "C" void \*RefSetArgsFromSplice__FiP4CRefP4OTYPe\(void \*pret, int carg, void \*a2, void \*a3, \.\.\.\)',
          'extern "C" CRef RefSetArgsFromSplice__FiP4CRefP4OTYPe(int carg, void *a2, void *a3, ...)', 1),
@@ -1537,6 +1546,196 @@ TYPED_EDITS["steprun-stream/InitJumper.cpp"] = [
     (r"\A", '#include "sly2.h"\n#include "guard.h"\n', 1),
 ]
 
+# A guard's animation references: three arrays of ANIMREF inside STEPGUARD, which some sources reach by retail's offsets and as four words an entry.
+GUARD_HEADERS = '#include "sly2.h"\n#include "stepguard.h"\n'
+TYPED_EDITS["step-rwm/ResetGuardAnimrefArrays.c"] = [
+    (r'#include "m2c_macros.h"', '#include "guardview.h"', 1),
+    (r"void ResetAnimrefArray\(\);[^\n]*", "void ResetAnimrefArray(struct STEPGUARDVIEW *, struct ANIMREF *);", 1),
+    (r"ResetGuardAnimrefArrays\(s32 arg0\)", "ResetGuardAnimrefArrays(struct STEPGUARDVIEW *arg0)", 1),
+    (r"arg0 \+ 0xC10", "arg0->aarefC", 1), (r"arg0 \+ 0x8D0", "arg0->aarefA", 1), (r"arg0 \+ 0xA70", "arg0->aarefB", 1)]
+for guard_source, guard_array in (("fun_00207ff8", "aarefC"), ("fun_00208018", "aarefC"), ("fun_00208038", "aarefB"), ("fun_00208058", "aarefB"),
+                                  ("fun_00208078", "aarefA")):
+    TYPED_EDITS["step-rwm/%s.cpp" % guard_source] = [
+        (r"\A", GUARD_HEADERS, 1),
+        (r"(func_00207\w+\([^;{]*, )(int|char \*)\);", r"\1void *);", 1),
+        (r"a0 \+ 0x\w+", "((STEPGUARD *)a0)->" + guard_array, 1)]
+for guard_source in ("ResetAnimrefArray", "BindAnimrefArray"):
+    TYPED_EDITS["step-rwm/%s.cpp" % guard_source] = [
+        (r"struct Animref \{[^}]*\};", '#include "sly2.h"\n#include "guard.h"\ntypedef ANIMREF Animref;', 1)]
+TYPED_EDITS["step-rwm/CloneAnimrefArray.cpp"] = [
+    (r"struct Animref \{ int pad\[4\]; \};", '#include "sly2.h"\n#include "guard.h"\ntypedef ANIMREF Animref;', 1)]
+TYPED_EDITS["step-rwm/fun_00207eb8.cpp"] = [
+    (r"struct ANIMREF \{[^}]*\};", '#include "sly2.h"\n#include "guard.h"', 1), (r"aanimref->n = n;", "aanimref->grf = n;", 1)]
+# The block of a jump animation holds a pointer, and the set of direction animations starts with one: both are copied and cleared by retail's sizes.
+TYPED_EDITS["step-rwm/CloneAnimref.cpp"] = [
+    (r"struct ANIMREF \{[^}]*\};", '#include "guard.h"', 1),
+    (r"func_0020C010\(0x40\); CopyAb\(n, p->pdata, 0x40\)", "func_0020C010(sizeof(JUMPANIM)); CopyAb(n, p->pdata, sizeof(JUMPANIM))", 1)]
+TYPED_EDITS["stream-chkpnt/Sw_Construct.cpp"] = TYPED_EDITS.get("stream-chkpnt/Sw_Construct.cpp", []) + [
+    (r"(&this_->field_0x4648, )0x40", r"\1sizeof(JUMPANIM)", 1), (r"\A", '#include "sly2.h"\n#include "guard.h"\n', 1)]
+TYPED_EDITS["steprun-stream/StartJumpAnim.c"] = [(r"memset\(pjumper, 0, 0x70\)", "memset(pjumper, 0, sizeof *pjumper)", 2)]
+TYPED_EDITS["steprun-stream/HandleJumperMessage.cpp"] = [(r"u8 unknown_0x0\[0x8\];\n    s32 event;", "u8 unknown_0x0[0x10];\n    sptr event;", 1)]
+TYPED_EDITS["steprun-stream/CancelJumper.cpp"] = [
+    (r"\A", '#include "sly2.h"\n#include "guard.h"\n', 1), (r"arg0 \+ 0x38", "&((JUMPER *)arg0)->pasega", 1)]
+TYPED_EDITS["steprun-stream/LoadJumpAnim.cpp"] = [
+    (r'#include "types.h"', '#include "sly2.h"\n#include "guard.h"\n#include "asega.h"', 1),
+    (r"char \*PchnFindAseg\(int, int, int, int\);", "ASEGCHN *PchnFindAseg(void *, void *, int, int);", 1),
+    (r"PeaFindAsegLabel\(int, int\);", "PeaFindAsegLabel(void *, int);", 1),
+    (r"int PloFindSwObject_thunk\(void \*, int, int, int\);", "void *PloFindSwObject_thunk(void *, int, int, void *);", 1),
+    (r"void LoadJumpAnim\(char \*arg0, int arg1\)", "void LoadJumpAnim(JUMPANIM *arg0, void *arg1)", 1),
+    (r"\*\(int \*\)arg0\b", "arg0->field_0x0", 1), (r"\*\(int \*\)\(arg0 \+ 0x30\)", "*(int *)arg0->unknown_0x30", 2), (r"\*\(int \*\)\(arg0 \+ 4\)", "arg0->pobject", 6),
+    (r"\*\(float \*\)\(arg0 \+ 8\)", "*(float *)arg0->unknown_0x8", 3), (r"\*\(float \*\)\(arg0 \+ 0xC\)", "arg0->tSeek2", 1),
+    (r"\*\(float \*\)\(arg0 \+ 0x10\)", "arg0->tSeek3", 3), (r"\*\(float \*\)\(arg0 \+ 0x18\)", "arg0->dtMin", 1), (r"\*\(float \*\)\(arg0 \+ 0x14\)", "arg0->dtFlight", 1),
+    (r"StoreLaneXWord\(arg0 \+ 0x1C, ", "StoreLaneXWord(&arg0->distance, ", 1),
+    (r"char \*tail = arg0 \+ 0x20;", "char *tail = (char *)&arg0->vGravity;", 1), (r"\*\(int \*\)\(arg0 \+ 0x20\) = 0;", "*(int *)tail = 0;", 1),
+    (r"char \*aseg = ", "ASEGCHN *aseg = ", 1), (r"\s*OBJ_20BD88 \*obj[23]? = \*\(OBJ_20BD88 \*\*\)\(aseg \+ 4\);", "", 3),
+    (r"obj[23]?->vt->fn\(\(char \*\)obj[23]? \+ obj[23]?->vt->delta, sp( \+ 0x[12]0)?, 0, ([^;]*?), 1\.0f\);",
+     r"aseg->panim->GetValues(\2, 1.0f, (float *)(sp\1), 0);", 3)]
+# A direction animation: a BASIC at a host's sizes (port/sly2/host/include/sly2_host_diranim.h).
+TYPED_EDITS["include/stepguard.h"] = TYPED_EDITS.get("include/stepguard.h", []) + [(r"u8 diranim\[0x40\];", "u8 diranim[0x80];", 1)]
+TYPED_EDITS["steprun-stream/StartDirAnim.cpp"] = [
+    (r"(?s)struct DIRANIM \{.*?\n\};", '#include "sly2_host_diranim.h"\nextern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);', 1),
+    (r"(?s)struct DIRANIMS \{.*?\n\};", "struct DIRANIMS;", 1),
+    (r"memset\(pdiranim, 0, 0x40\)", "memset((void *)pdiranim, 0, sizeof *pdiranim)", 2),
+    (r"pdiranim->pdiranims = pdiranims;", "pdiranim->achoice = (DIRCHOICE *)pdiranims;", 1), (r"pdiranim->palo = palo;", "pdiranim->proot = palo;", 1),
+    (r"pdiranim->pvtable = D_002DA9D0;", "sly2_host_set_vptr_sized(pdiranim, (void *const *)D_002DA9D0, 16);", 1),
+    (r"    pdiranim->field_0x[04] = 0;\n", "", 2), (r"pdiranims->paseg, palo, grfapl, &pdiranim->pasega", "pdiranim->achoice[1].paseg, palo, grfapl, &pdiranim->phandle", 1),
+    (r"SubscribeLoObject\(pdiranim->pasega, ", "SubscribeLoObject(pdiranim->phandle, ", 1),
+    (r"pdiranim->ppasegCurrent = &pdiranims->paseg;", "pdiranim->pchoice = &pdiranim->achoice[1];", 1)]
+TYPED_EDITS["steprun-stream/LoadDirAnimSet.cpp"] = [(r"\(int\)entry->paseg", "(int)(sptr)entry->paseg", 1)]
+TYPED_EDITS["steprun-stream/steprun_stream_20ca48.cpp"] = TYPED_EDITS.get("steprun-stream/steprun_stream_20ca48.cpp", []) + [
+    (r'#include "asega.h"', '#include "asega.h"\n#include "sly2_host_diranim.h"', 1),
+    (r"\(ASEGA \*\*\)\(0x24 \+ arg0\)", "&((DIRANIM *)arg0)->phandle", 1),
+    (r"struct FlagObject \{[^}]*\};", "", 1), (r"return object->pasega == 0;", "return ((DIRANIM *)object)->phandle == 0;", 1),
+    (r"(?s)struct DirAnim \{.*?\n\};", "typedef DIRANIM DirAnim;", 1), (r"struct DIRCHOICE \{[^\n]*\};", "", 1), (r"(?s)struct DIRANIM \{.*?\n\};", "", 1),
+    (r"u8 unknown_0x0\[0x8\];\n    s32 field_0x8;", "u8 unknown_0x0[0x10];\n    sptr field_0x8;", 1),
+    (r"object->field_0x34", "object->fPrimary", 2), (r"object->field_0x38", "object->fSecondary", 2)]
+TYPED_EDITS["hide-puffer/GoalFollowCrvAnim_Update.cpp"] = TYPED_EDITS.get("hide-puffer/GoalFollowCrvAnim_Update.cpp", []) + [
+    (r"struct DIRANIM \{[^}]*\};", '#include "sly2_host_diranim.h"', 1), (r"panimref->pinst\)->pasega", "panimref->pinst)->phandle", 1)]
+TYPED_EDITS["step-rwm/fun_00209618.cpp"] = TYPED_EDITS.get("step-rwm/fun_00209618.cpp", []) + [
+    (r"struct AnimrefObjectInstance \{[^}]*\};", '#include "sma.h"\ntypedef SMA AnimrefObjectInstance;', 1),
+    (r"struct AnimrefDirectionInstance \{[^}]*\};", '#include "sly2_host_diranim.h"', 1),
+    (r"\(\(AnimrefDirectionInstance \*\)ref->pinst\)->vel", "((DIRANIM *)ref->pinst)->direction", 1)]
+# The animation a reference plays, and the events it sends: message 9 carries the animation, a time and the event's value, each a pointer's width on a host.
+ANIMATION_OF_REFERENCE = "step-rwm/fun_00209518.cpp"
+TYPED_EDITS[ANIMATION_OF_REFERENCE] = [
+    (r"struct OBJHOLDER \{[^}]*\};\nstruct OBJREF \{[^}]*\};", '#include "sly2.h"\n#include "guard.h"\n#include "sma.h"\n#include "sly2_host_diranim.h"\ntypedef ANIMREF OBJREF;', 1),
+    (r"return \(char \*\)pref->pholder;", "return (char *)pref->pinst;", 1), (r"pref->pholder->field_0x30", "(char *)((SMA *)pref->pinst)->pasega", 1),
+    (r"pref->pholder->field_0x38", "(char *)((JUMPER *)pref->pinst)->pasega", 1), (r"pref->pholder->field_0x24", "(char *)((DIRANIM *)pref->pinst)->phandle", 1)]
+TYPED_EDITS["new_1715f0/GoalAnim_FHandleMessage.cpp"] = [
+    (r"s32 sender; ", "sptr sender;", 1), (r"f32 arg;  ", "f32 arg; u8 host_pad[4];", 1), (r"s32 event;  ", "sptr event;", 1),
+    # the vtable by hand is retail's; the virtual function is the same slot
+    (r"(?s)                    VT \*vtable = .*?\n", "", 1), (r"                    char \*self = [^\n]*\n                    void \(\*fn\)[^\n]*\n", "", 1),
+    (r"fn\(self, world\);", "pguard->Slot35(world);", 1)]
+TYPED_EDITS["hide-puffer/GoalAnimLeap_FHandleMessage.cpp"] = TYPED_EDITS.get("hide-puffer/GoalAnimLeap_FHandleMessage.cpp", []) + [
+    (r"u8 unknown_0x4\[0x4\];\n    /\* 0x8 \*/ s32 label;", "u8 unknown_0x4[0x8];\n    sptr label;", 1)]
+for goal_source in ("fun_001750e0", "fun_001752f0"):
+    TYPED_EDITS["new_1715f0/%s.cpp" % goal_source] = TYPED_EDITS.get("new_1715f0/%s.cpp" % goal_source, []) + [
+        (r'extern "C" int func_00209518\(void \*\);', 'extern "C" sptr func_00209518(void *);', 1), (r"== pmsg\[0\]", "== ((sptr *)pmsg)[0]", 1),
+        (r"switch \(pmsg\[2\]\)", "switch (((sptr *)pmsg)[2])", 1)]
+# The guard's fall check and damage watch start with a pointer: retail's 0x10 and 0x14 bytes do not hold them.
+TYPED_EDITS["step-rwm/PostGuardLoad.cpp"] = TYPED_EDITS.get("step-rwm/PostGuardLoad.cpp", []) + [
+    (r"__builtin_new\(0x10\)", "__builtin_new(sizeof(FALLCHECK))", 1), (r"__builtin_new\(0x14\)", "__builtin_new(sizeof(GUARDDAMAGE))", 1)]
+TYPED_EDITS["steprun-stream/fun_0020ce28.cpp"] = [
+    (r"(?s)\Avoid func_0020CE28\(void\* a0, int a1\)\n\{.*\}",
+     '#include "sly2.h"\n#include "guard.h"\nvoid func_0020CE28(void *pv, void *pguard)\n{\n    FALLCHECK *pfallcheck = (FALLCHECK *)pv;\n'
+     "    pfallcheck->pguard = (STEPGUARD *)pguard;\n    pfallcheck->state = -1;\n    pfallcheck->fEnabled = 1;\n}", 1)]
+TYPED_EDITS["steprun-stream/fun_0020ce40.cpp"] = [
+    (r"struct Guard \{[^}]*\};", '#include "sly2.h"\n#include "guard.h"\ntypedef FALLCHECK Guard;', 1),
+    (r"guard->unk0x4", "guard->state", 1), (r"guard->unk0xC", "guard->fEnabled", 1)]
+TYPED_EDITS["sdk/fun_0024c670.cpp"] = TYPED_EDITS.get("sdk/fun_0024c670.cpp", []) + [
+    (r"int \(\*handler\)\(int\), int next", "int (*handler)(__INTPTR_TYPE__), int next", 1)]
+
+# Local views of a script value, a tag and a payload in two words: a host's CRef holds its payload at 8. A payload read or written as a number stays a
+# word there; one that is an address, or is only copied, is as wide as a pointer.
+SCRIPT_WORD = "__attribute__((aligned(8)))"
+SCRIPT_CELL = [(r"(struct \w+ \{ int tagk?; )int (n|value);", r"\1__INTPTR_TYPE__ \2;", 1)]
+for script_cell_file in ("RefOpFindCameraObject", "RefOpHitTestObjects", "RefOpHitTestObjectsFirst", "fun_00124690"):
+    TYPED_EDITS["splice-bif-splice-eval/%s.cpp" % script_cell_file] = SCRIPT_CELL
+TYPED_EDITS["splice-bif-splice-eval/RefOpIsPukAcquired.cpp"] = [(r"s32 tag; s32 value;", "s32 tag; %s s32 value;" % SCRIPT_WORD, 1)]
+TYPED_EDITS["splice-bif-splice-eval/RefOpSetPukAcquired.cpp"] = [
+    (r"s32 value; s32 field_0x8; s32 field_0xC;", "{0} s32 value; {0} s32 field_0x8; {0} s32 field_0xC;".format(SCRIPT_WORD), 1)]
+TYPED_EDITS["splice-bif-splice-eval/RefOpStartSound.cpp"] = [
+    (r"s32 value; s32 field_0x8; s32 field_0xC;", "{0} s32 value; {0} s32 field_0x8; {0} void *field_0xC;".format(SCRIPT_WORD), 1),
+    (r"SetEmitterUnpositioned\(void \*, s32\);", "SetEmitterUnpositioned(void *, void *);", 1),
+    (r"s32 argument;", "void *argument;", 1),
+]
+TYPED_EDITS["unsorted/fun_00123668.cpp"] = [(r"(s32 tag; )([sf]32 value;)", r"\1%s \2" % SCRIPT_WORD, 2)]
+TYPED_EDITS["unsorted/fun_00123a08.c"] = [(r"(s32 tag; )(f32 value;)", r"\1%s \2" % SCRIPT_WORD, 1)]
+for script_cell_file in ("emitter-font/UpdateEpsel.cpp", "emitter-font/IrowLastEpselReplay.cpp", "new_161458/bevy_game_app_job_level_loaded.cpp"):
+    TYPED_EDITS[script_cell_file] = TYPED_EDITS.get(script_cell_file, []) + [
+        (r"(struct \w+ \{ int \w+; )(union \{ float g; int n; \};)", r"\1%s \2" % SCRIPT_WORD, 1)]
+TYPED_EDITS["lo/OnLoAdd_file.cpp"] = TYPED_EDITS.get("lo/OnLoAdd_file.cpp", []) + [
+    (r"(struct EnsureOption(?:Bool|IntArgs|Arg)_\w+ \{\n\s+(?:int|s32) \w+;\n\s+)((?:int|s32|float) value;)", r"\1%s \2" % SCRIPT_WORD, 3),
+    (r"(struct CRef_132D88 \{ int tagk; )(int value;)", r"\1%s \2" % SCRIPT_WORD, 1),
+    (r"(struct CRef_1331F8 \{ int tagk; )int n;", r"\1__INTPTR_TYPE__ n;", 1),
+]
+# A call's procedure, method or list comes out of the value that names it; only a builtin's number is a word.
+TYPED_EDITS["splice-eval-splice-frame/RefEvalApply.cpp"] = [
+    (r"    int tagk;\n    int n;\n", "    int tagk;\n    __INTPTR_TYPE__ n;\n", 1),
+    (r"D_002BBB90\[kind\.n\]", "D_002BBB90[(int)kind.n]", 1),
+    (r"struct CALLEE \{ int pad0; int pad4; int data; CRef \(\*fn\)\(int, int, CRef \*\); int count; \};",
+     "struct CALLEE { int pad0; int pad4; void *data; CRef (*fn)(void *, int, CRef *); int count; };", 1),
+]
+# RefSetArgsFromSplice and func_001D8B20 (save values) take a variable number of arguments, which a host passes in another place than named ones: their
+# callers in the by-address form call them as they are defined.
+TYPED_EDITS["unsorted/fun_00100228.cpp"] = [
+    (r'(?s)#include "sly2\.h"\n.*\Z', """#include "sly2.h"
+#include "cref.h"
+#include "refsplice.h"
+extern "C" {
+int FIsBasicDerivedFrom(void *, int);
+void SetScriptValueBool(CRef *, int);
+CRef RefCallFIsBasicDerivedFrom(void *object, int count, CRef *arguments)
+{
+    int kind = 7;
+    int classId;
+    RefSetArgsFromSplice(1, arguments, &kind, &classId);
+    CRef result;
+    result.m_tagk = TAGK_Nil;
+    SetScriptValueBool(&result, FIsBasicDerivedFrom(object, classId) != 0);
+    return result;
+}
+}
+""", 1)]
+for script_cell_file in ("RestartAtTask", "fun_00165280"):
+    TYPED_EDITS["sensor-geom/%s.cpp" % script_cell_file] = TYPED_EDITS.get("sensor-geom/%s.cpp" % script_cell_file, []) + [
+        (r"(struct CRefX \{ int tagk; )int n;", r"\1__INTPTR_TYPE__ n;", 1),
+        (r"void func_001D8B20\(CRefX \*, CRefX \*, const char \*, int\);", "CRefX func_001D8B20(const CRefX &, const char *, ...);", 1),
+        (r"        CRefX result;\n", "", 1),
+        (r"func_001D8B20\(&result, &arg, RO_002A5238, 0\);", "CRefX result = func_001D8B20(arg, RO_002A5238, (const char *)0);", 1),
+    ]
+# The coercions copy a value that already has the right kind: retail leaves the two addresses in their registers.
+for script_cell_file in ("CRef_RefCoerceS32.cpp", "CRef_RefCoerceF32.c"):
+    TYPED_EDITS["splice-ref-splice-sidebag/" + script_cell_file] = [
+        (r"void \*CopyScriptValue\(\);", "void *CopyScriptValue(struct CRef *, struct CRef *);", 1),
+        (r"        CopyScriptValue\(\);", "        CopyScriptValue(result, source);", 1),
+    ]
+
+# The interpreter's nodes seen through views with retail's offsets: a host's CPair, VARB and CProc hold their value at 8 or 16 and their pointers whole.
+TYPED_EDITS["new_127e90/PpairClone_file.cpp"] = TYPED_EDITS.get("new_127e90/PpairClone_file.cpp", []) + [
+    (r"(struct Pair \{ int cref; int pad4; )char ref\[8\];", r"\1char ref[2 * sizeof(void *)];", 1)]
+TYPED_EDITS["new_127e90/PprocClone_file.cpp"] = TYPED_EDITS.get("new_127e90/PprocClone_file.cpp", []) + [
+    (r"int frame; int pad0xC; int pad0x10; int params; int body;", "Frame *frame; int pad0xC; int pad0x10; void *params; void *body;", 1),
+    (r"struct Proc \{", "struct Frame;\nstruct Proc {", 1),
+    (r"void PairHandle_Assign\(void \*h, int p\);", "void PairHandle_Assign(void *h, void *p);", 1),
+]
+TYPED_EDITS["splice-ref-splice-sidebag/CRef_RefClone.cpp"] = TYPED_EDITS.get("splice-ref-splice-sidebag/CRef_RefClone.cpp", []) + [
+    (r"\(void \*\)ref->m_tag\.m_n", "(void *)ref->m_tag.m_pbasic", 8)]
+TYPED_EDITS["splice-bif/ScheduleScriptCall.cpp"] = TYPED_EDITS.get("splice-bif/ScheduleScriptCall.cpp", []) + [
+    (r"\(void \*\)arguments\[1\]\.m_tag\.m_n", "(void *)arguments[1].m_tag.m_pproc", 1)]
+TYPED_EDITS["splice-bif-splice-eval/RefEvalSymbol.cpp"] = [(r"u8 unknown_0x0\[0xC\]; unsigned symid;", "u8 unknown_0x0[0x10]; unsigned symid;", 1)]
+TYPED_EDITS["splice-eval-splice-frame/RefEvalProcBody.cpp"] = [(r"u8 unknown_0x0\[0x18\]; CPair \*code;", "u8 unknown_0x0[0x20]; CPair *code;", 1)]
+TYPED_EDITS["splice-eval-splice-frame/bevy_splice_frame_set_parent_file.cpp"] = TYPED_EDITS.get(
+    "splice-eval-splice-frame/bevy_splice_frame_set_parent_file.cpp", []) + [
+    (r"    char cframeptr\[1\];", "    __attribute__((aligned(8))) char cframeptr[8];", 1),
+    (r"void CFramePtr_Assign\(void \*\);", "void CFramePtr_Assign(void *, void *);", 1),
+    (r"set_parent\(struct SPLICEFRAME \*pspliceframe\)", "set_parent(struct SPLICEFRAME *pspliceframe, void *parent)", 1),
+    (r"CFramePtr_Assign\(pspliceframe->cframeptr\);", "CFramePtr_Assign(pspliceframe->cframeptr, parent);", 1),
+]
+# The collector walks the world's timed calls, whose expression is the second pointer of a TIMEDCALL (include/timedcall.h).
+TYPED_EDITS["new_127e90/bevy_splice_eval_reset_file.cpp"] = TYPED_EDITS.get("new_127e90/bevy_splice_eval_reset_file.cpp", []) + [
+    (r"(struct Link_1286E0 \{\n    int pad0;\n    Links_1286E0 links;\n)", r"\1    void *powner;\n", 1)]
+
 # Views that derive a class from LO and leave XFM's fields as bytes (retail's 0x50 to 0xE0): XFM is 0x98 bytes past a host's LO, so the class's own first
 # field sat on the last two words of the world matrix.
 LO_VIEW_OF_XFM = re.compile(r"(struct \w+ : (?:public )?LO \{\n    u8 unknown_0x50\[)(?:0x90|0xE0 - 0x50)(\];)")
@@ -1827,12 +2026,33 @@ def private_pair_handle(text, relative):
     return PAIR_HANDLE_NAME.subn("PairHandle_in_" + suffix, text)
 
 
+UNNAMED_TYPE = re.compile(r"^((?:extern |const )*(?:struct|union))(?=\s*\{)", re.MULTILINE)
+
+
+def named_data_types(text):
+    """(text, count): the globals of an unnamed struct (`struct { ... } D_002C49D4 = {...};`) with their type named after them. A C++ global whose
+    type has no name is private to its source for Clang, so the linker never saw the data and gave its readers zeros."""
+    pieces, position, count = [], 0, 0
+    for match in UNNAMED_TYPE.finditer(text):
+        end = forwarded_arguments.body_end(text, match.end())
+        variable = re.compile(r"\s*(?:__attribute__\s*\(\(.*?\)\)\s*)?(\w+)\s*(?:\[[^\]]*\]\s*)*[=;]").match(text, end) if end else None
+        if variable:
+            pieces += [text[position:match.end()], " sly2_host_type_" + variable[1]]
+            position = match.end()
+            count += 1
+    return "".join(pieces) + text[position:], count
+
+
 def adapt_unit(text, relative):
     """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
     counts = {}
     text, count = placeholder_data(text, relative)
     if count:
         counts["placeholder data"] = count
+    if relative.endswith(".cpp"):
+        text, count = named_data_types(text)
+        if count:
+            counts["data types named"] = count
     text, count = inverse_by_value(text)
     if count:
         counts["by-value matrix inverse"] = count
@@ -1982,6 +2202,44 @@ def cplusplus_view(text):
 LIST_ENTRY_AS_WORD = re.compile(r"(\bvoid (?:Append|Remove)DlEntry\w*\(s32 \*, )s32\);")
 
 
+def widen_pointer_words(staged_root):
+    """Widen the parameters, results and variables that hold addresses in 32-bit words (pointer_words.py); the number of words widened."""
+    sources = {path: path.read_text() for path in sorted((staged_root / "src").rglob("*.c*")) if path.parent.name != "data"}
+    helpers = {Path(name).name for name in (*HOST_HELPER_FILES, INCLUDE_ASM_HEADER)}
+    headers = {path: path.read_text() for path in sorted((staged_root / "include").glob("*.h")) if path.name not in helpers}
+    changed, words = pointer_words.widen_tree(sources, headers)
+    for path, text in changed.items():
+        path.write_text(text)
+    return words
+
+
+def widen_object_arguments(staged_root):
+    """Give the script bindings pointer-wide variables for their object arguments (object_arguments.py); the number of variables widened."""
+    changed, count = object_arguments.widen_objects({path: path.read_text() for path in sorted((staged_root / "src").rglob("*.c*"))})
+    for path, text in changed.items():
+        path.write_text(text)
+    return count
+
+
+# The script interpreter's own table and the options of the loader: the functions in them return a CRef by value to their caller.
+SCRIPT_TABLES = ("data/splice-eval-splice-frame.cpp", OPTION_TABLE_FILE)
+RESULT_THUNKS_FILE = "data/sly2_result_conventions.cpp"
+
+
+def join_result_conventions(staged_root):
+    """Join the callers and functions that disagree on where a script value is returned (result_conventions.py); the functions given a second form."""
+    sources = staged_root / "src"
+    texts = {str(path.relative_to(sources)): path.read_text() for path in sorted(sources.rglob("*.c*"))}
+    tables = tuple(table for table in SCRIPT_TABLES if table in texts)
+    code = {path: text for path, text in texts.items() if path in tables or not path.startswith("data/")}
+    changed, unit, names = result_conventions.join_conventions(code, tables)
+    for relative, text in changed.items():
+        (sources / relative).write_text(text)
+    if unit is not None:
+        (sources / RESULT_THUNKS_FILE).write_text(unit)
+    return len(names)
+
+
 def complete_forwarded_arguments(staged_root):
     """Write out the arguments retail's wrappers hand on in registers (forwarded_arguments.py); the number of calls completed."""
     sources = staged_root / "src"
@@ -2015,8 +2273,8 @@ def class_offset_units(staged_root):
     units = {}
     defined = {}
     for header in sorted(include_dir.glob("*.h")):
-        if header.stem.endswith("view"):
-            continue  # a retail-layout view of a class, not a host class
+        if header.stem.endswith("view") or header.stem.startswith("sly2_host_"):
+            continue  # a retail-layout view of a class, or a helper of the host's: not a class the options name
         text = cplusplus_view(header.read_text(errors="replace"))
         blocks = []
         names_seen = set()
@@ -2383,6 +2641,11 @@ def stage(source, out, classified):
         staged_data.append(OPTION_TABLE_FILE)
 
     unit_rewrites["calls given the arguments retail left in registers"] = complete_forwarded_arguments(staged_root)
+    unit_rewrites["functions given a second result form"] = join_result_conventions(staged_root)
+    if (staged_root / "src" / RESULT_THUNKS_FILE).exists():
+        staged_data.append(RESULT_THUNKS_FILE)
+    unit_rewrites["object arguments in pointer-wide variables"] = widen_object_arguments(staged_root)
+    unit_rewrites["words widened to addresses"] = widen_pointer_words(staged_root)
     unit_rewrites["C views laid out as their class"] = sum(len(views) for views in align_c_views(staged_root).values())
     offset_units, offset_defined = class_offset_units(staged_root)
     for relative, text in offset_units.items():
