@@ -384,6 +384,21 @@ class BspWalkEndTest(unittest.TestCase):
             self.assertEqual(subprocess.run([str(program)]).returncode, 0)
 
 
+class PointerArrayTest(unittest.TestCase):
+    def test_a_request_for_pointers_takes_the_host_s_size(self):
+        text, count = stage_sly2.widen_pointer_arrays("    req.cb = cgeom << 2;\n    req.cbAlign = 0x10;\n    SO **apso = (SO **)PvAllocStack(&req);\n")
+        self.assertEqual(count, 1)
+        self.assertIn("req.cb = cgeom * (int)sizeof(void *);", text)
+
+    def test_an_argument_for_pointers_takes_the_host_s_size(self):
+        text, _ = stage_sly2.widen_pointer_arrays("ACT **apact = (ACT **)PvAllocStack(&req, cact * 4);\n")
+        self.assertIn("(&req, cact * (int)sizeof(void *));", text)
+
+    def test_an_array_of_words_keeps_its_size(self):
+        text = "    req.cb = pcrv->ccv * 4;\n    req.cbAlign = 0x10;\n    pcrv->au = (f32 *)PvAllocSwImpl(&req);\n"
+        self.assertEqual(stage_sly2.widen_pointer_arrays(text), (text, 0))
+
+
 class HostSoundUnitsTest(unittest.TestCase):
     def test_the_sound_transport_and_its_data_are_left_out_and_the_wrappers_stay(self):
         with tempfile.TemporaryDirectory() as directory:

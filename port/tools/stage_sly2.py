@@ -83,6 +83,7 @@ import sly2  # noqa: E402
 import width_debt  # noqa: E402
 import address_tables  # noqa: E402
 import c_views  # noqa: E402
+import forwarded_arguments  # noqa: E402
 
 TYPES_HEADER = "include/types.h"
 NARROW_ADDRESS_INTEGERS = "typedef s32 sptr;\ntypedef u32 uptr;\n"
@@ -1165,9 +1166,10 @@ TYPED_EDITS["spliceobj/RefGetPeopid.cpp"] = TYPED_EDITS.get("spliceobj/RefGetPeo
     (r'#include "sly2.h"', '#include "sly2.h"\nextern "C" long sly2_host_option_offset_target(const void *peopid, unsigned grfopt, void *object, int retail);', 1),
 ]
 # LoadGadgetObjFromBrx reads SO::pphys through a view at retail's 0xE8, which on a host is SO::globset: its two float stores landed in the object itself
-# (SO::ploChildEnd's upper half). pphys is at 384 on a host (the SO header's offset check names it: SO is C++ only, the C view takes the number).
+# (SO::ploChildEnd's upper half). SOVIEW, which staging lays out as SO (c_views.py), says where it is.
 TYPED_EDITS["tn-screen/LoadGadgetObjFromBrx.c"] = TYPED_EDITS.get("tn-screen/LoadGadgetObjFromBrx.c", []) + [
-    (r"    u8 unknown_0x0\[0xE8\];\n    struct GADGETPHYS \*pphys;", "#ifdef __mips__\n    u8 unknown_0x0[0xE8];\n#else\n    u8 unknown_0x0[384];\n#endif\n    struct GADGETPHYS *pphys;", 1),
+    (r"    u8 unknown_0x0\[0xE8\];\n    struct GADGETPHYS \*pphys;", "    u8 unknown_0x0[__builtin_offsetof(struct SOVIEW, pphys)];\n    struct GADGETPHYS *pphys;", 1),
+    (r'#include "types\.h"\n', '#include "types.h"\n#include "soview.h"\n', 1),
 ]
 # The step hull clone has a host version (host/geom_services.cpp): the draft keeps retail's 32-bit views of the step and its geoms.
 TYPED_EDITS["new_203790/CloneStepHullGeom.cpp"] = TYPED_EDITS.get("new_203790/CloneStepHullGeom.cpp", []) + [
@@ -1186,7 +1188,7 @@ TYPED_EDITS["binoc-joy/binoc_joy_186610.cpp"] = TYPED_EDITS.get("binoc-joy/binoc
     (r"int cbRec = 0xE0;", "int cbRec = (int)sizeof(IKLIMB);", 1),
 ]
 # soview.h is the C view of SO at retail's offsets (4-byte pointers, the vtable word at 0xC): on a host the members are where so.h puts them (the vptr first,
-# 8-byte pointers). The offsets below are checked against so.h's by port/tests (SO is C++ only: the view takes the numbers).
+# 8-byte pointers). Staging then lays the view out as so.h's class (c_views.py), so a field upstream adds to SO moves these too.
 TYPED_EDITS["include/soview.h"] = TYPED_EDITS.get("include/soview.h", []) + [
     (r"struct SOVIEW \{(?s:.*?)\n\};\n",
      "#ifdef __mips__\n\\g<0>#else\n"
@@ -1440,10 +1442,31 @@ TYPED_EDITS["clip/ClsgClipEdgeToObjectPruned.cpp"] = [
     (r"int clsgMax, int alsg\)", "int clsgMax, void *alsg)", 1),
     (r"pso->pxf->pos, pso->sRadius", "pso->pxf->matWorld.row[3], pso->radius", 1),
 ]
+# Lists of pointers moved by retail's 4 bytes an entry.
+TYPED_EDITS["path/SimplifyApcgvNeighbor__FP4CBSPPiPP3CGV.cpp"] = [(r"ckept \* 4\);", "ckept * sizeof(CGV *));", 1)]
+TYPED_EDITS["rwm-steprun/RemoveAlertGuard.c"] = [(r"cMoved \* 4\);", "cMoved * sizeof(struct STEPGUARD *));", 1)]
+TYPED_EDITS["new_1569b8/SpawnSwHitFx_file.cpp"] += [
+    (r"\(psensor->chitfx - ihitfx\) \* 4 - 4\);", "(psensor->chitfx - ihitfx - 1) * sizeof(HITFX *));", 1),
+]
+# The record of a limb's transform (IKLIMB, binoc_joy_186610.cpp) starts with four pointers.
+TYPED_EDITS["so/CSo_Clone.cpp"] = [(r"PvAllocSwCopy\(0xE0, ", "PvAllocSwCopy(0xE0 + 4 * ((int)sizeof(void *) - 4), ", 1)]
 
 # Views that derive a class from LO and leave XFM's fields as bytes (retail's 0x50 to 0xE0): XFM is 0x98 bytes past a host's LO, so the class's own first
 # field sat on the last two words of the world matrix.
 LO_VIEW_OF_XFM = re.compile(r"(struct \w+ : (?:public )?LO \{\n    u8 unknown_0x50\[)(?:0x90|0xE0 - 0x50)(\];)")
+
+
+# An array of pointers sized as retail's 4-byte words: the request's byte count, then the allocation cast to a pointer to pointers in the same block.
+POINTER_ARRAY_REQUEST = re.compile(
+    r"(\b(?:\w+(?:->|\.)cb|int bytes) = )([^;{}+*/<>]+?)(?: << 2| \* 4);(?=(?:[^;{}]*;){0,3}?[^;{}]*\(\w+ \*\*\)\s*\w*[Aa]lloc\w*\()")
+POINTER_ARRAY_ARGUMENT = re.compile(r"(\(\w+ \*\*\)\s*\w*[Aa]lloc\w*\((?:&\w+, )?)([\w.>-]+)(?: << 2| \* 4)\)")
+
+
+def widen_pointer_arrays(text):
+    """(text, count) with the allocations of pointer arrays sized by the host's pointer."""
+    text, requests = POINTER_ARRAY_REQUEST.subn(r"\1\2 * (int)sizeof(void *);", text)
+    text, arguments = POINTER_ARRAY_ARGUMENT.subn(r"\1\2 * (int)sizeof(void *))", text)
+    return text, requests + arguments
 
 
 def widen_xfm_padding(text):
@@ -1709,6 +1732,9 @@ def adapt_unit(text, relative):
     text, variables = DMA_CHANNEL_VARIABLE.subn(r"extern void *\1;", text)
     if count or variables:
         counts["DMA channel handles"] = count + variables
+    text, count = widen_pointer_arrays(text)
+    if count:
+        counts["pointer arrays"] = count
     text, count = NEXT_ARGUMENT.subn(lambda match: host_arguments(match, text), text)
     if count:
         counts["variable arguments"] = count
@@ -1819,6 +1845,28 @@ def cplusplus_view(text):
         if active:
             output.append(line)
     return "\n".join(output)
+
+
+# The world's lists take the object as an `s32` in some sources: an address on a host.
+LIST_ENTRY_AS_WORD = re.compile(r"(\bvoid (?:Append|Remove)DlEntry\w*\(s32 \*, )s32\);")
+
+
+def complete_forwarded_arguments(staged_root):
+    """Write out the arguments retail's wrappers hand on in registers (forwarded_arguments.py); the number of calls completed."""
+    sources = staged_root / "src"
+    texts, widened = {}, {}
+    for path in sorted(sources.rglob("*.c*")):
+        relative = str(path.relative_to(sources))
+        if relative.startswith("data/"):
+            continue
+        text = path.read_text()
+        texts[relative], count = LIST_ENTRY_AS_WORD.subn(r"\1sptr);", text)
+        if count:
+            widened[relative] = texts[relative]
+    changed, calls = forwarded_arguments.complete_tree(texts, [path.read_text() for path in sorted((staged_root / "include").rglob("*.h"))])
+    for relative, text in {**widened, **changed}.items():
+        (sources / relative).write_text(text)
+    return calls
 
 
 def align_c_views(staged_root):
@@ -2203,6 +2251,7 @@ def stage(source, out, classified):
         (staged_root / "src" / OPTION_TABLE_FILE).write_text(option_unit)
         staged_data.append(OPTION_TABLE_FILE)
 
+    unit_rewrites["calls given the arguments retail left in registers"] = complete_forwarded_arguments(staged_root)
     unit_rewrites["C views laid out as their class"] = sum(len(views) for views in align_c_views(staged_root).values())
     offset_units, offset_defined = class_offset_units(staged_root)
     for relative, text in offset_units.items():
