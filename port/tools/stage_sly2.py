@@ -1854,6 +1854,7 @@ add_typed_edits({
     "cnvo-steppipe/bevy_player_p15_binoc_default_file.cpp": [
         (r"    u8 unknown_0x1C\[0x4\];\n(    /\* 0x20 \*/ s32 mode;)", r"    /* 0x1C */ struct SO *field_0x1C; /* JT::field_0xF1C */\n\1", 1),
     ],
+    "include/blot.h": [(r"/\* 0xF8 \*/ s32 field_0xF8;", "/* 0xF8 */ void *field_0xF8;", 1)],  # SetBlotTransform: the transform it allocates
     "new_190c58/StartAttach.cpp": [(r"LO \*ptarget, s32 imember\)", "LO *ptarget, sptr imember)", 1)],
     "jp-stepzap/AddSafePointOnMember_file.cpp": [
         (r"struct SPL \{ void \*pjt; int count; u8 unknown_0x8\[8\]; SP items\[1\]; \};",

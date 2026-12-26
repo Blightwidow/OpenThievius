@@ -82,6 +82,18 @@ class UnitViews(unittest.TestCase):
         (changed, left), _, _ = self.lay_out(unit)
         self.assertEqual((changed, len(left), self.text), ([], 1, unit))
 
+    def test_storage_without_a_field_is_left(self):
+        (changed, _), _, _ = self.lay_out(UNIT + "struct THING_140000 { u8 unknown_0x0[0x30]; };\n")
+        self.assertEqual([struct for _, struct, _ in changed], ["View"])
+
+    def test_a_struct_named_after_the_class_follows_it(self):
+        (changed, _), _, _ = self.lay_out(UNIT + "struct THING_140000 { u8 unknown_0x0[0x20]; f32 seconds; };\n")
+        self.assertIn(("init.cpp", "THING_140000", "THING"), changed)
+
+    def test_a_view_with_functions_is_left(self):
+        (changed, _), _, _ = self.lay_out(UNIT + "struct THINGVIEW { u8 unknown_0x0[0x20]; f32 seconds; THINGVIEW(int); };\n")
+        self.assertEqual([struct for _, struct, _ in changed], ["View"])
+
     def test_a_padding_that_contradicts_its_name_leaves_the_view(self):
         (changed, left), _, _ = self.lay_out(UNIT.replace("unknown_0x0[0x8]", "unknown_0x0[0x4]"))
         self.assertEqual((changed, len(left)), ([], 1))

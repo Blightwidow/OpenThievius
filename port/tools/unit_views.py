@@ -3,7 +3,7 @@
 
 A unit that reads two or three words of its object often declares a struct of its own with padding up to them, at retail's offsets. On a
 host the class is wider, so the words are elsewhere. This finds the views the virtual functions take (the vtables say which class a function belongs to),
-gets each field's retail offset from a compile for a target with 32-bit pointers, and puts the field where the class has the member with that offset.
+those named after a class (Blot, JTVIEW, JT_140F90 of BLOT and JT) and those of NAMED_VIEWS, gets each field's retail offset from a compile for a target with 32-bit pointers, and puts the field where the class has the member with that offset.
 
 A view is changed whole or not at all: a field at an offset the class's header does not name leaves the view as it is, and is reported.
 """
@@ -21,6 +21,14 @@ RETAIL_LONG = "-Dlong=long long"  # the console's long has 64 bits
 TABLE = re.compile(r"^void \*(D_[0-9A-F]{8}(?:_\w+)?)\[\d+\] = \{([^}]*)\}", re.MULTILINE)
 TABLE_CLASS = re.compile(r"\{(D_[0-9A-F]{8}(?:_\w+)?), &g_offsets_(\w+)\}")
 DEFINITION = re.compile(r"^(?:extern \"C\" )?\w[\w \*]*?[ \*](\w+)\(\s*(?:struct )?(\w+) ?\*\s*\w+[^;{)]*\)\s*\{", re.MULTILINE)
+PADDED_STRUCT = re.compile(r"^struct (\w+)\s*\{\s*(?:u8|char|unsigned char) unknown_0x0\[", re.MULTILINE)
+# the views of a class that neither a vtable nor their name leads to: (unit, struct): class
+NAMED_VIEWS = {
+    ("po-screen/JobBlot_AddOptionalJob.cpp", "Blot"): "JOBBLOT",
+    ("po-screen/JobBlot_AddRequiredJob.cpp", "Blot"): "JOBBLOT",
+    ("screen-font/SetBlotTransform.cpp", "BLOTTRANSFORM"): "BLOT",
+    ("sw-button/UpdateSwHudBlots.cpp", "BLOTMOVIE"): "BLOT",
+}
 WORD_TYPES = "int|unsigned|unsigned int|s32|u32"
 
 
@@ -57,6 +65,12 @@ def retail_layout(clang, staged_root, path, struct):
     return c_views.parse_layouts(result.stdout).get(struct)
 
 
+def named_class(struct, class_headers):
+    """The class a view is named after, or None."""
+    name = re.sub(r"(?:_?VIEW)?(?:_[0-9A-F]{6})?$", "", struct.upper())
+    return name if name in class_headers else None
+
+
 def is_padding(name):
     return re.match(r"(?:unknown|pad|_pad|char_pad)", name) is not None
 
@@ -66,6 +80,10 @@ def view_text(text, struct, members, places):
     clean = c_views.without_comment_code(text)
     begin, body, end = jt_parts.struct_body(clean, struct)
     stated = {**{name: c_views.retail_of(name, {}) for name in members if name.startswith("unknown_0x")}, **c_views.retail_offsets(clean[body:end])}
+    if all(is_padding(name) for name in members):
+        raise ValueError("storage without a field")
+    if re.search(r"\bvirtual\b|~|\)\s*(?:const\s*)?[{;]", clean[body:end].replace("(*", "")) or struct + "::" in clean:
+        raise ValueError("has functions of its own")
     wrong = next((name for name, retail in stated.items() if members.get(name, retail) != retail), None)
     if wrong:
         raise ValueError("%s is at 0x%X with 32-bit pointers, not where it says" % (wrong, members[wrong]))
@@ -107,6 +125,10 @@ def lay_out_unit_views(staged_root, clang, class_table_text, class_headers, cplu
             function, struct = match.groups()
             if function in classes and jt_parts.struct_body(text, struct) and re.search(r"^struct %s\s*\{" % struct, text, re.MULTILINE):
                 wanted.setdefault((unit, struct), set()).add(classes[function])
+        for struct in PADDED_STRUCT.findall(text):
+            name = NAMED_VIEWS.get((unit.relative_to(source_directory).as_posix(), struct)) or named_class(struct, class_headers)
+            if name and (unit, struct) not in wanted:
+                wanted[unit, struct] = {name}
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
         retail = dict(zip(wanted, pool.map(lambda key: retail_layout(clang, staged_root, *key), wanted)))
     layouts, maps, changed, left = jt_parts.Layouts(staged_root, clang), {}, [], []
