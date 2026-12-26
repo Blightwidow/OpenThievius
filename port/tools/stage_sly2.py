@@ -1821,6 +1821,27 @@ POINTER_ARRAY_ARGUMENT = re.compile(r"(\(\w+ \*\*\)\s*\w*[Aa]lloc\w*\((?:&\w+, )
 
 # The player's parts (jt_parts.py lays them out): the pointers their headers do not name, the retail offsets their comments and views lack, and the
 # places that kept an address in 32 bits or counted a part in retail's bytes.
+# An object's frame pointer follows the vptr on a host: assigning through the object's own address, as retail's offset 0 allows, would replace the vptr.
+for unit, name, minimum in (("so-sm/so_sm_1f77c0.cpp", "sm", 1), ("stepguard-jsg/AddJsgContext_file.cpp", "node", 1), ("aseg/ApplyAseg.cpp", "pasega", 1),
+                            ("crv-lo/PhitfxSpawn_156548.cpp", "fx", 1), ("new_1c90d0/MakeCloneId_file.cpp", "plo(?:Target|Found)?", 5)):
+    TYPED_EDITS[unit] = TYPED_EDITS.get(unit, []) + [
+        (r"\bCFramePtr_Assign\((%s), " % name, r"CFramePtr_Assign(&((BASIC *)\1)->pframe, ", minimum)]
+TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] += [(r"void CFramePtr_Assign\(Sm \*, ", "void CFramePtr_Assign(void *, ", 1)]
+# The handle of a playing animation: its own size and vtable, and the size of its part links.
+TYPED_EDITS["aseg/ApplyAseg.cpp"] += [
+    (r"memset\(pasega, 0, 0x60\);", "memset(pasega, 0, sizeof(ASEGA));", 1),
+    (r"\(\(ASEGAVTABLE \*\)pasega\)->vtable = D_002CAF48;", "sly2_host_set_vptr_sized(pasega, D_002CAF48, 16);", 1),
+    (r"float GetSuck\(void \*\);", "void sly2_host_set_vptr_sized(void *, void *const *, int);\nfloat GetSuck(void *);", 1),
+    (r"PvAllocAct\(0x2C\)", "PvAllocAct(sizeof(ACTASEG))", 1),
+    (r"func_0012CE50\(0x14\)", "func_0012CE50(sizeof(PARTLINK))", 1),
+]
+# Two walks over the acts of a transform with their own view of both: the act's fields in act.h's order (then ACTADJ::pactBase), the transform's list by xf.h.
+for unit, view in (("emitter-lookat/FLookatInList.cpp", r"u8 unknown_0xC\[0x4\]; LOOKAT \*plookatNext;"),
+                   ("emitter-lookat/FActDrivesXf.cpp", r"u8 unknown_0xC\[0x10\]; LOOKAT \*plookatFwd;")):
+    TYPED_EDITS[unit] = TYPED_EDITS.get(unit, []) + [
+        (r"struct LOOKATOWNER \{ u8 unknown_0x0\[0x90\];", '#include "xf.h"\nstruct LOOKATOWNER { u8 unknown_0x0[__builtin_offsetof(XF, pactFirst)];', 1),
+        (r"struct LOOKAT \{ int lookatk; u8 unknown_0x4\[0x4\]; LOOKATOWNER \*powner; %s \};" % view,
+         "struct LOOKAT { int lookatk; void *palo; LOOKATOWNER *powner; s32 priority; LOOKAT *plookatNext; s32 xfk; void *vtable; LOOKAT *plookatFwd; };", 1)]
 # A script event of an object: the arguments after the event reach PostScriptMessage in retail's registers, as the call and the frame reach RefEval through
 # EvalScriptCall. The owner is the object itself, whose frame follows the vptr on a host (retail's is at 0).
 TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] += [
