@@ -160,12 +160,12 @@ extern "C" float* InvertMatrix3(float* inverse, const float* matrix) {
     return inverse;
 }
 
-// ConvertXfMat (0x22FD38, 520 bytes): a 3x4 matrix (three rows) returned by value (retail: the hidden pointer in a0; the caller's int is `from`, the
-// next two the XF of that matrix and of the parent, the last the matrix to convert). With a source XF (from) and a parent XF, the source's world matrix
+// ConvertXfMat (0x22FD38, 520 bytes): writes a 3x4 matrix (three rows) through its first argument and returns that address; the next two are the XF of
+// the matrix and of the parent, the last the matrix to convert. Callers that take the rows by value come through ConvertXfMatByValue. With a source XF (from) and a parent XF, the source's world matrix
 // (rows at +0x40) is taken into the parent's frame (times the inverse of the parent's world rotation) and `matrix` by that, row by row; with only one XF,
 // that XF's rotation (the source's, or the parent's inverse) is applied; with none `matrix` is returned as it is. The fourth lanes follow the VU0 code's
 // leftovers (see `Transform`).
-extern "C" Rows3 ConvertXfMat(int, const char* from, const char* parent, const Rows3* matrix) {
+extern "C" Rows3* ConvertXfMat(Rows3* converted, const char* from, const char* parent, const Rows3* matrix) {
     Rows3 result;
     const Rows3& m = *matrix;
     if (from != nullptr) {
@@ -199,7 +199,8 @@ extern "C" Rows3 ConvertXfMat(int, const char* from, const char* parent, const R
     } else {
         result = m;
     }
-    return result;
+    *converted = result;
+    return converted;
 }
 
 // HookupCg__FP2CG (0x1C0880, 160 bytes): the path graph's vertices each keep a list of the vertices they connect to, an entry a pointer and a word;

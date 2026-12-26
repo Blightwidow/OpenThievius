@@ -810,6 +810,11 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"void AttachCyl_Clone\(ATTACHCYL \*attach\)", "void AttachCyl_Clone(ATTACHCYL *attach, ATTACHCYL *base)", 1),
         (r"    CloneXfm\(attach\);", "    CloneXfm(attach, base);", 1),
     ],
+    # The heading reaches the rotation in the float argument register it arrived in; the call names the axis only.
+    "ac-rog/SetSlotSoSmp_file.cpp": [
+        (r"ROWS3 LoadRotateMatrixRad\(QW\);", "ROWS3 LoadRotateMatrixRad(QW, float);", 1),
+        (r"LoadRotateMatrixRad\(g_2a2dc0\);", "LoadRotateMatrixRad(g_2a2dc0, radians);", 1),
+    ],
     "new_1569b8/SpawnSwHitFx_file.cpp": [
         (r"void CloneXfm\(HITFXSENSOR \*\);", "void CloneXfm(HITFXSENSOR *, HITFXSENSOR *);", 1),
         (r"void CloneHitFxSensor\(HITFXSENSOR \*self\) \{", "void CloneHitFxSensor(HITFXSENSOR *self, HITFXSENSOR *base) {", 1),
@@ -1451,6 +1456,28 @@ TYPED_EDITS["new_1569b8/SpawnSwHitFx_file.cpp"] += [
 # The record of a limb's transform (IKLIMB, binoc_joy_186610.cpp) starts with four pointers.
 TYPED_EDITS["so/CSo_Clone.cpp"] = [(r"PvAllocSwCopy\(0xE0, ", "PvAllocSwCopy(0xE0 + 4 * ((int)sizeof(void *) - 4), ", 1)]
 
+# Matrix functions called with a transform or an object as a 32-bit integer.
+TYPED_EDITS["vec-alo/BuildXfAngularRateMatrix.cpp"] = [(r"\bint arg([12])", r"sptr arg\1", 4)]
+TYPED_EDITS["jsg/FInvertMatrix3_file.cpp"] = TYPED_EDITS.get("jsg/FInvertMatrix3_file.cpp", []) + [
+    (r"MATRIX4_11C3D0 InvertMatrix4Affine\(int\);\nvoid __ml__FRC7MATRIX4T0\(MATRIX4_11C3D0 \*, int, MATRIX4_11C3D0 \*\);",
+     'MATRIX4_11C3D0 InvertMatrix4Affine(sptr);\n}\nvoid __ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);\nextern "C" {', 1),
+    (r"void CalculateDmat4\(int arg0, int arg1, ", "void CalculateDmat4(sptr arg0, sptr arg1, ", 1),
+    (r"__ml__FRC7MATRIX4T0\(&product, arg1, &inverse\);",
+     "__ml__FRC7MATRIX4T0((MATRIX4 *)&product, (const MATRIX4 *)arg1, (const MATRIX4 *)&inverse);", 1),
+]
+TYPED_EDITS["splice-bif-splice-eval/RefOpConvertObjectMatrix.cpp"] = [
+    (r"MATRIX4 ConvertAloMat\(int, int, ", "MATRIX4 ConvertAloMat(void *, void *, ", 1),
+    (r"aref\[([01])\]\.m_tag\.m_n\b", r"aref[\1].m_tag.m_pmatrix", 2),
+]
+TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] = TYPED_EDITS.get("light-stepguard/light_stepguard_1a53e0.cpp", []) + [
+    (r"\bInvertMatrix4Affine_1A71B0\b", "InvertMatrix4AffineByValue", 2)]
+# The matrix is the fourth argument of the caller (RefCallXfRefSetGoalEulerWorld), handed on in its register.
+TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] = TYPED_EDITS.get("so-sm/so_sm_1f77c0.cpp", []) + [
+    (r"ROWS3 ConvertXfMat\(int, XF \*\);", "ROWS3 ConvertXfMat(int, XF *, const void *);", 1),
+    (r"void func_001F8AD8\(XFREF \*obj, int a, int b\)", "void func_001F8AD8(XFREF *obj, int a, int b, const void *rows)", 1),
+    (r"ConvertXfMat\(0, obj->xf->pxfParent\);", "ConvertXfMat(0, obj->xf->pxfParent, rows);", 1),
+]
+
 # Views that derive a class from LO and leave XFM's fields as bytes (retail's 0x50 to 0xE0): XFM is 0x98 bytes past a host's LO, so the class's own first
 # field sat on the last two words of the world matrix.
 LO_VIEW_OF_XFM = re.compile(r"(struct \w+ : (?:public )?LO \{\n    u8 unknown_0x50\[)(?:0x90|0xE0 - 0x50)(\];)")
@@ -1518,11 +1545,19 @@ def placeholder_data(text, relative):
 # two conventions for these and one symbol cannot serve both: a unit that declares the by-value form calls InvertMatrix4AffineByValue.
 # The same holds for any function that returns a matrix of quadwords by value: retail passes the result's address in the first argument
 # register, an arm64 host in x8. The by-value declarations name the host's wrapper (backfills.h), the pointer ones keep the game's function.
-BY_VALUE_RETURNS = (("(?:MATRIX4|M4)", "InvertMatrix4Affine"), ("MATRIX3Q", "LoadRotateMatrixRad"),
-                    ("MATRIX3Q", "LoadRotateMatrix"), ("MATRIX3Q", "LoadRotateMatrixEuler__FP6VECTORP7MATRIX3"),
-                    ("(?:MATRIX3Q|MATRIX3)", "LoadRotateMatrixPanTilt"), ("(?:MATRIX3Q|MATRIX3)", "LoadLookAtMatrix"),
-                    ("(?:MATRIX3Q|MATRIX3|M4)", "ConvertXfMat"), ("MATRIX4", "GetXfLocalRateMatrix"), ("(?:MATRIX4|MATRIX44)", "func_0011C288"),
-                    ("MATRIX4", "func_0022D148"))
+# The sources name such a matrix as they please, so the pattern of three rows and that of four list every name in use.
+THREE_ROWS = "(?:MATRIX3Q|MATRIX3|MAT3|Mat3|M3|M4|ROWS3)"
+FOUR_ROWS = r"(?:MATRIX4\w*|MATRIX44|M4|Mat_2314D0)"
+BY_VALUE_RETURNS = ((FOUR_ROWS, "InvertMatrix4Affine"), (THREE_ROWS, "LoadRotateMatrixRad"),
+                    (THREE_ROWS, "LoadRotateMatrix"), (THREE_ROWS, "LoadRotateMatrixEuler__FP6VECTORP7MATRIX3"),
+                    (THREE_ROWS, "LoadRotateMatrixPanTilt"), (THREE_ROWS, "LoadLookAtMatrix"),
+                    (THREE_ROWS, "ConvertXfMat"), (FOUR_ROWS, "GetXfLocalRateMatrix"), (FOUR_ROWS, "func_0011C288"),
+                    (FOUR_ROWS, "func_0022D148"), (FOUR_ROWS, "BuildXfLocalMatrix"), (FOUR_ROWS, "LoadMatrixFromPosRotScale"),
+                    # the game itself defines these by value: its definition takes the by-value name and the host has the pointer form
+                    (THREE_ROWS, "BuildOrthonormalMatrixY__FP6VECTORT0P7MATRIX3"), (THREE_ROWS, "BuildRotateVectorsMatrix"),
+                    (THREE_ROWS, "MatMulMatTransMat"), (FOUR_ROWS, "BuildXfSpinRateMatrix"), (FOUR_ROWS, "ConvertAloMat"))
+# InvertMatrix3 is assembly; the sources that take its result by value name it with an assembler label.
+INVERSE_LABEL = re.compile(r'(\bMATRIX3Q InverseOf\(const MATRIX3Q &\w*\) SLY2_ASM_LABEL\("InvertMatrix3)("\))')
 BY_VALUE_DECLARATIONS = tuple((re.compile(r"^(?:extern \"C\" )?%s\s+%s\(" % (type_name, name), re.MULTILINE), re.compile(r"\b%s\b" % name), name)
                               for type_name, name in BY_VALUE_RETURNS)
 
@@ -1538,7 +1573,8 @@ def inverse_by_value(text):
             text = re.sub(r'^(?!extern "C")(?:extern )?(?=%s\s+%s\()' % (dict((n, t) for t, n in BY_VALUE_RETURNS)[name], name), 'extern "C" ', text, flags=re.MULTILINE)
             text, count = name_pattern.subn(name + "ByValue", text)
             total += count
-    return text, total
+    text, count = INVERSE_LABEL.subn(r"\1ByValue\2", text)
+    return text, total + count
 
 
 VTABLE_STORE = re.compile(r"(?:pvtbl|vtable|vtbl)\s*=\s*(D_[0-9A-F]{8})\s*;")

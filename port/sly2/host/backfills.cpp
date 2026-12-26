@@ -235,12 +235,36 @@ struct MATRIX4 {
 
 struct MATRIX3Q { __int128 row[3]; };
 
-extern "C" void* LoadRotateMatrixRad(void* matrix, __int128 axis, float radians);
+// The rotation about a unit axis from the sine and the cosine of its angle, each in the first lane of its quadword (0x11B480): row i is the
+// image of axis i, and the fourth lanes are zero.
+extern "C" MATRIX3Q LoadRotateMatrixSinCos(__int128 sine_lanes, __int128 cosine_lanes, __int128 axis_lanes) {
+    float sine, cosine, axis[4];
+    std::memcpy(&sine, &sine_lanes, sizeof sine);
+    std::memcpy(&cosine, &cosine_lanes, sizeof cosine);
+    std::memcpy(axis, &axis_lanes, sizeof axis);
+    float rows[3][4] = {};
+    for (int row = 0; row < 3; ++row) {
+        const int next = (row + 1) % 3;
+        const int last = (row + 2) % 3;
+        const float scaled = axis[row] * (1.0f - cosine);
+        rows[row][row] = scaled * axis[row] + cosine;
+        rows[row][next] = scaled * axis[next] + axis[last] * sine;
+        rows[row][last] = scaled * axis[last] - axis[next] * sine;
+    }
+    MATRIX3Q result;
+    static_assert(sizeof result == sizeof rows, "three quadword rows");
+    std::memcpy(&result, rows, sizeof result);
+    return result;
+}
 
-extern "C" MATRIX3Q LoadRotateMatrixRadByValue(__int128 axis, float radians) {
-    MATRIX3Q rows;
-    LoadRotateMatrixRad(&rows, axis, radians);
-    return rows;
+// The game defines the rotation by an angle as a function that returns its rows (staged as the by-value name); callers that pass the
+// result's address themselves come here.
+extern "C" MATRIX3Q LoadRotateMatrixRadByValue(__int128 axis, float radians);
+
+extern "C" void* LoadRotateMatrixRad(void* matrix, __int128 axis, float radians) {
+    const MATRIX3Q rows = LoadRotateMatrixRadByValue(axis, radians);
+    std::memcpy(matrix, &rows, sizeof rows);
+    return matrix;
 }
 
 extern "C" MATRIX4 InvertMatrix4AffineByValue(const MATRIX4* source) {

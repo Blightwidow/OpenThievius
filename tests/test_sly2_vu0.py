@@ -61,7 +61,8 @@ int main(int, char** arguments) {
         multiply(kRotation, inverse, product);
         printf("rotation %.4f\n", distance(product, kIdentity));
     } else if (!strcmp(name, "convert_none")) {
-        Rows3 result = ConvertXfMat(0, nullptr, nullptr, reinterpret_cast<const Rows3*>(kRotation));
+        Rows3 result;
+        ConvertXfMat(&result, nullptr, nullptr, reinterpret_cast<const Rows3*>(kRotation));
         printf("%.4f\n", distance(reinterpret_cast<float*>(&result), kRotation));
     } else if (!strcmp(name, "convert_parent")) {  // a matrix of the parent's frame: the parent's inverse takes it back
         XfPrefix parent;
@@ -70,7 +71,8 @@ int main(int, char** arguments) {
         Matrix local, expected;
         InvertMatrix3(expected, kRotation);
         multiply(kScale, expected, local);  // kScale in the parent's inverse
-        Rows3 result = ConvertXfMat(0, nullptr, reinterpret_cast<const char*>(&parent), reinterpret_cast<const Rows3*>(kScale));
+        Rows3 result;
+        ConvertXfMat(&result, nullptr, reinterpret_cast<const char*>(&parent), reinterpret_cast<const Rows3*>(kScale));
         printf("%.4f\n", distance(reinterpret_cast<float*>(&result), local));
     } else if (!strcmp(name, "convert_source")) {
         XfPrefix source;
@@ -78,7 +80,8 @@ int main(int, char** arguments) {
         __builtin_memcpy(source.world, kRotation, sizeof(float) * 3 * 4);
         Matrix expected;
         multiply(kScale, kRotation, expected);
-        Rows3 result = ConvertXfMat(0, reinterpret_cast<const char*>(&source), nullptr, reinterpret_cast<const Rows3*>(kScale));
+        Rows3 result;
+        ConvertXfMat(&result, reinterpret_cast<const char*>(&source), nullptr, reinterpret_cast<const Rows3*>(kScale));
         printf("%.4f\n", distance(reinterpret_cast<float*>(&result), expected));
     } else if (!strcmp(name, "basis")) {
         const float direction[4] = {1, 2, 2, 0}, up[4] = {0, 0, 1, 0};

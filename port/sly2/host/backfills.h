@@ -64,11 +64,13 @@ void ConvertOffsetToSpherical(__int128 vector, float *yaw, float *pitch, float *
 struct MATRIX4;
 struct MATRIX4 InvertMatrix4AffineByValue(const struct MATRIX4 *matrix);
 
-/* The rotation about an axis by an angle in radians (0x11B500), for the callers that take the three rows by value: retail returns them through a
-   hidden address in the first argument register, a host in another, so the staging sends those callers here and this calls the game's
-   pointer form. */
+/* The rotation about an axis by an angle in radians (0x11B500). The game returns the three rows by value: retail through a hidden address in
+   the first argument register, a host in another, so the staging gives that form its own name and the pointer form here calls it
+   (that name is not declared here: the build takes every function a host header declares as one the host defines).
+   LoadRotateMatrixSinCos (0x11B480, assembly in the decompilation) builds the rows from the sine and cosine in the first lanes. */
 struct MATRIX3Q;
-struct MATRIX3Q LoadRotateMatrixRadByValue(__int128 axis, float radians);
+void *LoadRotateMatrixRad(void *matrix, __int128 axis, float radians);
+struct MATRIX3Q LoadRotateMatrixSinCos(__int128 sine, __int128 cosine, __int128 axis);
 struct MATRIX3Q LoadRotateMatrixByValue(__int128 rotation);
 
 #ifdef __cplusplus

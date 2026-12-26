@@ -66,3 +66,45 @@ extern "C" MATRIX4 func_0022D148ByValue(void* first, void* end) {
     return matrix;
 }
 
+
+extern "C" void* BuildXfLocalMatrix(void* matrix, void* transform, __int128 position);
+extern "C" void* LoadMatrixFromPosRotScale(void* matrix, __int128 position, void* rotation, float* scale);
+extern "C" float* InvertMatrix3(float* inverse, const float* matrix);
+
+extern "C" MATRIX4 BuildXfLocalMatrixByValue(void* transform, __int128 position) {
+    MATRIX4 matrix;
+    BuildXfLocalMatrix(&matrix, transform, position);
+    return matrix;
+}
+
+extern "C" MATRIX4 LoadMatrixFromPosRotScaleByValue(__int128 position, void* rotation, float* scale) {
+    MATRIX4 matrix;
+    LoadMatrixFromPosRotScale(&matrix, position, rotation, scale);
+    return matrix;
+}
+
+extern "C" MATRIX3Q InvertMatrix3ByValue(const float* matrix) {
+    MATRIX3Q rows;
+    InvertMatrix3(reinterpret_cast<float*>(&rows), matrix);
+    return rows;
+}
+
+// The other way round: the game defines these by value (staged as the by-value names), and some callers pass the result's address.
+extern "C" MATRIX3Q BuildRotateVectorsMatrixByValue(__int128 from, __int128 to);
+extern "C" MATRIX4 BuildXfSpinRateMatrixByValue(void* transform, const void* rotation, __int128 velocity);
+extern "C" MATRIX4 ConvertAloMatByValue(void* from, void* to, const void* matrix);
+
+extern "C" void* BuildRotateVectorsMatrix(void* matrix, __int128 from, __int128 to) {
+    *static_cast<MATRIX3Q*>(matrix) = BuildRotateVectorsMatrixByValue(from, to);
+    return matrix;
+}
+
+extern "C" void* BuildXfSpinRateMatrix(void* matrix, void* transform, const void* rotation, __int128 velocity) {
+    *static_cast<MATRIX4*>(matrix) = BuildXfSpinRateMatrixByValue(transform, rotation, velocity);
+    return matrix;
+}
+
+extern "C" void* ConvertAloMat(void* converted, void* from, void* to, const void* matrix) {
+    *static_cast<MATRIX4*>(converted) = ConvertAloMatByValue(from, to, matrix);
+    return converted;
+}

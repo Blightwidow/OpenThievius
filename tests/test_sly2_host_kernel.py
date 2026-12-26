@@ -22,7 +22,8 @@ PROGRAM = r"""
 extern "C" void CStackFrame_Construct(void*) {}
 extern "C" void CStackFrame_Destructor(void*, int) {}
 extern "C" float RadNormalize__Ff(float angle) { return angle; }
-extern "C" void* LoadRotateMatrixRad(void* matrix, __int128, float) { return matrix; }
+struct MATRIX3Q { __int128 row[3]; };
+extern "C" MATRIX3Q LoadRotateMatrixRadByValue(__int128, float) { return {}; }
 
 unsigned char g_2dded0[0x60];
 static int init_clock_calls;
@@ -69,7 +70,18 @@ static void SignalAfter(void *argument) { Say((const char *)argument); SignalSem
 int main(int argc, char **argv) {
     const char *scenario = argc > 1 ? argv[1] : "";
     sly2_host_adopt_main_thread(20);
-    if (!strcmp(scenario, "start_preempts")) {
+    if (!strcmp(scenario, "rotation")) {
+        // a quarter turn about z takes x to y and y to -x
+        const float sine[4] = {1.0f}, cosine[4] = {0.0f}, axis[4] = {0.0f, 0.0f, 1.0f, 0.0f};
+        __int128 lanes[3];
+        memcpy(&lanes[0], sine, 16);
+        memcpy(&lanes[1], cosine, 16);
+        memcpy(&lanes[2], axis, 16);
+        const MATRIX3Q rotation = LoadRotateMatrixSinCos(lanes[0], lanes[1], lanes[2]);
+        float rows[3][4];
+        memcpy(rows, &rotation, sizeof rows);
+        for (const auto &row : rows) printf("%g %g %g %g\n", row[0] + 0.0f, row[1] + 0.0f, row[2] + 0.0f, row[3]);
+    } else if (!strcmp(scenario, "start_preempts")) {
         int thread = Make(Report, 10);
         Say("before");
         StartThread(thread, (void *)"higher priority ran");
@@ -322,6 +334,7 @@ int main(int argc, char **argv) {
 EXIT_CODES = {"exit": 7}
 
 SCENARIOS = {
+    "rotation": ["0 1 0 0", "-1 0 0 0", "0 0 1 0"],
     "start_preempts": ["before", "higher priority ran", "after"],
     "lower_priority_waits": ["main continues", "lower priority ran"],
     "semaphore_handoff": ["signalling", "woken", "signalled"],
