@@ -817,6 +817,18 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     "include/emitter.h": [
         (r"\};\n#else\nstruct EMITTER \{\n    u8 unknown_0x0\[0xE0\];\n    /\* 0xE0 \*/ s32 ensured;",
          '};\ntypedef char check_EMITTER_C_view[(__builtin_offsetof(EMITTER, ensured) == 0x130) ? 1 : -1]; /* the C view of EMITTER starts its words there */\n#else\nstruct EMITTER {\n    u8 unknown_0x0[0x130];\n    /* 0x130 */ s32 ensured;', 1),
+        # The emitter's block (EMITB) keeps retail's offsets on a host: its defaults are copied over it as one block (InitSpawnRecord), units read it
+        # through views of their own (PostShrapnelEmit), and the option records name places in it counted from its members. The two pointers that do
+        # not fit where retail has a word go behind the block, as members of EMITB; `pinfo` takes the unused word after it.
+        (r"(    /\* 0x08 \*/ struct EMITBINFO \*pinfo;[^\n]*\n)    u8 unknown_0xC\[0x4\];\n", r"\1", 1),
+        (r"    /\* 0x1C \*/ struct XFR \*pxfr;[^\n]*\n(?:[ \t]+(?:/\*)?[^;\n]*\*/\n)?", "    u8 unknown_0x1C[0x4];            /* retail's word of pxfr, below */\n", 1),
+        (r"        /\* 0x1C \*/ s32 \*table;[^\n]*\n", "        s32 tableWord;           /* retail's word of EMITB::table */\n", 1),
+        (r"(        struct EMITRIP emitrip;[^\n]*\n    \};\n)\};",
+         r"\1    /* 0x1C */ struct XFR *pxfr;        /* FireExplsExplso (EXPLSO::pxfr goes here; the position is rotated by it) */\n"
+         r"    s32 *table;                      /* retail's word at 0xDC, the blip kind: the colours (a count word, then the colours) */\n};\n"
+         r"typedef char check_EMITB_host[(__builtin_offsetof(struct EMITB, emitok) == 0x10 && __builtin_offsetof(struct EMITB, oidReference) == 0x20\n"
+         r"    && __builtin_offsetof(struct EMITB, vec) == 0x40 && __builtin_offsetof(struct EMITB, params) == 0xC0\n"
+         r"    && __builtin_offsetof(struct EMITB, pxfr) == 0x100) ? 1 : -1];", 1),
     ],
     "missile-proxy/missile_proxy_12eb48.cpp": [
         (r"void func_001A6CA8\(s32, s32\);", "void func_001A6CA8(void *, s32);", 1),
@@ -1133,6 +1145,7 @@ TYPED_EDITS["new_258658/fun_00258b38.cpp"] = TYPED_EDITS.get("new_258658/fun_002
     (r'#include "types.h"\nstruct EMITTER \{ u8 unknown_0x0\[0xE4\]; char \*pemitb; \};', '#include "emitter.h"', 1),
     (r"return \(int \*\)\(pemitter->pemitb \+ 0x10\);", "return (int *)&pemitter->pemitb->emitok;", 1),
 ]
+TYPED_EDITS["new_258658/fun_00258ac8.cpp"] = TYPED_EDITS.get("new_258658/fun_00258ac8.cpp", []) + TYPED_EDITS["new_258658/fun_00258b38.cpp"]
 # The missile family's loader passes the object and the stream on (retail's registers carried them), the property list by address.
 TYPED_EDITS["ac-rog/InitMissile_file.cpp"] = TYPED_EDITS.get("ac-rog/InitMissile_file.cpp", []) + [
     (r"s32 CSo_LoadFromBrx\(\);( *)/\* extern \*/", "extern \"C\" s32 CSo_LoadFromBrx(void *, void *);\\1/* extern */", 1),
@@ -1184,12 +1197,19 @@ TYPED_EDITS["include/soview.h"] = TYPED_EDITS.get("include/soview.h", []) + [
 TYPED_EDITS["suv-end/SetSuvSuvs.cpp"] = TYPED_EDITS.get("suv-end/SetSuvSuvs.cpp", []) + [
     (r"emitb->pemitmesh = \(EMITMESH \*\)Alloc\(0x30\);", "emitb->pemitmesh = (EMITMESH *)Alloc(0x40);", 1),
 ]
-# The emitter's block is 0x120 bytes on a host (retail's 0x100): its allocation and its copy-on-write copy take its size.
-TYPED_EDITS["new_2584a8/LoadEmitterFromBrx.cpp"] = TYPED_EDITS.get("new_2584a8/LoadEmitterFromBrx.cpp", []) + [
-    (r"allocreq\.cb = 0x100;", "allocreq.cb = (int)sizeof(EMITB);", 1),
+# The emitter's block is larger on a host than retail's 0x100 bytes: its allocations and its copy-on-write copies take its size.
+for _unit, _request in (("new_2584a8/LoadEmitterFromBrx.cpp", "allocreq"), ("new_258658/LoadExploFromBrx.cpp", "allocreq"),
+                        ("suv-end/fun_002590f0.cpp", "request"), ("new_258658/PemitbEnsureEmitter.cpp", "request")):
+    TYPED_EDITS[_unit] = TYPED_EDITS.get(_unit, []) + [(r"%s\.cb = 0x100;" % _request, "%s.cb = (int)sizeof(EMITB);" % _request, 1)]
+# The colours of a blip emitter: a pointer behind the block on a host (see include/emitter.h above).
+for _unit in ("new_2584a8/LoadEmitblipColorsFromBrx.cpp", "new_258658/LoadEmitblipColors.cpp"):
+    TYPED_EDITS[_unit] = TYPED_EDITS.get(_unit, []) + [(r"blip->table = table;", "emitter->pemitb->table = table;", 1)]
+TYPED_EDITS["blip/ApplySpawnRecordLook.cpp"] = TYPED_EDITS.get("blip/ApplySpawnRecordLook.cpp", []) + [
+    (r"record->params\.table;", "record->table;", 1),
 ]
-TYPED_EDITS["suv-end/fun_002590f0.cpp"] = TYPED_EDITS.get("suv-end/fun_002590f0.cpp", []) + [
-    (r"request\.cb = 0x100;", "request.cb = (int)sizeof(EMITB);", 1),
+# An option target that returns the address the emitter's block holds as an `int`, which cuts a host pointer to 32 bits.
+TYPED_EDITS["suv-end/fun_00259598.cpp"] = TYPED_EDITS.get("suv-end/fun_00259598.cpp", []) + [
+    (r"int func_00259598\(", "sptr func_00259598(", 1),
 ]
 # The bitmap upload builds GS packets (GIFS/VIFS/DMAS records at retail's layouts) for the console's GS: a host draws from the bitmaps itself
 # (host/gs_services.cpp), so the staged draft is renamed out of the way.
