@@ -23,17 +23,17 @@
 #include "sw.h"
 
 extern "C" {
-int U8Read__18CBinaryInputStream(void *);
-int U16Read__18CBinaryInputStream(void *);
-int S16Read__18CBinaryInputStream(void *);
-int S32Read__18CBinaryInputStream(void *);
-unsigned U32Read__18CBinaryInputStream(void *);
-float F32Read__18CBinaryInputStream(void *);
-void CBinaryInputStream_Read_thunk(void *stream, int cb, void *pv);
+int ReadBufferedU8(void *);
+int ReadBufferedU16(void *);
+int ReadBufferedS16(void *);
+int ReadBufferedS32(void *);
+unsigned ReadBufferedU32(void *);
+float ReadBufferedFloat(void *);
+void ReadBufferedStreamBytes(void *stream, int cb, void *pv);
 CRef *LoadRefFromBrx(CRef *ref, unsigned kind, void *stream);
 void FilterColorRgba8_1ed278(void *prgba);
-void *PvAllocStackClearImpl__Fi(ALLOCREQ *preq);
-void *PvAllocSwClearImpl__Fi(ALLOCREQ *preq);
+void *AllocateZeroedBackMemory(ALLOCREQ *preq);
+void *AllocateZeroedFrontMemory(ALLOCREQ *preq);
 OPTSET *func_00210120(SW *psw);
 DCB *func_001A5D58(struct LO *plo);
 void DcbSetOptionPlo(void *plo, void *poption);
@@ -148,7 +148,7 @@ struct ARYS16 {
     void *pv;
 };
 
-float ReadFloat(void *stream) { return F32Read__18CBinaryInputStream(stream); }
+float ReadFloat(void *stream) { return ReadBufferedFloat(stream); }
 
 // The shared host record's PMF as a plain call: the function and the object plus the delta (a virtual PMF traps).
 struct Method {
@@ -164,13 +164,13 @@ void ReadArguments(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     }
     int cref = peopid->load.cArg;
     for (int iref = 0; iref < cref; iref++) {
-        int otyp = U16Read__18CBinaryInputStream(stream);
+        int otyp = ReadBufferedU16(stream);
         if (otyp & 0x8000) {
             CRef arefList[16];
             int aotyp[16];
             void *apv[16];
             int otypList = otyp & ~0x8000;
-            int cpv = U8Read__18CBinaryInputStream(stream);
+            int cpv = ReadBufferedU8(stream);
             for (int ipv = 0; ipv < cpv; ipv++) {
                 new (&arefList[ipv]) CRef(0, TAGK_Nil);
                 LoadRefFromBrx(&arefList[ipv], otypList, stream);
@@ -198,11 +198,11 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     char *pv = (char *)object + sly2_host_option_offset_target(peopid, grfopt, object, peopid->load.ibLoad);
     switch (peopid->otyp) {
     case 0:
-        *(u8 *)pv = (u8)U8Read__18CBinaryInputStream(stream);
+        *(u8 *)pv = (u8)ReadBufferedU8(stream);
         break;
     case 5:
     case 6:
-        *(int *)pv = S32Read__18CBinaryInputStream(stream);
+        *(int *)pv = ReadBufferedS32(stream);
         break;
     case 1:
         *(float *)pv = ReadFloat(stream);
@@ -226,7 +226,7 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
         ((float *)pv)[3] = ReadFloat(stream);
         break;
     case 13: {
-        unsigned rgba = U32Read__18CBinaryInputStream(stream);
+        unsigned rgba = ReadBufferedU32(stream);
         FilterColorRgba8_1ed278(&rgba);
         *(unsigned *)pv = rgba;
         break;
@@ -236,12 +236,12 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     case 22: {
         ARYS16 *pary = (ARYS16 *)pv;
         ALLOCREQ req;
-        int c = U16Read__18CBinaryInputStream(stream);
+        int c = ReadBufferedU16(stream);
         pary->c = c;
         req.cb = c * 2;
         req.cbAlign = 0x10;
-        pary->pv = PvAllocSwClearImpl__Fi(&req);
-        CBinaryInputStream_Read_thunk(stream, pary->c * 2, pary->pv);
+        pary->pv = AllocateZeroedFrontMemory(&req);
+        ReadBufferedStreamBytes(stream, pary->c * 2, pary->pv);
         break;
     }
     case 7:
@@ -253,16 +253,16 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     case 20:
     case 21:
     case 23:
-        *(int *)pv = S16Read__18CBinaryInputStream(stream);
+        *(int *)pv = ReadBufferedS16(stream);
         break;
     default:
         switch ((int)(peopid->otyp & ~0x8000) >> 12) {
         case 1:
-            *(unsigned *)pv = U32Read__18CBinaryInputStream(stream);
+            *(unsigned *)pv = ReadBufferedU32(stream);
             break;
         case 2:
             if (grfopt & 0x80) {
-                int oid = S32Read__18CBinaryInputStream(stream);
+                int oid = ReadBufferedS32(stream);
                 OPTSET *poptset = func_00210120((SW *)B_003DD490);
                 poptset->oid = oid;
                 poptset->ib = (int)(pv - (char *)pbasic);
@@ -272,7 +272,7 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
             } else {
                 OPTSET optset;
                 __builtin_memset(&optset, 0, sizeof(optset));
-                optset.oid = S32Read__18CBinaryInputStream(stream);
+                optset.oid = ReadBufferedS32(stream);
                 optset.ib = (int)sly2_host_option_offset_target(peopid, grfopt, pbasic, peopid->set.ibSet);
                 DcbSetOptionPlo(pbasic, &optset);
             }
@@ -299,9 +299,9 @@ void CallSetter(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     case 20:
     case 21:
     case 23: {
-        int value = peopid->otyp == 0 ? U8Read__18CBinaryInputStream(stream)
-                    : (peopid->otyp == 5 || peopid->otyp == 6) ? S32Read__18CBinaryInputStream(stream)
-                                                               : S16Read__18CBinaryInputStream(stream);
+        int value = peopid->otyp == 0 ? ReadBufferedU8(stream)
+                    : (peopid->otyp == 5 || peopid->otyp == 6) ? ReadBufferedS32(stream)
+                                                               : ReadBufferedS16(stream);
         Method method = MethodOf(ppmf, object);
         ((void (*)(void *, int))method.pfn)(method.self, value);
         break;
@@ -362,7 +362,7 @@ void CallSetter(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
         break;
     }
     case 13: {
-        unsigned rgba = U32Read__18CBinaryInputStream(stream);
+        unsigned rgba = ReadBufferedU32(stream);
         FilterColorRgba8_1ed278(&rgba);
         Method method = MethodOf(ppmf, object);
         ((void (*)(void *, void *))method.pfn)(method.self, &rgba);
@@ -375,12 +375,12 @@ void CallSetter(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
         CStackFrame_Construct(frame);
         ARYS16 ary;
         ALLOCREQ req;
-        int c = U16Read__18CBinaryInputStream(stream);
+        int c = ReadBufferedU16(stream);
         ary.c = c;
         req.cb = c * 2;
         req.cbAlign = 0x10;
-        ary.pv = PvAllocStackClearImpl__Fi(&req);
-        CBinaryInputStream_Read_thunk(stream, ary.c * 2, ary.pv);
+        ary.pv = AllocateZeroedBackMemory(&req);
+        ReadBufferedStreamBytes(stream, ary.c * 2, ary.pv);
         Method method = MethodOf(ppmf, object);
         ((void (*)(void *, void *))method.pfn)(method.self, &ary);
         CStackFrame_Destructor(frame, 2);
@@ -389,14 +389,14 @@ void CallSetter(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     default:
         switch ((int)(peopid->otyp & ~0x8000) >> 12) {
         case 1: {
-            unsigned value = U32Read__18CBinaryInputStream(stream);
+            unsigned value = ReadBufferedU32(stream);
             Method method = MethodOf(ppmf, object);
             ((void (*)(void *, unsigned))method.pfn)(method.self, value);
             break;
         }
         case 2:
             if (grfopt & 0x100) {
-                int oid = S32Read__18CBinaryInputStream(stream);
+                int oid = ReadBufferedS32(stream);
                 OPTSET *poptcall = func_00210120((SW *)B_003DD490);
                 poptcall->pmf = peopid->load.pmfLoad;
                 poptcall->oid = oid;
@@ -406,7 +406,7 @@ void CallSetter(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
             } else {
                 OPTSET optcall;
                 __builtin_memset(&optcall, 0, sizeof(optcall));
-                optcall.oid = S32Read__18CBinaryInputStream(stream);
+                optcall.oid = ReadBufferedS32(stream);
                 optcall.pmf = peopid->set.pmfSet;
                 DcbCallOptionPlo(pbasic, (ARGS *)&optcall);
             }

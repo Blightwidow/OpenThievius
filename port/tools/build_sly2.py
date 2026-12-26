@@ -45,8 +45,8 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            # the host's SetXfKind is C; its callers declare it as C++ (the object as an ALO or an SO)
            ("_Z9SetXfKindP3ALOP2XFi", "SetXfKind"), ("_Z9SetXfKindP2SOP2XFi", "SetXfKind"),
            # the sidebag and property readers call CRef's setters as C functions; the decompilation defines them as methods of CRef
-           ("CRef_SetBasic", "_ZN4CRef8SetBasicEP5BASIC"), ("CRef_SetBool", "_ZN4CRef7SetBoolEi"),
-           ("CRef_SetF32", "_ZN4CRef6SetF32Ef"), ("CRef_SetS32", "_ZN4CRef6SetS32Ei"),
+           ("SetScriptValueObject", "_ZN4CRef8SetBasicEP5BASIC"), ("SetScriptValueBool", "_ZN4CRef7SetBoolEi"),
+           ("CRef_SetF32", "_ZN4CRef6SetF32Ef"), ("SetScriptValueInt", "_ZN4CRef6SetS32Ei"),
            # the state machine's init option (the table at 0x2B0250 names it func_001049B0) is a C++ function in the decompilation
            ("func_001049B0", "_Z12Thunk_1049B0P5BASICiP4CRef"),
            # the id table lookup at 0x1ED5D0 is defined as ...A_1ed5d0 (the data's second table) and called as ...B_1ed5d0 by the bitmap and palette code
@@ -60,7 +60,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            # SetupDefaultPathzone declares HookupCg as a C++ function; the host's version (vu0_services) is C
            ("_Z8HookupCgP2CG", "HookupCg__FP2CG"),
            # the load request calls the file stream's FOpenLocation as a C function; the decompilation defines it as a method of its own class
-           ("CBinaryFileStream_FOpenLocation", "_ZN24CBinaryFileStream_184D6013FOpenLocationEP3Loc"),
+           ("BufferedFileStream_FOpenLocation", "_ZN25BufferedFileStream_184D6013FOpenLocationEP3Loc"),
            # CloneCloth declares the by-value matrix inverse as a C++ function (no extern "C"); the staging renames it, the host defines it as C.
            ("_Z26InvertMatrix4AffineByValuePK7MATRIX4", "InvertMatrix4AffineByValue"),
            # ConvertXfMatrix4 (the #127 draft) declares the matrix product by value over its own 64-byte type, as a C++ function; the host's is C

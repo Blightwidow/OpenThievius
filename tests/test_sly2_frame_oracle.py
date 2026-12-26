@@ -76,11 +76,11 @@ int main(int, char **argv) {
     new (g_dmas) DMAS;  // the compiler-made constructor (retail's __4DMAS)
     AllocStatic__4DMASiP2QW(g_dmas, 4096, g_buffer);
     AddDmaCnt__4DMAS(g_dmas);
-    AddDmaBulk__4DMASiP2QW(g_dmas, int(packet.size() / 2), packet.data());
-    AddDmaEnd__4DMAS(g_dmas);
+    AppendPacketQuadwords(g_dmas, int(packet.size() / 2), packet.data());
+    AddDmaEndTag(g_dmas);
     unsigned count = 0;
     void *first = nullptr;
-    Detach__4DMASPiPP2QW(g_dmas, &count, &first);
+    DetachPacketBuffer(g_dmas, &count, &first);
     volatile uint32_t *gif = static_cast<volatile uint32_t *>(sceDmaGetChan(2));
     func_00241728(const_cast<uint32_t *>(gif), first);
     for (int attempt = 0; attempt < 2000 && (*gif & 0x100); attempt++) std::this_thread::sleep_for(std::chrono::milliseconds(1));

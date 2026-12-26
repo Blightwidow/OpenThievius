@@ -122,7 +122,7 @@ void func_00242E48(void*) {}
 
 extern "C" float RadNormalize__Ff(float angle);
 
-extern "C" void DecomposeSphere(__int128 vector, float* yaw, float* pitch, float* distance) {
+extern "C" void ConvertOffsetToSpherical(__int128 vector, float* yaw, float* pitch, float* distance) {
     float lanes[4];
     std::memcpy(lanes, &vector, sizeof(lanes));
     const float x = lanes[0];

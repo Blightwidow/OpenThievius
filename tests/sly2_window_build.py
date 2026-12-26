@@ -41,18 +41,18 @@ void *CreateSlotheapSwAlign(void *, int, int, int) { return nullptr; }
 char g_2dd590[64];
 int B_002DD2E0, B_002DD2E4, B_002DD2E8, B_002DD2EC, B_002DD2F0, B_002DD2F4;
 int B_004520A8, B_004520D0, B_004520F8, B_00452120, B_00452148, B_00452170;
-void CopyAqw__FPvT0i_157660(void *destination, void *source, int quadwords) { memcpy(destination, source, quadwords * 16); }
+void CopyQuadwords_157660(void *destination, void *source, int quadwords) { memcpy(destination, source, quadwords * 16); }
 int sceDmaReset(int) { return 0; }
 int sceGsResetPath() { return 0; }
 void *sceDmaGetChan(unsigned index);
 }
-void *PvAllocStackImpl__Fi(void *, int) { return nullptr; }
+void *AllocateBackMemory(void *, int) { return nullptr; }
 extern "C" {
 void AllocStatic__4DMASiP2QW(void *, int, void *);
 void AddDmaCnt__4DMAS(void *);
-void AddDmaBulk__4DMASiP2QW(void *, int, void *);
-void AddDmaEnd__4DMAS(void *);
-void Detach__4DMASPiPP2QW(void *, unsigned *, void **);
+void AppendPacketQuadwords(void *, int, void *);
+void AddDmaEndTag(void *);
+void DetachPacketBuffer(void *, unsigned *, void **);
 void func_00241728(void *channel, void *tag);
 }
 

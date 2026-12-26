@@ -16,12 +16,12 @@
 #include "xf.h"
 
 extern "C" {
-int S8Read__18CBinaryInputStream(void *);
-int S16Read__18CBinaryInputStream(void *);
-int U8Read__18CBinaryInputStream(void *);
-float F32Read__18CBinaryInputStream(void *);
-int ReadVector__18CBinaryInputStreamP6VECTOR(void *, void *);
-void *PvAllocSwClearImpl__Fi(ALLOCREQ *request);
+int ReadBufferedS8(void *);
+int ReadBufferedS16(void *);
+int ReadBufferedU8(void *);
+float ReadBufferedFloat(void *);
+int ReadBufferedVector3(void *, void *);
+void *AllocateZeroedFrontMemory(ALLOCREQ *request);
 void *PvAllocAct(int size);
 void InsertXfAct(SO *, XF *, ACT *);
 QW ConvertXfPos(XF *from, XF *to, QW position);
@@ -58,24 +58,24 @@ struct SEGMENTACT {
 }  // namespace
 
 extern "C" void func_0021C888(ALO *object, void *stream) {
-    const int groupCount = S8Read__18CBinaryInputStream(stream);
+    const int groupCount = ReadBufferedS8(stream);
     for (int groupIndex = 0; groupIndex < groupCount; ++groupIndex) {
         ALLOCREQ request;
         request.cb = static_cast<int>(sizeof(SEGGROUP));
         request.cbAlign = 0x10;
-        SEGGROUP *group = static_cast<SEGGROUP *>(PvAllocSwClearImpl__Fi(&request));
-        group->kind = U8Read__18CBinaryInputStream(stream);
-        for (float &parameter : group->parameter) parameter = F32Read__18CBinaryInputStream(stream);
-        ReadVector__18CBinaryInputStreamP6VECTOR(stream, &group->vectorA);
-        ReadVector__18CBinaryInputStreamP6VECTOR(stream, &group->vectorB);
-        group->count = S8Read__18CBinaryInputStream(stream);
+        SEGGROUP *group = static_cast<SEGGROUP *>(AllocateZeroedFrontMemory(&request));
+        group->kind = ReadBufferedU8(stream);
+        for (float &parameter : group->parameter) parameter = ReadBufferedFloat(stream);
+        ReadBufferedVector3(stream, &group->vectorA);
+        ReadBufferedVector3(stream, &group->vectorB);
+        group->count = ReadBufferedS8(stream);
         request.cb = group->count * static_cast<int>(sizeof(SEGMENT));
         request.cbAlign = 0x10;
-        group->segments = static_cast<SEGMENT *>(PvAllocSwClearImpl__Fi(&request));
+        group->segments = static_cast<SEGMENT *>(AllocateZeroedFrontMemory(&request));
         for (int index = 0; index < group->count; ++index) {
             SEGMENT *segment = &group->segments[index];
             segment->group = group;
-            XF *transform = static_cast<XF *>(object->PxfFromRef(S16Read__18CBinaryInputStream(stream)));
+            XF *transform = static_cast<XF *>(object->PxfFromRef(ReadBufferedS16(stream)));
             segment->transform = transform;
             for (int row = 0; row < 3; ++row) segment->row[row] = transform->mat.row[row];
             SEGMENTACT *act = static_cast<SEGMENTACT *>(PvAllocAct(0x20));

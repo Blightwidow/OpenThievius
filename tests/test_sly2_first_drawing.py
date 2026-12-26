@@ -59,7 +59,7 @@ struct Color { uint8_t r, g, b, a; };
 struct Prog { int f0, max, total, remaining; uint8_t unknown[0x40]; int mode; Color back, early, middle, late; };
 
 extern "C" {
-void StartupDma__Fv(void);
+void InitDmaChannels(void);
 void Draw__5CProg(Prog *);
 }
 void StartupGs(void);
@@ -82,7 +82,7 @@ int main(int, char **argv) {
     driver.start();
     sly2_host_set_stack_registrar(sly2_host_dma_register_region);  // the game's chains name locals
     sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
-    StartupDma__Fv();
+    InitDmaChannels();
     StartupGs();
 
     Prog prog;

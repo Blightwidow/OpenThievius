@@ -26,8 +26,8 @@ static const int kFileBytes = 0x5800;  // 11 sectors' worth of 0x800: more than 
 static unsigned char disc_byte(long index) { return (unsigned char)((index * 7 + (index >> 8)) & 0xFF); }
 
 // the game's own stream virtuals, which no scenario here calls
-void CBinaryFileStream_Pump(CBinaryFileStream*) {}
-void CBinaryFileStream_Close(CBinaryFileStream*) {}
+void BufferedFileStream_Pump(BufferedFileStream*) {}
+void BufferedFileStream_Close(BufferedFileStream*) {}
 
 extern "C" {
 int sceCdGetReadPos(void) { return 0; }
@@ -41,27 +41,27 @@ void ReadCdDirect__FUiUiPv(unsigned lsn, unsigned sectors, void* buffer, int) {
 static unsigned char g_buffer[0x4040] __attribute__((aligned(64)));
 
 int main() {
-    CBinaryFileStream* stream = new (new char[sizeof(CBinaryFileStream)]) CBinaryFileStream;
+    BufferedFileStream* stream = new (new char[sizeof(BufferedFileStream)]) BufferedFileStream;
     stream->pbBuffer = (sptr)g_buffer;
     stream->cbBuffer = 0x4000;
     stream->fd = -1;
-    // what FOpenSector__18CBinaryInputStreamUiUi leaves: sector 0, the file's length, the ring of two
+    // what FOpenSector__14BufferedStreamUiUi leaves: sector 0, the file's length, the ring of two
     stream->field_0x50 = 0;
     stream->field_0x48 = kFileBytes;
-    stream->pbRaw = g_buffer;
-    stream->cbRaw = 0;
+    stream->next = g_buffer;
+    stream->nextCount = 0;
     stream->field_0x40 = stream->field_0x44 = stream->field_0x4C = stream->field_0x58 = stream->field_0x5C = 0;
     stream->field_0x54 = 2;
     stream->field_0x60 = 1;
     long total = 0;
     int pieces = 0, bad = 0, biggest = 0;
     while (total < kFileBytes && pieces < 100) {
-        PumpCd__18CBinaryInputStream(stream);
-        if (stream->cbRaw == 0) break;
-        if (stream->cbRaw > biggest) biggest = stream->cbRaw;
-        for (int i = 0; i < stream->cbRaw; ++i)
-            if (stream->pbRaw[i] != disc_byte(total + i)) ++bad;
-        total += stream->cbRaw;
+        PumpCd__14BufferedStream(stream);
+        if (stream->nextCount == 0) break;
+        if (stream->nextCount > biggest) biggest = stream->nextCount;
+        for (int i = 0; i < stream->nextCount; ++i)
+            if (stream->next[i] != disc_byte(total + i)) ++bad;
+        total += stream->nextCount;
         ++pieces;
     }
     printf("total %ld bad %d biggest %d\n", total, bad, biggest);

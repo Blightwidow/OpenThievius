@@ -20,8 +20,8 @@ int AllocZpr(ZPR* zpr, int count);
 int NLog2__FUi(unsigned value);
 void AllocStatic__4DMASiP2QW(DMAS* dmas, int count, QW* buffer);
 void PackAD__4GIFSll(GIFS* gifs, s64 address, s64 data);
-void PackXYZ__4GIFSiii(GIFS* gifs, int x, int y, s64 z);
-void AddPrimEnd__4GIFS(GIFS* gifs);
+void AddGifXyzEntry(GIFS* gifs, int x, int y, s64 z);
+void EndGifPacket(GIFS* gifs);
 void DMAS_DetachCopyPermanent(DMAS* dmas, int* quadwords, void** source, void** copy);
 }
 
@@ -81,11 +81,11 @@ extern "C" void func_001BE398(ROGWINDOW* window, ZPR* pool) {
     PackAD__4GIFSll(&gifs, 1, 0);
     gifs.AddPrimPack(6, 1, 5);
     do {
-        PackXYZ__4GIFSiii(&gifs, x * 0x10, y0 * 0x10, 0);
+        AddGifXyzEntry(&gifs, x * 0x10, y0 * 0x10, 0);
         x += kStripStep;
-        PackXYZ__4GIFSiii(&gifs, x * 0x10, (y0 + *height) * 0x10, 0);
+        AddGifXyzEntry(&gifs, x * 0x10, (y0 + *height) * 0x10, 0);
     } while (x < x0 + *width);
-    AddPrimEnd__4GIFS(&gifs);
+    EndGifPacket(&gifs);
     DetachPacket(&gifs, record, 0x10);
 
     AllocStatic__4DMASiP2QW(&gifs, kBufferQuadwords, buffer);
@@ -93,6 +93,6 @@ extern "C" void func_001BE398(ROGWINDOW* window, ZPR* pool) {
     PackAD__4GIFSll(&gifs, 6, *texture);
     PackAD__4GIFSll(&gifs, 0x14, 0x60);
     PackAD__4GIFSll(&gifs, 8, 5);
-    AddPrimEnd__4GIFS(&gifs);
+    EndGifPacket(&gifs);
     DetachPacket(&gifs, record, 0x18);
 }

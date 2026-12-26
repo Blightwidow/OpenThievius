@@ -17,18 +17,18 @@
 #include <vector>
 
 extern "C" {
-int U8Read__18CBinaryInputStream(void *);
-int S8Read__18CBinaryInputStream(void *);
-int U16Read__18CBinaryInputStream(void *);
-int S16Read__18CBinaryInputStream(void *);
-int S32Read__18CBinaryInputStream(void *);
-unsigned U32Read__18CBinaryInputStream(void *);
-float F32Read__18CBinaryInputStream(void *);
-void ReadVector__18CBinaryInputStreamP6VECTOR(void *, void *);
-void CBinaryInputStream_ReadMatrix4(void *, void *);
-int CBinaryInputStream_Read_thunk(void *, int, void *);
-void func_00117F90(void *, void *);
-void func_00117FB0(void *, void *);
+int ReadBufferedU8(void *);
+int ReadBufferedS8(void *);
+int ReadBufferedU16(void *);
+int ReadBufferedS16(void *);
+int ReadBufferedS32(void *);
+unsigned ReadBufferedU32(void *);
+float ReadBufferedFloat(void *);
+void ReadBufferedVector3(void *, void *);
+void ReadBufferedMatrix4(void *, void *);
+int ReadBufferedStreamBytes(void *, int, void *);
+void ReadBufferedQuadratic(void *, void *);
+void ReadBufferedRange(void *, void *);
 int FIsBasicDerivedFrom(void *, int);
 void FilterColorRgba8_1ed278(void *);
 extern int B_003DA790;
@@ -104,20 +104,20 @@ std::unordered_map<const void *, HostGlob> &registry() {
 
 // the vertex map (func_0016C8E0): sets of 16-bit pairs and a byte, then the index of each set; the colours of a pair go through the 5551 filter
 bool ReadVertexMap(void *stream) {
-    const int setCount = U16Read__18CBinaryInputStream(stream);
+    const int setCount = ReadBufferedU16(stream);
     if (setCount == 0) return false;
     for (int set = 0; set < setCount; ++set) {
-        const int itemCount = U16Read__18CBinaryInputStream(stream);
+        const int itemCount = ReadBufferedU16(stream);
         for (int item = 0; item < itemCount; ++item) {
-            unsigned short first = static_cast<unsigned short>(U16Read__18CBinaryInputStream(stream));
-            unsigned short second = static_cast<unsigned short>(U16Read__18CBinaryInputStream(stream));
-            U8Read__18CBinaryInputStream(stream);
+            unsigned short first = static_cast<unsigned short>(ReadBufferedU16(stream));
+            unsigned short second = static_cast<unsigned short>(ReadBufferedU16(stream));
+            ReadBufferedU8(stream);
             FilterColorRgba5551_1ed1a8(reinterpret_cast<RGBA5551 *>(&first));
             FilterColorRgba5551_1ed1a8(reinterpret_cast<RGBA5551 *>(&second));
         }
     }
-    const int valueCount = U16Read__18CBinaryInputStream(stream);
-    for (int value = 0; value < valueCount; ++value) S16Read__18CBinaryInputStream(stream);
+    const int valueCount = ReadBufferedU16(stream);
+    for (int value = 0; value < valueCount; ++value) ReadBufferedS16(stream);
     return true;
 }
 
@@ -125,26 +125,26 @@ bool ReadVertexMap(void *stream) {
 // reference, a matrix, a word, a byte, and a vertex map
 void ReadExtras(void *stream, bool hasBounds, int extraCount) {
     for (int extraIndex = 0; extraIndex < extraCount; ++extraIndex) {
-        S8Read__18CBinaryInputStream(stream);
-        if (hasBounds) U32Read__18CBinaryInputStream(stream);
-        S16Read__18CBinaryInputStream(stream);
+        ReadBufferedS8(stream);
+        if (hasBounds) ReadBufferedU32(stream);
+        ReadBufferedS16(stream);
         alignas(16) float matrix[16];
-        CBinaryInputStream_ReadMatrix4(stream, matrix);
-        S32Read__18CBinaryInputStream(stream);
-        S8Read__18CBinaryInputStream(stream);
+        ReadBufferedMatrix4(stream, matrix);
+        ReadBufferedS32(stream);
+        ReadBufferedS8(stream);
         ReadVertexMap(stream);
     }
 }
 
 void ReadBytes(void *stream, int count, std::vector<unsigned char> &into) {
     into.resize(count > 0 ? count : 0);
-    if (count > 0) CBinaryInputStream_Read_thunk(stream, count, into.data());
+    if (count > 0) ReadBufferedStreamBytes(stream, count, into.data());
 }
 
 template <typename Element>
 void ReadArray(void *stream, int count, std::vector<Element> &into) {
     into.resize(count > 0 ? count : 0);
-    if (count > 0) CBinaryInputStream_Read_thunk(stream, count * static_cast<int>(sizeof(Element)), into.data());
+    if (count > 0) ReadBufferedStreamBytes(stream, count * static_cast<int>(sizeof(Element)), into.data());
 }
 
 }  // namespace
@@ -157,8 +157,8 @@ extern "C" const void *sly2_host_glob_data(const void *globInfo) {
 extern "C" void LoadGlobFromBrx(GLOBSET *globset, GlobRecord *glob, GlobInfo *info, ExtraInfo *parameters, void *extra, int extraCount, void *stream) {
     HostGlob &data = registry()[info];
     data = HostGlob();
-    glob->grf = static_cast<unsigned char>(U8Read__18CBinaryInputStream(stream));
-    S16Read__18CBinaryInputStream(stream);  // the material's index in the globset's table (the host keeps no material objects yet)
+    glob->grf = static_cast<unsigned char>(ReadBufferedU8(stream));
+    ReadBufferedS16(stream);  // the material's index in the globset's table (the host keeps no material objects yet)
     if (glob->grf & 1) info->grf |= 0x100;
     if (glob->grf & 2) info->grf |= 0x200;
     info->grf = (info->grf & 0xFFC01FFF) | ((static_cast<unsigned>(B_003DA790) & 0x1FF) << 13);
@@ -166,57 +166,57 @@ extern "C" void LoadGlobFromBrx(GLOBSET *globset, GlobRecord *glob, GlobInfo *in
         glob->sMax == 3.402823466e+38f && sceneWord() == 0)
         info->grf |= 0x1000;
 
-    glob->count = static_cast<unsigned char>(U8Read__18CBinaryInputStream(stream));
+    glob->count = static_cast<unsigned char>(ReadBufferedU8(stream));
     for (int slot = 0; slot < glob->count; ++slot) {
-        const int word = S32Read__18CBinaryInputStream(stream);
-        const int half = S16Read__18CBinaryInputStream(stream);
+        const int word = ReadBufferedS32(stream);
+        const int half = ReadBufferedS16(stream);
         data.weights.emplace_back(word, half);
     }
 
-    const int fogIndex = S8Read__18CBinaryInputStream(stream);
+    const int fogIndex = ReadBufferedS8(stream);
     data.fogged = fogIndex != -1;
     if (data.fogged) {
         alignas(16) float scratch[8] = {};
         alignas(16) float vector[4] = {};
-        func_00117F90(stream, scratch);
-        func_00117FB0(stream, scratch + 4);
-        ReadVector__18CBinaryInputStreamP6VECTOR(stream, vector);
+        ReadBufferedQuadratic(stream, scratch);
+        ReadBufferedRange(stream, scratch + 4);
+        ReadBufferedVector3(stream, vector);
         std::memcpy(data.fogRecord, scratch, sizeof scratch);
     }
 
     data.hasMap = ReadVertexMap(stream);
 
     if (glob->grf & 4) {  // the glob has an object part (retail's OBJ): its fog, matrix and counts
-        S32Read__18CBinaryInputStream(stream);
-        if (S8Read__18CBinaryInputStream(stream) != -1) {
-            for (int value = 0; value < 4; ++value) F32Read__18CBinaryInputStream(stream);
+        ReadBufferedS32(stream);
+        if (ReadBufferedS8(stream) != -1) {
+            for (int value = 0; value < 4; ++value) ReadBufferedFloat(stream);
             alignas(16) float matrix[16];
-            CBinaryInputStream_ReadMatrix4(stream, matrix);
+            ReadBufferedMatrix4(stream, matrix);
         }
-        for (int value = 0; value < 3; ++value) U8Read__18CBinaryInputStream(stream);
+        for (int value = 0; value < 3; ++value) ReadBufferedU8(stream);
     }
 
-    const int subglobCount = S16Read__18CBinaryInputStream(stream);
+    const int subglobCount = ReadBufferedS16(stream);
     data.subglobs.resize(subglobCount > 0 ? subglobCount : 0);
     for (HostSubglob &subglob : data.subglobs) {
-        const int meshCount = U8Read__18CBinaryInputStream(stream);
+        const int meshCount = ReadBufferedU8(stream);
         int vertexTotal = 0;
         for (int mesh = 0; mesh < meshCount; ++mesh) {
             int words[3];
-            CBinaryInputStream_Read_thunk(stream, 0xC, words);
+            ReadBufferedStreamBytes(stream, 0xC, words);
             subglob.submeshes.push_back({words[0], words[1], words[2]});
             vertexTotal += words[0];
         }
-        const int positionCount = U8Read__18CBinaryInputStream(stream);
+        const int positionCount = ReadBufferedU8(stream);
         subglob.positionCount = positionCount;
         ReadArray(stream, positionCount * 3, subglob.positions);
         ReadArray(stream, positionCount * 2, subglob.textureCoordinates);
         ReadArray(stream, positionCount * 3, subglob.normals);
         ReadBytes(stream, positionCount * 4, subglob.colors);
         for (int color = 0; color < positionCount; ++color) FilterColorRgba8_1ed278(&subglob.colors[color * 4]);
-        subglob.weightType = S8Read__18CBinaryInputStream(stream);
+        subglob.weightType = ReadBufferedS8(stream);
         if (glob->count != 0) {
-            for (int slot = 0; slot < 4; ++slot) subglob.weightOffsets[slot] = U8Read__18CBinaryInputStream(stream);
+            for (int slot = 0; slot < 4; ++slot) subglob.weightOffsets[slot] = ReadBufferedU8(stream);
             subglob.weightsPerVertex = glob->count <= 3 ? glob->count : 4;
             ReadBytes(stream, subglob.weightsPerVertex * positionCount, subglob.weights);
         }
@@ -237,28 +237,28 @@ extern "C" void LoadGlobFromBrx(GLOBSET *globset, GlobRecord *glob, GlobInfo *in
 extern "C" void LoadGlobIndexedFromBrx(void *globset, GlobRecord *glob, GlobInfo *info, void *parameters, void *extra, int extraCount, void *stream) {
     HostGlob &data = registry()[info];
     data = HostGlob();
-    glob->count = static_cast<unsigned char>(U8Read__18CBinaryInputStream(stream));
+    glob->count = static_cast<unsigned char>(ReadBufferedU8(stream));
     for (int slot = 0; slot < glob->count; ++slot) {
-        const int word = S32Read__18CBinaryInputStream(stream);
-        const int half = S16Read__18CBinaryInputStream(stream);
+        const int word = ReadBufferedS32(stream);
+        const int half = ReadBufferedS16(stream);
         data.weights.emplace_back(word, half);
     }
-    const int passCount = S16Read__18CBinaryInputStream(stream);
+    const int passCount = ReadBufferedS16(stream);
     data.subglobs.resize(passCount > 0 ? passCount : 0);
     for (HostSubglob &pass : data.subglobs) {
-        const int shaderIndex = U16Read__18CBinaryInputStream(stream);
-        const int vertexCount = U8Read__18CBinaryInputStream(stream);
-        const int positionCount = U8Read__18CBinaryInputStream(stream);
+        const int shaderIndex = ReadBufferedU16(stream);
+        const int vertexCount = ReadBufferedU8(stream);
+        const int positionCount = ReadBufferedU8(stream);
         pass.submeshes.push_back({vertexCount, shaderIndex, 0});
         pass.positionCount = positionCount;
         pass.positions.resize(positionCount * 3);
         for (int position = 0; position < positionCount; ++position) {
             alignas(16) float vector[4] = {};
-            ReadVector__18CBinaryInputStreamP6VECTOR(stream, vector);
+            ReadBufferedVector3(stream, vector);
             for (int lane = 0; lane < 3; ++lane) pass.positions[position * 3 + lane] = vector[lane];
         }
         if (glob->count != 0) {
-            for (int slot = 0; slot < 4; ++slot) pass.weightOffsets[slot] = U8Read__18CBinaryInputStream(stream);
+            for (int slot = 0; slot < 4; ++slot) pass.weightOffsets[slot] = ReadBufferedU8(stream);
             pass.weightsPerVertex = glob->count < 4 ? glob->count : 4;
             ReadBytes(stream, pass.weightsPerVertex * positionCount, pass.weights);
         }
@@ -319,31 +319,31 @@ struct HostBoundNode {
 };
 }  // namespace
 
-extern "C" void *PvAllocSwClearImpl__Fi(ALLOCREQ *request);
+extern "C" void *AllocateZeroedFrontMemory(ALLOCREQ *request);
 
 extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *globset, void *stream) {
-    const int nodeCount = S16Read__18CBinaryInputStream(stream);
+    const int nodeCount = ReadBufferedS16(stream);
     if (nodeCount == 0) return;
     ALLOCREQ request;
     request.cb = nodeCount * static_cast<int>(sizeof(HostBoundNode));
     request.cbAlign = 0x10;
-    HostBoundNode *nodes = static_cast<HostBoundNode *>(PvAllocSwClearImpl__Fi(&request));
+    HostBoundNode *nodes = static_cast<HostBoundNode *>(AllocateZeroedFrontMemory(&request));
     for (int nodeIndex = 0; nodeIndex < nodeCount; ++nodeIndex) {
         HostBoundNode *node = &nodes[nodeIndex];
         for (unsigned slot = 0; slot < 4; ++slot) {
             HostBound *bound = &node->bound[slot];
-            bound->kind = static_cast<signed char>(S8Read__18CBinaryInputStream(stream));
+            bound->kind = static_cast<signed char>(ReadBufferedS8(stream));
             if (bound->kind == -1) {
                 for (; slot < 4; ++slot) node->bound[slot].kind = -1;
                 break;
             }
-            ReadVector__18CBinaryInputStreamP6VECTOR(stream, bound->position);
-            bound->radius = F32Read__18CBinaryInputStream(stream);
-            bound->limit = F32Read__18CBinaryInputStream(stream);
-            bound->count = static_cast<unsigned char>(U8Read__18CBinaryInputStream(stream));
+            ReadBufferedVector3(stream, bound->position);
+            bound->radius = ReadBufferedFloat(stream);
+            bound->limit = ReadBufferedFloat(stream);
+            bound->count = static_cast<unsigned char>(ReadBufferedU8(stream));
             if (bound->limit > 1e10f) bound->limit = 1e10f;
             if (bound->kind == 0) {
-                const int subglob = S16Read__18CBinaryInputStream(stream);
+                const int subglob = ReadBufferedS16(stream);
                 constexpr int kGlobRecordSize = 0x14;  // GLOBREC: 20 bytes, no pointers; its first byte is the glob's `c0`
                 const char *record = reinterpret_cast<const char *>(globset->aglob) + subglob * kGlobRecordSize;
                 const GlobInfo *entry = reinterpret_cast<const GlobInfo *>(&globset->aglobi[subglob]);
@@ -352,7 +352,7 @@ extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *globset, void *stream) {
                 bound->flag = (entry->grf >> 11) & 1;
                 bound->subglob = static_cast<unsigned short>(subglob);
             } else if (bound->kind == 1) {
-                bound->shared = &nodes[S16Read__18CBinaryInputStream(stream)];
+                bound->shared = &nodes[ReadBufferedS16(stream)];
             }
         }
     }

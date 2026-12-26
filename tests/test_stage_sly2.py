@@ -304,7 +304,8 @@ class TypedEditsTest(unittest.TestCase):
         text = ('extern "C" char D_0047220F;\n'
                 'extern "C" char *g_2f6384_1AE168;\nextern "C" char *g_2f6388_1AE168;\nextern "C" char *g_2f6380_1AE300;\n'
                 'extern "C" int g_2f639c_1AE3D8;\n'
-                'extern "C" void func_001AE168(void) {\n    char *base = (char *)((sptr)&D_0047220F & ~0xF);\n}\n'
+                + "".join(f'extern "C" char *g_2f6388_1AE{index:03X};\n' for index in range(0x400, 0x40B)) +
+                'extern "C" void InitHeap(void) {\n    char *base = (char *)((sptr)&D_0047220F & ~0xF);\n}\n'
                 'extern "C" {\ns32 malloc(unsigned int cb) {\n    return 0;\n}\n}\n'
                 'extern "C" {\nvoid free(void) {\n\n}\n}\n')
         edited, applied = stage_sly2.apply_typed_edits(text, stage_sly2.ALLOCATOR_FILE)

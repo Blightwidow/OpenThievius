@@ -34,16 +34,16 @@ PROGRAM = r"""
 
 extern "C" {
 struct Request { int size; int alignment; };
-void func_001AE168(void);
-intptr_t func_001AE150(void);
+void InitHeap(void);
+intptr_t GetFreeHeapBytes(void);
 intptr_t PvAllocSwImpl__Fi(Request *);
-intptr_t PvAllocSwClearImpl__Fi(Request *);
+intptr_t AllocateZeroedFrontMemory(Request *);
 intptr_t PvAllocSwCopyImpl__FiPv(Request *, void *);
 void FreeSw__Fv(void);
-intptr_t PvAllocStackImpl__Fi(Request *);
-intptr_t PvAllocStackClearImpl__Fi(Request *);
-void InitStackImpl__Fv(void);
-void FreeStackImpl__Fv(void);
+intptr_t AllocateBackMemory(Request *);
+intptr_t AllocateZeroedBackMemory(Request *);
+void PushBackMemoryMark(void);
+void PopBackMemoryMark(void);
 intptr_t CStackFrame_Construct(intptr_t);
 void CStackFrame_Destructor(intptr_t, int);
 extern intptr_t g_2f6380, g_2f6384, g_2f6388;
@@ -57,17 +57,17 @@ static bool Inside(intptr_t pointer) {
 int main(int, char **argv) {
     const char *scenario = argv[1];
     sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
-    func_001AE168();
+    InitHeap();
     const intptr_t begin = (intptr_t)sly2_host_heap_begin(), end = (intptr_t)sly2_host_heap_end();
     if (!strcmp(scenario, "init")) {
-        printf("cursors at the ends %d %d, free %d\n", g_2f6384 == begin && g_2f6380 == begin, g_2f6388 == end, func_001AE150() == end - begin);
+        printf("cursors at the ends %d %d, free %d\n", g_2f6384 == begin && g_2f6380 == begin, g_2f6388 == end, GetFreeHeapBytes() == end - begin);
         printf("heap is %u bytes, 16-aligned %d\n", SLY2_HOST_HEAP_SIZE, begin % 16 == 0);
     } else if (!strcmp(scenario, "software")) {
         Request first = {100, 16}, second = {64, 64}, third = {1, 4}, none = {0, 16};
         intptr_t a = PvAllocSwImpl__Fi(&first), b = PvAllocSwImpl__Fi(&second), c = PvAllocSwImpl__Fi(&third);
         printf("first inside %d aligned %d at start %d\n", Inside(a), a % 16 == 0, a == begin);
         printf("second aligned to 64 %d after the first %d, third after second %d\n", b % 64 == 0, b >= a + 100, c >= b + 64);
-        printf("nothing: %ld, free shrank %d\n", (long)PvAllocSwImpl__Fi(&none), func_001AE150() < end - begin);
+        printf("nothing: %ld, free shrank %d\n", (long)PvAllocSwImpl__Fi(&none), GetFreeHeapBytes() < end - begin);
         memset((void *)a, 0xAB, 100);
         FreeSw__Fv();
         Request again = {32, 16};
@@ -75,7 +75,7 @@ int main(int, char **argv) {
         memset((void *)a, 0xCD, 32);
         FreeSw__Fv();
         Request clear = {32, 16};
-        intptr_t cleared = PvAllocSwClearImpl__Fi(&clear);
+        intptr_t cleared = AllocateZeroedFrontMemory(&clear);
         int zero = 1;
         for (int i = 0; i < 32; i++) zero &= ((unsigned char *)cleared)[i] == 0;
         printf("clear: same place %d zeroed %d\n", cleared == a, zero);
@@ -87,30 +87,30 @@ int main(int, char **argv) {
         printf("new: inside %d aligned %d\n", Inside((intptr_t)made), (intptr_t)made % 16 == 0);
     } else if (!strcmp(scenario, "stack")) {
         Request first = {100, 16}, second = {64, 64};
-        intptr_t a = PvAllocStackImpl__Fi(&first), b = PvAllocStackImpl__Fi(&second);
+        intptr_t a = AllocateBackMemory(&first), b = AllocateBackMemory(&second);
         printf("first below the end %d inside %d aligned %d\n", a + 100 <= end, Inside(a), a % 16 == 0);
         printf("second below the first %d aligned to 64 %d\n", b + 64 <= a, b % 64 == 0);
         intptr_t before = g_2f6388;
-        InitStackImpl__Fv();
+        PushBackMemoryMark();
         Request inside = {256, 16};
-        intptr_t c = PvAllocStackImpl__Fi(&inside);
+        intptr_t c = AllocateBackMemory(&inside);
         printf("pushed: below %d\n", c + 256 <= before);
-        FreeStackImpl__Fv();
+        PopBackMemoryMark();
         printf("popped: top restored %d\n", g_2f6388 == before);
         intptr_t frame = CStackFrame_Construct(0x1234);
         Request again = {16, 16};
-        PvAllocStackImpl__Fi(&again);
+        AllocateBackMemory(&again);
         CStackFrame_Destructor(frame, 0);
         printf("frame: returned its argument %d top restored %d\n", frame == 0x1234, g_2f6388 == before);
         for (int i = 0; i < 16; i++) *((char *)b + i) = 0x55;
         Request clear = {16, 16};
-        intptr_t cleared = PvAllocStackClearImpl__Fi(&clear);
+        intptr_t cleared = AllocateZeroedBackMemory(&clear);
         int zero = 1;
         for (int i = 0; i < 16; i++) zero &= ((unsigned char *)cleared)[i] == 0;
         printf("clear: zeroed %d inside %d\n", zero, Inside(cleared));
     } else if (!strcmp(scenario, "dma")) {
         Request request = {256, 16};
-        intptr_t software = PvAllocSwImpl__Fi(&request), stack = PvAllocStackImpl__Fi(&request);
+        intptr_t software = PvAllocSwImpl__Fi(&request), stack = AllocateBackMemory(&request);
         uint32_t soft_address = sly2_host_dma_address((void *)software), stack_address = sly2_host_dma_address((void *)stack);
         printf("addresses fit in 31 bits %d %d, distinct %d\n", soft_address < 0x70000000u, stack_address < 0x70000000u, soft_address != stack_address);
         printf("round trip %d %d\n", sly2_host_dma_pointer(soft_address) == (void *)software, sly2_host_dma_pointer(stack_address) == (void *)stack);

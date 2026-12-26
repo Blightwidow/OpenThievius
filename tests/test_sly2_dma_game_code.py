@@ -47,22 +47,22 @@ void *CreateSlotheapSwAlign(void *, int, int, int) { return nullptr; }
 char g_2dd590[64];
 int B_002DD2E0, B_002DD2E4, B_002DD2E8, B_002DD2EC, B_002DD2F0, B_002DD2F4;     // the slotheap statics of the same file
 int B_004520A8, B_004520D0, B_004520F8, B_00452120, B_00452148, B_00452170;
-void CopyAqw__FPvT0i_157660(void *destination, void *source, int quadwords) { memcpy(destination, source, quadwords * 16); }
+void CopyQuadwords_157660(void *destination, void *source, int quadwords) { memcpy(destination, source, quadwords * 16); }
 int sceDmaReset(int) { return 0; }
 int sceGsResetPath() { return 0; }
 void *sceDmaGetChan(unsigned index);
 }
-void *PvAllocStackImpl__Fi(void *, int) { return nullptr; }
+void *AllocateBackMemory(void *, int) { return nullptr; }
 extern "C" {
 
 void AllocStatic__4DMASiP2QW(void *, int, void *);
 void AddDmaCnt__4DMAS(void *);
-void AddDmaBulk__4DMASiP2QW(void *, int, void *);
+void AppendPacketQuadwords(void *, int, void *);
 void AddDmaRefs__4DMASiP2QW(void *, int, void *);
-void AddDmaCall__4DMASP2QW(void *, void *);
+void AddDmaCallTag(void *, void *);
 void AddDmaRet__4DMAS(void *);
-void AddDmaEnd__4DMAS(void *);
-void Detach__4DMASPiPP2QW(void *, unsigned *, void **);
+void AddDmaEndTag(void *);
+void DetachPacketBuffer(void *, unsigned *, void **);
 void func_00241728(void *channel, void *tag);
 }
 
@@ -93,21 +93,21 @@ int main(int, char **argv) {
     const char *scenario = argv[1];
     if (!strcmp(scenario, "cnt_ref_end")) {
         AddDmaCnt__4DMAS(g_dmas);
-        AddDmaBulk__4DMASiP2QW(g_dmas, 1, own);
+        AppendPacketQuadwords(g_dmas, 1, own);
         AddDmaRefs__4DMASiP2QW(g_dmas, 2, g_data);
-        AddDmaEnd__4DMAS(g_dmas);
+        AddDmaEndTag(g_dmas);
     } else if (!strcmp(scenario, "call_ret")) {
         // the subroutine: one cnt run and a ret
         uint64_t *sub = g_subroutine;
         sub[0] = 0x10000001; sub[1] = 0; sub[2] = 0xB0; sub[3] = 0xB1; sub[4] = 0x60000000; sub[5] = 0;
-        AddDmaCall__4DMASP2QW(g_dmas, g_subroutine);
+        AddDmaCallTag(g_dmas, g_subroutine);
         AddDmaCnt__4DMAS(g_dmas);
-        AddDmaBulk__4DMASiP2QW(g_dmas, 1, own);
-        AddDmaEnd__4DMAS(g_dmas);
+        AppendPacketQuadwords(g_dmas, 1, own);
+        AddDmaEndTag(g_dmas);
     }
     unsigned count = 0;
     void *first = nullptr;
-    Detach__4DMASPiPP2QW(g_dmas, &count, &first);
+    DetachPacketBuffer(g_dmas, &count, &first);
     volatile uint32_t *gif = static_cast<volatile uint32_t *>(sceDmaGetChan(2));
     func_00241728(const_cast<uint32_t *>(gif), first);
     for (int attempt = 0; attempt < 2000 && (*gif & 0x100); attempt++) std::this_thread::sleep_for(std::chrono::milliseconds(1));

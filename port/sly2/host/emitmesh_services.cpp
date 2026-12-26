@@ -27,11 +27,11 @@ struct EMITMESH {
 };
 
 extern "C" {
-unsigned U16Read__18CBinaryInputStream(void *);
-float F32Read__18CBinaryInputStream(void *);
-void ReadVector__18CBinaryInputStreamP6VECTOR(void *, void *);
+unsigned ReadBufferedU16(void *);
+float ReadBufferedFloat(void *);
+void ReadBufferedVector3(void *, void *);
 void *PvAllocSwImpl__Fi(ALLOCREQ *);
-void *PvAllocSwClearImpl__Fi(ALLOCREQ *);
+void *AllocateZeroedFrontMemory(ALLOCREQ *);
 }
 
 namespace {
@@ -39,23 +39,23 @@ void *Allocate(int bytes, bool cleared) {
     ALLOCREQ request;
     request.cb = bytes;
     request.cbAlign = 0x10;
-    return cleared ? PvAllocSwClearImpl__Fi(&request) : PvAllocSwImpl__Fi(&request);
+    return cleared ? AllocateZeroedFrontMemory(&request) : PvAllocSwImpl__Fi(&request);
 }
 }  // namespace
 
-void LoadEmitmeshFromBrx__FP8EMITMESHP18CBinaryInputStream(EMITMESH *mesh, CBinaryInputStream *stream) {
-    mesh->cvert = static_cast<int>(U16Read__18CBinaryInputStream(stream));
+void ReadSpawnMesh(EMITMESH *mesh, BufferedStream *stream) {
+    mesh->cvert = static_cast<int>(ReadBufferedU16(stream));
     mesh->avert = static_cast<float *>(Allocate(mesh->cvert * 16, false));
     mesh->anormal = static_cast<float *>(Allocate(mesh->cvert * 16, true));
-    for (int vertex = 0; vertex < mesh->cvert; ++vertex) ReadVector__18CBinaryInputStreamP6VECTOR(stream, mesh->avert + vertex * 4);
+    for (int vertex = 0; vertex < mesh->cvert; ++vertex) ReadBufferedVector3(stream, mesh->avert + vertex * 4);
 
-    mesh->ctri = static_cast<int>(U16Read__18CBinaryInputStream(stream));
+    mesh->ctri = static_cast<int>(ReadBufferedU16(stream));
     mesh->atri = static_cast<EMITMESHTRIANGLE *>(Allocate(mesh->ctri * static_cast<int>(sizeof(EMITMESHTRIANGLE)), false));
     mesh->totalWeight = 0.0f;
     for (int triangle = 0; triangle < mesh->ctri; ++triangle) {
         EMITMESHTRIANGLE *corner = &mesh->atri[triangle];
-        for (int slot = 0; slot < 3; ++slot) corner->index[slot] = static_cast<int>(U16Read__18CBinaryInputStream(stream));
-        corner->weight = F32Read__18CBinaryInputStream(stream);
+        for (int slot = 0; slot < 3; ++slot) corner->index[slot] = static_cast<int>(ReadBufferedU16(stream));
+        corner->weight = ReadBufferedFloat(stream);
         mesh->totalWeight += corner->weight;
 
         const float *first = mesh->avert + corner->index[0] * 4;
@@ -74,7 +74,7 @@ void LoadEmitmeshFromBrx__FP8EMITMESHP18CBinaryInputStream(EMITMESH *mesh, CBina
             for (int axis = 0; axis < 3; ++axis) normal[axis] += cross[axis];
         }
     }
-    ReadVector__18CBinaryInputStreamP6VECTOR(stream, mesh->vector);
+    ReadBufferedVector3(stream, mesh->vector);
 
     for (int vertex = 0; vertex < mesh->cvert; ++vertex) {
         float *normal = mesh->anormal + vertex * 4;

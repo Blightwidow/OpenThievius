@@ -47,16 +47,16 @@ namespace openrac::renderer { unsigned readable(const RenderTarget &target) { re
 
 
 extern "C" {
-void func_001AE168(void);          // the game's heap start-up
-void StartupDma__Fv(void);
-void InitStackImpl__Fv(void);
-void FreeStackImpl__Fv(void);
-void AllocStack__4DMASi(void *, int);
+void InitHeap(void);          // the game's heap start-up
+void InitDmaChannels(void);
+void PushBackMemoryMark(void);
+void PopBackMemoryMark(void);
+void AllocateTempPacketBuffer(void *, int);
 void *sceDmaGetChan(unsigned index);
 void AddDmaCnt__4DMAS(void *);
-void AddDmaBulk__4DMASiP2QW(void *, int, void *);
-void AddDmaEnd__4DMAS(void *);
-void Detach__4DMASPiPP2QW(void *, unsigned *, void **);
+void AppendPacketQuadwords(void *, int, void *);
+void AddDmaEndTag(void *);
+void DetachPacketBuffer(void *, unsigned *, void **);
 void func_00241728(void *channel, void *tag);
 }
 void StartupGs(void);
@@ -77,9 +77,9 @@ static uint64_t Xyz(int x, int y) { return uint64_t(x) | (uint64_t(y) << 16) | (
 // the guest thread: what the game's frame loop does each frame, with the moving triangle in place of its draw lists
 static void Guest() {
     sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
-    StartupDma__Fv();  // the game's own start-up steps, in the order of its table (D_002BFCE0): the DMA channels, then the graphics,
+    InitDmaChannels();  // the game's own start-up steps, in the order of its table (D_002BFCE0): the DMA channels, then the graphics,
     StartupGs();       // which lays out the display and draw environments, builds the clear packets and waits for a vertical blank,
-    func_001AE168();   // then the heap the game's allocator hands out, one block registered with the DMA
+    InitHeap();   // then the heap the game's allocator hands out, one block registered with the DMA
     volatile uint32_t *gif = static_cast<volatile uint32_t *>(sceDmaGetChan(2));
     const uint64_t origin = 2048 * 16;
     for (int frame = 0; frame < kFrames; frame++) {
@@ -88,18 +88,18 @@ static void Guest() {
         Packet(packet, {{origin | (origin << 32), 0x18}, {10ull << 16, 0x4C}, {639ull << 16 | (447ull << 48), 0x40}, {0x30000ull, 0x47},
                         {3, 0x00}, {0x8000FF40u, 0x01}, {Xyz(left, origin - 800), 0x05}, {Xyz(left + 3200, origin - 800), 0x05},
                         {Xyz(left, origin + 800), 0x05}});
-        InitStackImpl__Fv();           // the frame's stack of the game's heap
+        PushBackMemoryMark();           // the frame's stack of the game's heap
         new (g_dmas) DMAS;  // the compiler-made constructor (retail's __4DMAS)
-        AllocStack__4DMASi(g_dmas, 64);   // the chain's buffer comes from the game's own stack allocator
+        AllocateTempPacketBuffer(g_dmas, 64);   // the chain's buffer comes from the game's own stack allocator
         AddDmaCnt__4DMAS(g_dmas);
-        AddDmaBulk__4DMASiP2QW(g_dmas, int(packet.size() / 2), packet.data());
-        AddDmaEnd__4DMAS(g_dmas);
+        AppendPacketQuadwords(g_dmas, int(packet.size() / 2), packet.data());
+        AddDmaEndTag(g_dmas);
         unsigned count = 0;
         void *first = nullptr;
-        Detach__4DMASPiPP2QW(g_dmas, &count, &first);
+        DetachPacketBuffer(g_dmas, &count, &first);
         func_00241728(const_cast<uint32_t *>(gif), first);
         SwapGsBuffers();   // waits for the vertical blank, swaps the display environments, waits for the GIF path
-        FreeStackImpl__Fv();
+        PopBackMemoryMark();
         g_frames_built = frame + 1;
     }
     g_guest_done = true;

@@ -9,15 +9,15 @@
 #include "aseg_services.h"
 
 extern "C" {
-int S8Read__18CBinaryInputStream(void *);
-int S16Read__18CBinaryInputStream(void *);
-int S32Read__18CBinaryInputStream(void *);
-unsigned U8Read__18CBinaryInputStream(void *);
-float F32Read__18CBinaryInputStream(void *);
+int ReadBufferedS8(void *);
+int ReadBufferedS16(void *);
+int ReadBufferedS32(void *);
+unsigned ReadBufferedU8(void *);
+float ReadBufferedFloat(void *);
 void *PvAllocSwImpl__Fi(ALLOCREQ *request);
-void *PvAllocSwClearImpl__Fi(ALLOCREQ *request);
+void *AllocateZeroedFrontMemory(ALLOCREQ *request);
 void LoadAsegEventsFromBrx(void *aseg, void *stream, int withTimes, int *count, void *array);
-void LoadOptionsFromBrx__FPvP18CBinaryInputStream(void *object, void *stream);
+void LoadOptionsFromBrx__FPvP14BufferedStream(void *object, void *stream);
 }
 
 // defined with C++ linkage by the decompiled sources
@@ -34,45 +34,45 @@ struct LOADABLE {
 extern "C" void CAseg_LoadFromBrx(ASEG *aseg, void *stream) {
     ALLOCREQ request;
     request.cbAlign = 0x10;
-    aseg->tLength = F32Read__18CBinaryInputStream(stream);
-    aseg->cchn = S16Read__18CBinaryInputStream(stream);
+    aseg->tLength = ReadBufferedFloat(stream);
+    aseg->cchn = ReadBufferedS16(stream);
     request.cb = aseg->cchn * static_cast<int>(sizeof(ASEGCHN));
     aseg->achn = static_cast<ASEGCHN *>(PvAllocSwImpl__Fi(&request));
     for (int index = 0; index < aseg->cchn; ++index) {
         ASEGCHN *channel = &aseg->achn[index];
-        const unsigned id = static_cast<unsigned>(S32Read__18CBinaryInputStream(stream)) & 0xFFFFF;
-        const unsigned value = static_cast<unsigned>(S16Read__18CBinaryInputStream(stream)) & 0x3FF;
+        const unsigned id = static_cast<unsigned>(ReadBufferedS32(stream)) & 0xFFFFF;
+        const unsigned value = static_cast<unsigned>(ReadBufferedS16(stream)) & 0x3FF;
         unsigned grf = id | (value << 20);
         channel->panim = nullptr;
-        int kind = S8Read__18CBinaryInputStream(stream);
+        int kind = ReadBufferedS8(stream);
         if (kind != -1) {
             LOADABLE *object = static_cast<LOADABLE *>(PacrNew(kind));
             channel->panim = reinterpret_cast<ASEGANIM *>(object);
             object->LoadFromBrx(stream);
         }
-        kind = S8Read__18CBinaryInputStream(stream);
+        kind = ReadBufferedS8(stream);
         if (kind != -1) {
             LOADABLE *object = static_cast<LOADABLE *>(PacpNew__F4ACVK(kind));
             channel->panim = reinterpret_cast<ASEGANIM *>(object);
             object->LoadFromBrx(stream);
             grf |= 1u << 31;
         }
-        if (U8Read__18CBinaryInputStream(stream) != 0) grf |= 1u << 30;
+        if (ReadBufferedU8(stream) != 0) grf |= 1u << 30;
         channel->grf = grf;
     }
-    aseg->cpart = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+    aseg->cpart = static_cast<int>(ReadBufferedU8(stream));
     request.cb = aseg->cpart * static_cast<int>(sizeof(ASEGPART));
-    aseg->apart = static_cast<ASEGPART *>(PvAllocSwClearImpl__Fi(&request));
+    aseg->apart = static_cast<ASEGPART *>(AllocateZeroedFrontMemory(&request));
     for (int index = 0; index < aseg->cpart; ++index) {
         ASEGPART *part = &aseg->apart[index];
-        part->ipart = static_cast<int>(U8Read__18CBinaryInputStream(stream));
-        part->oid = S32Read__18CBinaryInputStream(stream);
-        LOADABLE *object = static_cast<LOADABLE *>(PacpNew__F4ACVK(S8Read__18CBinaryInputStream(stream)));
+        part->ipart = static_cast<int>(ReadBufferedU8(stream));
+        part->oid = ReadBufferedS32(stream);
+        LOADABLE *object = static_cast<LOADABLE *>(PacpNew__F4ACVK(ReadBufferedS8(stream)));
         part->psink = reinterpret_cast<ASEGSINK *>(object);
         object->LoadFromBrx(stream);
     }
     LoadAsegEventsFromBrx(aseg, stream, 0, &aseg->cevent, &aseg->aevent);
     LoadAsegEventsFromBrx(aseg, stream, 1, &aseg->iea, &aseg->paea);
     LoadAsegEventsFromBrx(aseg, stream, 0, &aseg->cevtRetract, &aseg->aevtRetract);
-    LoadOptionsFromBrx__FPvP18CBinaryInputStream(aseg, stream);
+    LoadOptionsFromBrx__FPvP14BufferedStream(aseg, stream);
 }

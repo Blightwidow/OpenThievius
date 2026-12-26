@@ -22,10 +22,10 @@ import link_report  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
-UNITS = """memcard/McSync.cpp memcard/McOpenFile.c memcard/McClose.c memcard/McErrorFromResult.cpp
-memcard/ClassifyMcStart.cpp memcard/ClassifyMcSync.cpp memcard/CheckCardStatus.cpp memcard/GetCardFreeBytes.cpp
-memcard/ReadMemcardDirectory.cpp memcard/ConvertMcDirEntry.c memcard/MakeMemcardDirectory.c
-memcard/WriteMemcardFile.cpp memcard/McRead.cpp memcard/McWrite.cpp memcard/FindMemcardFile.cpp
+UNITS = """memcard/FinishMemoryCardCall.cpp memcard/OpenMemoryCardFile.c memcard/CloseMemoryCardFile.c memcard/MapMemoryCardErrorCode.cpp
+memcard/ClassifyMemoryCardCallResult.cpp memcard/ClassifyMemoryCardSyncResult.cpp memcard/PollMemoryCard.cpp memcard/GetMemoryCardFreeBytes.cpp
+memcard/ListMemoryCardDirectory.cpp memcard/ConvertMemoryCardDirEntry.c memcard/CreateMemoryCardDirectory.c
+memcard/CreateMemoryCardFile.cpp memcard/ReadMemoryCardFile.cpp memcard/WriteMemoryCardFile.cpp memcard/CheckMemoryCardFileExists.cpp
 memcard-memory/ReadMemcardFile.cpp memcard-memory/DeleteMemcardFile.c""".split()
 
 SAVE_DIRECTORY = "/BASCUS-97316YAOTWTD!"
@@ -40,15 +40,15 @@ extern "C" {
 char B_002E6500[0x100];
 char B_002E6080[0x480];
 CLOCK g_2dded0;  /* the clock: its tReal is the old g_2ddf0c (sly2-decomp #108) */
-int MakeMemcardDirectory(SAVE *, const char *);
+int CreateMemoryCardDirectory(SAVE *, const char *);
 int DeleteMemcardFile(SAVE *, const char *);
-int FindMemcardFile(SAVE *, const char *, MCFILEINFO *);
+int CheckMemoryCardFileExists(SAVE *, const char *, MCFILEINFO *);
 }
-int CheckCardStatus(SAVE *);
-int GetCardFreeBytes(SAVE *, int *);
-int WriteMemcardFile(SAVE *, const char *, void *, int);
+int PollMemoryCard(SAVE *);
+int GetMemoryCardFreeBytes(SAVE *, int *);
+int CreateMemoryCardFile(SAVE *, const char *, void *, int);
 int ReadMemcardFile(SAVE *, const char *, void *, int);
-int ReadMemcardDirectory(SAVE *, const char *, int, MCFILEINFO *, int *);
+int ListMemoryCardDirectory(SAVE *, const char *, int, MCFILEINFO *, int *);
 
 #define DIRECTORY "/BASCUS-97316YAOTWTD!"
 #define FILE_PATH DIRECTORY "/save0"
@@ -60,7 +60,7 @@ int main(int argc, char **argv) {
     int formatted = strcmp(scenario, "unformatted") != 0;
     if (strcmp(scenario, "small_card") == 0) sly2_host_memcard_set_capacity(16);
     if (strcmp(scenario, "no_card") != 0) sly2_host_memcard_insert(0, 0, argv[2], formatted);
-    int err = CheckCardStatus(&save);
+    int err = PollMemoryCard(&save);
     printf("check %d state %d type %d formatted %d free %d\n", err, save.cardState, save.cardType, save.formatted, save.cFree);
     if (err) return 0;
     char data[0x5408];
@@ -71,29 +71,29 @@ int main(int argc, char **argv) {
     int found = -1;
     if (!strcmp(scenario, "save_cycle")) {
         int bytes = -1;
-        printf("free bytes %d -> %d\n", GetCardFreeBytes(&save, &bytes), bytes);
-        printf("mkdir %d\n", MakeMemcardDirectory(&save, DIRECTORY));
-        printf("mkdir again %d\n", MakeMemcardDirectory(&save, DIRECTORY));
-        printf("find before %d\n", FindMemcardFile(&save, FILE_PATH, info));
-        printf("write %d\n", WriteMemcardFile(&save, FILE_PATH, data, sizeof data));
-        printf("find after %d size %d\n", FindMemcardFile(&save, FILE_PATH, info), info[0].size);
+        printf("free bytes %d -> %d\n", GetMemoryCardFreeBytes(&save, &bytes), bytes);
+        printf("mkdir %d\n", CreateMemoryCardDirectory(&save, DIRECTORY));
+        printf("mkdir again %d\n", CreateMemoryCardDirectory(&save, DIRECTORY));
+        printf("find before %d\n", CheckMemoryCardFileExists(&save, FILE_PATH, info));
+        printf("write %d\n", CreateMemoryCardFile(&save, FILE_PATH, data, sizeof data));
+        printf("find after %d size %d\n", CheckMemoryCardFileExists(&save, FILE_PATH, info), info[0].size);
         printf("read %d same %d\n", ReadMemcardFile(&save, FILE_PATH, back, sizeof back), memcmp(data, back, sizeof data) == 0);
         printf("read too much %d\n", ReadMemcardFile(&save, FILE_PATH, back, sizeof back + 100));
         printf("read missing %d\n", ReadMemcardFile(&save, DIRECTORY "/save9", back, 4));
-        int result = ReadMemcardDirectory(&save, DIRECTORY "/*", 4, info, &found);
+        int result = ListMemoryCardDirectory(&save, DIRECTORY "/*", 4, info, &found);
         printf("dir %d found %d\n", result, found);
         for (int i = 0; i < found; i++) printf("  %s size %d\n", info[i].name, info[i].size);
         printf("delete %d, again %d\n", DeleteMemcardFile(&save, FILE_PATH), DeleteMemcardFile(&save, FILE_PATH));
     } else if (!strcmp(scenario, "small_card")) {
-        printf("mkdir %d\n", MakeMemcardDirectory(&save, DIRECTORY));
-        printf("write %d\n", WriteMemcardFile(&save, FILE_PATH, data, sizeof data));
+        printf("mkdir %d\n", CreateMemoryCardDirectory(&save, DIRECTORY));
+        printf("write %d\n", CreateMemoryCardFile(&save, FILE_PATH, data, sizeof data));
     } else if (!strcmp(scenario, "survives_reinsert")) {
-        MakeMemcardDirectory(&save, DIRECTORY);
-        printf("write %d\n", WriteMemcardFile(&save, FILE_PATH, data, sizeof data));
+        CreateMemoryCardDirectory(&save, DIRECTORY);
+        printf("write %d\n", CreateMemoryCardFile(&save, FILE_PATH, data, sizeof data));
         sly2_host_memcard_remove(0, 0);
-        printf("check without card %d\n", CheckCardStatus(&save));
+        printf("check without card %d\n", PollMemoryCard(&save));
         sly2_host_memcard_insert(0, 0, argv[2], 1);
-        printf("check again %d\n", CheckCardStatus(&save));
+        printf("check again %d\n", PollMemoryCard(&save));
         printf("read %d same %d\n", ReadMemcardFile(&save, FILE_PATH, back, sizeof back), memcmp(data, back, sizeof data) == 0);
     }
     return 0;

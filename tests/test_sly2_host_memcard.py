@@ -20,7 +20,7 @@ PROGRAM = r"""
 
 static const char *kDir = "/BASCUS-97316YAOTWTD!";
 
-// What the game's McSync does after a start call: the start must be 0, then sceMcSync gives the command and result.
+// What the game's FinishMemoryCardCall does after a start call: the start must be 0, then sceMcSync gives the command and result.
 static int Sync(int start, int *command = nullptr) {
     if (start != 0) return 1000 + start;
     int sync[2] = {-99, -99};

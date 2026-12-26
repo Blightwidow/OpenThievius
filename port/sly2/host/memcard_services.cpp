@@ -28,7 +28,7 @@ constexpr int kResultTooManyOpen = -7;
 constexpr int kBusy = 1;
 constexpr int kStartError = -1;
 
-// The command numbers the game's wrappers pass to McSync (src/memcard).
+// The command numbers the game's wrappers pass to FinishMemoryCardCall (src/memcard).
 constexpr int kCommandGetInfo = 1;
 constexpr int kCommandOpen = 2;
 constexpr int kCommandClose = 3;

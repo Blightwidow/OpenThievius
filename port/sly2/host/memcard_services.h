@@ -4,7 +4,7 @@
    starts a command and returns 0 when it is queued (a positive number means busy, a negative one an error), and
    sceMcSync then reports the command number and its result; `sceMcSync` returns 1 when a command finished, 0 while one
    runs, -1 when there is none. Commands finish at once here. The result numbers are the ones the game's
-   McErrorFromResult maps to its error codes: 0 or a count or handle on success, -2 the card is not formatted,
+   MapMemoryCardErrorCode maps to its error codes: 0 or a count or handle on success, -2 the card is not formatted,
    -3 the card is full, -4 not found, -5 refused, -6 a directory that is not empty, -7 too many files open.
 
    A card holds directories and files (a name is at most 31 characters, paths begin with '/'), takes space in 1 KiB

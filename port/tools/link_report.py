@@ -183,7 +183,7 @@ def nested_name(symbol):
 
 
 def mangled_base(symbol):
-    """The function name inside a plain Itanium-mangled symbol (`_Z6McOpenFileiv` is McOpenFile), else None."""
+    """The function name inside a plain Itanium-mangled symbol (`_Z6McOpenFileiv` is OpenMemoryCardFile), else None."""
     match = re.match(r"^_Z(\d+)", symbol)
     if not match:
         return None

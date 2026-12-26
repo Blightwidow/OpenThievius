@@ -214,7 +214,7 @@ SIZEOF_PADDING = re.compile(
 LOCAL_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\b")
 # An asm label on a declaration (`extern char forward_D_002B0000[] asm("D_002B0000");`: data/brx.cpp names a symbol of its own) is not assembly.
 ASM_LABEL = re.compile(r'(\bextern\b[^;{]*?)\basm\s*\(\s*"[\w.$]+"\s*\)')
-# so is the label of a function declaration that names the symbol it already has (`void LoadExplgFromBrx(EXPLG *, void *) __asm__("LoadExplgFromBrx");`)
+# so is the label of a function declaration that names the symbol it already has (`void LoadGroupMembers(EXPLG *, void *) __asm__("LoadGroupMembers");`)
 # (also a member's: `void Init(CPair *) asm("PairHandle_Init");` in a class; a statement such as `if (x) asm("sync");` is not one)
 FUNCTION_ASM_LABEL = re.compile(r'^([ \t]*)(?![ \t]*(?:if|while|for|else|return|do|switch)\b)([\w:<>,*&~=+\-\[\] \t]+\([^;{}]*\))[ \t]*(?:__asm__|asm)[ \t]*\([ \t]*"[\w.$]+"[ \t]*\)([ \t]*;)', re.MULTILINE)
 
@@ -380,11 +380,11 @@ ALLOCATOR_FILE = "memcard-memory/memcard_memory_1ae150.cpp"
 ALLOCATOR_VARIABLES = r"(?:g_2f6380|g_2f6384|g_2f6388|g_2f639c|B_002F6390|B_002F63A0)"
 TYPED_EDITS = {
     ALLOCATOR_FILE: [
-        (r"\b(" + ALLOCATOR_VARIABLES + r")_1AE[0-9A-F]{3}\b", r"\1", 4),
+        (r"\b(" + ALLOCATOR_VARIABLES + r")_1AE[0-9A-F]{3}\b", r"\1", 15),
         (r"\(sptr\)&D_0047220F & ~0xF", "(sptr)sly2_host_heap_begin() & ~0xF", 1),
         # retail's own malloc and free are stubs (0 and nothing): on a host they would replace the C library's for the whole program
-        (r'extern "C" \{\ns32 malloc\(unsigned int cb\) \{\n    return 0;\n\}\n\}\n', "", 1),
-        (r'extern "C" \{\nvoid free\(void\) \{\n\n\}\n\}\n', "", 1),
+        (r'extern "C" \{\n(?:/\*[^\n]*\*/\n)?s32 malloc\(unsigned int(?: cb)?\) \{\n    return 0;\n\}\n\}\n', "", 1),
+        (r'extern "C" \{\nvoid free\(void\) \{\n\n?\}\n\}\n', "", 1),
         (r"\A", 'extern "C" void *sly2_host_heap_begin(void);\n', 1),
     ],
     # PrimeSlotheap takes the slot heap as an `s32` and calls PvAllocSlotheapImpl without it (retail's a0 is still the heap): a pointer truncated to
@@ -424,14 +424,13 @@ TYPED_EDITS = {
         (r"(\w+) FInvertMatrix3__FP7MATRIX3T0\(s32 arg0, s32 arg1\)", r"\1 FInvertMatrix3__FP7MATRIX3T0(void *arg0, void *arg1)", 1),
         (r"void FInvertMatrix4__FP7MATRIX4T0\(s32 arg0, s32 arg1\)", "void FInvertMatrix4__FP7MATRIX4T0(void *arg0, void *arg1)", 1),
     ],
-    # The stream's decompression window (func_001179D8's second argument, the word at 0x24) is the console's scratchpad address, 0x70000000, which a host
+    # The stream's decompression window (EnableBufferedStreamUnpacking's second argument, the word at 0x24) is the console's scratchpad address, 0x70000000, which a host
     # cannot map (macOS arm64 has no memory below 4 GB): the word is pointer-wide and the callers pass the host's scratchpad block.
     "include/bislayout.h": [
-        (r"/\* 0x24 \*/ s32 field_0x24;", "/* 0x24 */ sptr field_0x24;", 1),
-        # the file stream's two virtuals (retail's table D_002D2918 slots 1 and 2, CBinaryFileStream_Pump and _Close) are overridden by the port
+        # the file stream's two virtuals (retail's table D_002D2918 slots 1 and 2, BufferedFileStream_Pump and _Close) are overridden by the port
         # (stream_services.cpp): the base's bodies trap, and Decompress calls RawPump when it needs more of the file
-        (r"(class CBinaryFileStream : public CBinaryInputStream \{\npublic:\n)",
-         r"\1#ifndef __mips__\n    virtual void RawPump();\n    virtual void Close();\n#endif\n", 1),
+        (r"(class BufferedFileStream : public BufferedStream \{\npublic:\n)",
+         r"\1#ifndef __mips__\n    virtual void Refill();\n    virtual void Close();\n#endif\n", 1),
     ],
     # The member block of the attachment classes (host/member_services.cpp): a second base with its own vtable. In C++ the classes derive from their real
     # base (retail's offsets are retail's), the matched C that writes against retail's layout calls the host's constructors, and the member initialiser is the
@@ -472,61 +471,55 @@ TYPED_EDITS = {
         (r"void InitHbsk__FP4HBSK\(struct HBSK \*phbsk\) \{(?s:.*?)\n\}\n",
          "void sly2_host_hbsk_init(struct HBSK *);\n\nvoid InitHbsk__FP4HBSK(struct HBSK *phbsk) {\n    sly2_host_hbsk_init(phbsk);\n}\n", 1),
     ],
-    "geom/InitGeom_file.cpp": [
-        (r"void func_001179D8\(CBinaryInputStream \*object, s32 arg1, s32 arg2\)", "void func_001179D8(CBinaryInputStream *object, s32 arg1, sptr arg2)", 1),
-        (r"new \(holder\) CBinaryInputStreamMem;", "new (holder) CBinaryInputStreamMem();", 1),
+    "geom/buffered_stream.cpp": [
+        (r"new \(stream\) BufferedMemoryStream;", "new (stream) BufferedMemoryStream();", 1),
         # The reader wrappers hand their arguments on in registers (a thunk with no parameters, a matrix reader with `s32` pointers): a host
         # passes nothing on and truncates the pointers, so they name their parameters.
-        # Unknown1 skips a counted block: the stream is a pointer, and the count reader takes it too
-        (r"s32 CBinaryInputStream_Read_thunk_118420\(void \*, s32, s32\); /\* extern \*/", "s32 CBinaryInputStream_Read_thunk_118420(void *, int, void *); /* extern */", 1),
-        (r"s32 U16Read__18CBinaryInputStream_118420\(\);", "s32 U16Read__18CBinaryInputStream_118420(void *);", 1),
-        (r"(void Unknown1__18CBinaryInputStream\(void \*arg0\) \{\n    CBinaryInputStream_Read_thunk_118420\(arg0, U16Read__18CBinaryInputStream_118420)\(\), 0\);",
-         r"\1(arg0), 0);", 1),
-        (r"s32 CBinaryInputStream_Read_117968\(\);", "s32 CBinaryInputStream_Read_117968(void *, int, void *);", 1),
-        (r"void CBinaryInputStream_Read_thunk\(void\) \{\n    CBinaryInputStream_Read_117968\(\);",
-         "s32 CBinaryInputStream_Read_thunk(void *stream, int count, void *dest) {\n    return CBinaryInputStream_Read_117968(stream, count, dest);", 1),
-        (r"s32 ReadVector__18CBinaryInputStreamP6VECTOR_117ED0\(s32, s32\);", "s32 ReadVector__18CBinaryInputStreamP6VECTOR_117ED0(void *, void *);", 1),
-        (r"void CBinaryInputStream_ReadMatrix\(s32 arg0, s32 arg1\) \{", "void CBinaryInputStream_ReadMatrix(void *arg0, char *arg1) {", 1),
-        (r"_117ED0\(arg0, arg1 \+ 0x10\);", "_117ED0(arg0, arg1 + 0x10);", 1),
-        (r"_117ED0\(arg0, arg1 \+ 0x20\);", "_117ED0(arg0, arg1 + 0x20);", 1),
-        (r'extern "C" void CBinaryInputStream_ReadMatrix_117F18\(\); /\* extern \*/', 'extern "C" void CBinaryInputStream_ReadMatrix_117F18(void *, void *); /* extern */', 1),
-        (r"    CBinaryInputStream_ReadMatrix_117F18\(\);\n", "    CBinaryInputStream_ReadMatrix_117F18(stream, matrix);\n", 1),        # the mesh's arrays are allocated by the host's record sizes (planes and edges and BSP nodes hold pointers)
-        (r"pgeom->cplane << 5;", "pgeom->cplane * (int)sizeof(GEOMPLANE_117FD0);", 1),
-        (r"cedge \* 0x10;", "cedge * (int)sizeof(GEOMEDGE_117FD0);", 1),
-        (r"pbspc->cbsp \* 0xC;", "pbspc->cbsp * (int)sizeof(BSPNODE);", 1),
+        (r"s32 ReadBufferedStreamData_117968\(\); +/\* extern \*/", "s32 ReadBufferedStreamData_117968(void *, int, void *); /* extern */", 1),
+        (r"void ReadBufferedStreamBytes\(void\) \{\n    ReadBufferedStreamData_117968\(\);",
+         "s32 ReadBufferedStreamBytes(void *stream, int count, void *dest) {\n    return ReadBufferedStreamData_117968(stream, count, dest);", 1),
+        (r"s32 ReadBufferedStreamBytes_118420\(void \*, s32, s32\); /\* extern \*/", "s32 ReadBufferedStreamBytes_118420(void *, int, void *); /* extern */", 1),
+        (r"s32 ReadBufferedU16_118420\(\); +/\* extern \*/", "s32 ReadBufferedU16_118420(void *); /* extern */", 1),
+        (r"ReadBufferedU16_118420\(\), 0\);", "ReadBufferedU16_118420(stream), 0);", 1),
+        (r"s32 ReadBufferedVector3_117ED0\(s32, s32\);", "s32 ReadBufferedVector3_117ED0(void *, void *);", 1),
+        (r"void ReadBufferedRotation3\(s32 stream, s32 rows\) \{", "void ReadBufferedRotation3(void *stream, char *rows) {", 1),
+        (r'extern "C" void ReadBufferedRotation3_117F18\(\); /\* extern \*/', 'extern "C" void ReadBufferedRotation3_117F18(void *, void *); /* extern */', 1),
+        (r"    ReadBufferedRotation3_117F18\(\);\n", "    ReadBufferedRotation3_117F18(stream, matrix);\n", 1),
+        # the mesh's faces hold pointers: the array is allocated by the host's record size
+        (r"mesh->faceCount << 5;", "mesh->faceCount * sizeof(MeshFace);", 1),
     ],
     # GEOM's three blocks (the BSP tree and the two meshes) hold pointers: wider on a host.
     "include/geom.h": [
-        (r"field_0x68\[0x10\]", "field_0x68[0x18]", 1),
-        (r"field_0x78\[0x18\]", "field_0x78[0x30]", 1),
-        (r"field_0x90\[0x18\]", "field_0x90[0x30]", 1),
+        (r"field_0x68\[0x10\]", "field_0x68[0x18]", 2),
+        (r"field_0x78\[0x18\]", "field_0x78[0x30]", 2),
+        (r"field_0x90\[0x18\]", "field_0x90[0x30]", 2),
     ],
     # CSo_LoadFromBrx writes retail's record (0xB0 bytes, a local view of GEOM); a host's GEOM is wider, so it writes the shared type.
     "sm-so/CSo_LoadFromBrx.cpp": [
         (r"struct GEOMDATA \{ int word\[6\]; \};", "#include \"geom.h\"\nstruct GEOMDATA { int word[6]; };\nstatic inline void SetGeomBit(GEOM *geom, int bit, int value) { geom->grf = (geom->grf & ~(1ULL << bit)) | ((u64)(value & 1) << bit); }", 1),
         (r"\(count \+ extra\) \* 0xB0;", "(count + extra) * (int)sizeof(GEOM);", 1),
-        (r"            rec = &\(\(SOREC \*\)pso->ageom\)\[index\];[\s\S]*?rec->flagC = S8Read__18CBinaryInputStream\(pbis\);\n",
+        (r"            rec = &\(\(SOREC \*\)pso->ageom\)\[index\];[\s\S]*?rec->flagC = ReadBufferedS8\(pbis\);\n",
          """            GEOM *geomRecord = &pso->ageom[index];
             geomRecord->pso = pso;
-            int shapeId = S16Read__18CBinaryInputStream(pbis);
+            int shapeId = ReadBufferedS16(pbis);
             geomRecord->pxf = (XF *)pso->PxfFromRef(shapeId);
-            geomRecord->alo = S32Read__18CBinaryInputStream(pbis);
-            SetGeomBit(geomRecord, 48, S8Read__18CBinaryInputStream(pbis));
-            SetGeomBit(geomRecord, 49, S8Read__18CBinaryInputStream(pbis));
-            geomRecord->radius = F32Read__18CBinaryInputStream(pbis);
-            CBinaryInputStream_ReadGeom(pbis, (GEOMDATA *)geomRecord->field_0x78);
+            geomRecord->alo = ReadBufferedS32(pbis);
+            SetGeomBit(geomRecord, 48, ReadBufferedS8(pbis));
+            SetGeomBit(geomRecord, 49, ReadBufferedS8(pbis));
+            geomRecord->radius = ReadBufferedFloat(pbis);
+            ReadMeshFromStream(pbis, (GEOMDATA *)geomRecord->field_0x78);
             if (geomRecord->pxf == 0) {
                 geomRecord->pxf = (XF *)D_002C44F0;
                 __builtin_memcpy(geomRecord->field_0x90, geomRecord->field_0x78, sizeof geomRecord->field_0x90);
             } else {
                 CloneGeom((GEOMDATA *)geomRecord->field_0x78, 0, (GEOMDATA *)geomRecord->field_0x90);
             }
-            CBinaryInputStream_ReadBspc(pbis, (GEOMDATA *)geomRecord->field_0x90, geomRecord->field_0x68);
+            ReadFaceTree(pbis, (GEOMDATA *)geomRecord->field_0x90, geomRecord->field_0x68);
             index++;
-            geomRecord->grftak = U32Read__18CBinaryInputStream(pbis);
-            geomRecord->ashGrf[2] = S16Read__18CBinaryInputStream(pbis);
-            geomRecord->cfixed = S16Read__18CBinaryInputStream(pbis);
-            SetGeomBit(geomRecord, 50, S8Read__18CBinaryInputStream(pbis));
+            geomRecord->grftak = ReadBufferedU32(pbis);
+            geomRecord->ashGrf[2] = ReadBufferedS16(pbis);
+            geomRecord->cfixed = ReadBufferedS16(pbis);
+            SetGeomBit(geomRecord, 50, ReadBufferedS8(pbis));
 """, 1),
         (r"req.cb = 0xE0;", "req.cb = (int)sizeof(PHYS);", 1),
         (r"        int offset = index \* 0xB0;[\s\S]*?\} while \(index < pso->cgeom \+ extra\);\n",
@@ -538,19 +531,19 @@ TYPED_EDITS = {
     ],
 
     "po-screen/PrepareBlotMovie.cpp": [
-        (r"void func_001179D8\(STREAM \*, int, int\);", "void func_001179D8(STREAM *, int, sptr);", 1),
-        (r"func_001179D8\(&stream, 0x4000, 0x70000000\);", "func_001179D8(&stream, 0x4000, (sptr)sly2_host_scratchpad());", 1),
+        (r"void EnableBufferedStreamUnpacking\(STREAM \*, int, int\);", "void EnableBufferedStreamUnpacking(STREAM *, int, sptr);", 1),
+        (r"EnableBufferedStreamUnpacking\(&stream, 0x4000, 0x70000000\);", "EnableBufferedStreamUnpacking(&stream, 0x4000, (sptr)sly2_host_scratchpad());", 1),
         (r"\A", 'extern "C" void *sly2_host_scratchpad(void);\n', 1),
     ],
     "new_20e040/ExecuteSwLoadRequest.cpp": [
-        (r"void func_001179D8\(STREAM \*, int, int\);", "void func_001179D8(STREAM *, int, sptr);", 1),
-        (r"func_001179D8\(&stream, 0x4000, 0x70000000\);", "func_001179D8(&stream, 0x4000, (sptr)sly2_host_scratchpad());", 1),
+        (r"void EnableBufferedStreamUnpacking\(STREAM \*, int, int\);", "void EnableBufferedStreamUnpacking(STREAM *, int, sptr);", 1),
+        (r"EnableBufferedStreamUnpacking\(&stream, 0x4000, 0x70000000\);", "EnableBufferedStreamUnpacking(&stream, 0x4000, (sptr)sly2_host_scratchpad());", 1),
         (r"\A", 'extern "C" void *sly2_host_scratchpad(void);\n', 1),
     ],
     # A stream built by placement new with no parentheses is default-initialised: its cursors (flags, pb, cb, pbRaw, cbRaw) stay whatever the stack held, where
     # retail's constructor zeroes them, and the first read pumps from a wild pointer. Parentheses value-initialise (zero) a class with no constructor of its own.
-    "hide-splice-gc/CBinaryInputStream_ConstructFromBuffer_file.cpp": [
-        (r"new \(pstream\) CBinaryFileStream;", "new (pstream) CBinaryFileStream();", 1),
+    "hide-splice-gc/BufferedStream_ConstructFromBuffer_file.cpp": [
+        (r"new \(pstream\) BufferedFileStream;", "new (pstream) BufferedFileStream();", 1),
     ],
     # The emitters store their vtable at retail's offset 0xC (`((AMBVPTR *)pamb)->vptr = D_002D9C70;`): on a host that lands in the middle of the object's
     # own fields, and the vptr, first in the host object, stays whatever the allocator held. The host vtable is built from retail's table (vtable_services.h).
@@ -573,7 +566,7 @@ TYPED_EDITS = {
     ],
     # LoadOptionsFromBrx indexes the option records as 0x28-byte words; a host's are EOPIDs (include/eopid.h: 16-byte PMFs), laid one after another in
     # data/brx.cpp, so the table steps by sizeof(EOPID). LoadOptionFromBrx is the port's (option_services.cpp).
-    "brx/LoadOptionsFromBrx__FPvP18CBinaryInputStream.cpp": [
+    "brx/LoadOptionsFromBrx__FPvP14BufferedStream.cpp": [
         (r"struct Option_13F810 \{ int pad0; unsigned int flags; u8 unknown_0x8\[0x20\]; \};", '#include "eopid.h"\ntypedef EOPID Option_13F810;\nextern EOPID *g_host_option_table[];', 1),
         (r"option->flags", "option->grfeopid", 1),
         (r"Option_13F810 \*option = &D_002AC880\[index\];", "Option_13F810 *option = g_host_option_table[index];", 1),
@@ -582,7 +575,7 @@ TYPED_EDITS = {
     # is a pointer.
     "new_13d8b8/LoadRefFromBrx.cpp": [
         (r"struct Ref_13E690 \{ int type; int value; \};", "struct Ref_13E690 { int type; int pad; int value; int pad2; };", 1),
-        (r"(\w+Read__18CBinaryInputStream)\(int\);", r"\1(void *);", 5),
+        (r"(\w+ ReadBuffered\w+)\(int\);", r"\1(void *);", 5),
         (r"unsigned int kind, int stream\)", "unsigned int kind, void *stream)", 1),
     ],
     # CFramePtr_Assign takes the address of the counted pointer; InitSwRootFrame passes the world itself, whose first word is BASIC's pframe on the PS2 but the
@@ -608,8 +601,8 @@ TYPED_EDITS = {
         (r"s64 AllocZpr\(int, int\);", "s64 AllocZpr(sptr, int);", 1),
         (r"void func_001EA9F0\(SW \*self, int arg1\)", "void func_001EA9F0(SW *self, sptr arg1)", 1),
         # Detach writes the chain's address through its last argument (a QW **): an `int` local overruns the stack and truncates the address.
-        (r"void Detach__4DMASPiPP2QW\(GIFS \*, int, int \*\);", "void Detach__4DMASPiPP2QW(GIFS *, int, QW **);", 1),
-        (r"void SendDmaSyncGsFinish__FP10sceDmaChanP2QW\(DMACHANNEL \*, int\);", "void SendDmaSyncGsFinish__FP10sceDmaChanP2QW(DMACHANNEL *, QW *);", 1),
+        (r"void DetachPacketBuffer\(GIFS \*, int, int \*\);", "void DetachPacketBuffer(GIFS *, int, QW **);", 1),
+        (r"void SendGsPacketAndWait\(DMACHANNEL \*, int\);", "void SendGsPacketAndWait(DMACHANNEL *, QW *);", 1),
         (r"        int handle;\n", "        QW *handle;\n", 1),
         # the chain's buffer must start on a quadword (EndPrim pads a cursor that is not on one with 8 bytes, which shifts every later tag)
         (r"char buffer\[0x800\];", "char buffer[0x800] __attribute__((aligned(16)));", 1),
@@ -617,13 +610,13 @@ TYPED_EDITS = {
     ],
     # func_0020F5D0 reads two ints from the load stream, which it takes as an `int`: a pointer truncated to 32 bits on a host.
     "sw-button/fun_0020f5d0.cpp": [
-        (r"int S32Read__18CBinaryInputStream\(int\);", "int S32Read__18CBinaryInputStream(void *);", 1),
+        (r"int ReadBufferedS32\(int\);", "int ReadBufferedS32(void *);", 1),
         (r"void func_0020F5D0\(int flag, int stream\)", "void func_0020F5D0(int flag, void *stream)", 1),
     ],
     # LoadSwPzgraphFromBrx names the load stream an `int`: a pointer truncated to 32 bits on a host.
     "new_1c0920/LoadSwPzgraphFromBrx_file.cpp": [
         (r"extern \"C\" void LoadPzgraphFromBrx_1C0EC0\(void \*, int, int\);", 'extern "C" void LoadPzgraphFromBrx_1C0EC0(void *, int, void *);', 1),
-        (r"extern \"C\" int U32Read__18CBinaryInputStream_1C0EC0\(int\);", 'extern "C" int U32Read__18CBinaryInputStream_1C0EC0(void *);', 1),
+        (r"extern \"C\" int ReadBufferedU32_1C0EC0\(int\);", 'extern "C" int ReadBufferedU32_1C0EC0(void *);', 1),
         (r"void LoadSwPzgraphFromBrx\(SW \*psw, int stream\)", "void LoadSwPzgraphFromBrx(SW *psw, void *stream)", 1),
         # InsertPathzoneEndpoints adds the endpoint array's address as a u32 (the operand order of retail's addu)
         (r"\(u32\)aep\)", "(sptr)aep)", 4),
@@ -640,7 +633,7 @@ TYPED_EDITS = {
         (r"struct CLUT \{\n    unsigned char unknown_0x0\[0x20\];\n\};", "struct CLUT {\n    unsigned char unknown_0x0[0x28];\n};", 1),
     ],
     "gs/BuildBmpGifs__FP3BMPiP4GIFS.cpp": [
-        (r"    int unk0x14;\n    int count;", "    u8 unk0x14[0xC];\n    int count;", 1),
+        (r"u8 unknown_0xE\[0xA\];", "u8 unknown_0xE[0x12];", 1),
     ],
     "gs/BuildBmpTex0__FP3BMPi.cpp": [
         (r"u8 unknown_0xE\[0x12\];", "u8 unknown_0xE[0x1A];", 1),
@@ -649,7 +642,7 @@ TYPED_EDITS = {
         (r"u8 unknown_0xA\[0xE\];", "u8 unknown_0xA[0x16];", 1),
     ],
     "gs/BuildClutGifs__FP4CLUTiP4GIFS.cpp": [
-        (r"u8 unknown_0xA\[6\];\n    /\* 0x10 \*/ s32 field_0x10;", "u8 unknown_0xA[0xE];\n    /* 0x18 */ s32 field_0x10;", 1),
+        (r"u8 unknown_0xA\[6\];\n    /\* 0x10 \*/ s32 quadwordCount;", "u8 unknown_0xA[0xE];\n    /* 0x18 */ s32 quadwordCount;", 1),
     ],
     "font-shd/LoadBitmapsFromBrx.cpp": [
         (r"B_003DCFF0 \* 0x28;", "B_003DCFF0 * 0x30;", 1),
@@ -786,9 +779,9 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     # A class's clone function is called with the copy and what it copies (virtual slot 40, CloneLoVirtual); the draft's callers of the base class's clone
     # pass what they were given in registers the source does not name, and a host passes arguments only when they are written.
     # A CRef copy moves the whole payload union: a pointer payload is 8 bytes on a host and the retail copy of one word truncates it.
-    "emitter/CloneEmitter__FP7EMITTERT0.c": [
+    "emitter/CopyEffectSpawner.c": [
         (r"void CloneXfm\(\);", "void CloneXfm(void *, void *);", 1),
-        (r"CloneEmitter__FP7EMITTERT0\(struct EMITTER \*emitter\) \{", "CloneEmitter__FP7EMITTERT0(struct EMITTER *emitter, struct EMITTER *base) {", 1),
+        (r"CopyEffectSpawner\(struct EMITTER \*emitter\) \{", "CopyEffectSpawner(struct EMITTER *emitter, struct EMITTER *base) {", 1),
         (r"    CloneXfm\(\);", "    CloneXfm(emitter, base);", 1),
     ],
     "alarm-button/CloneButton.c": [
@@ -848,8 +841,8 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"JSGE \*pjsge = &pjsg->ajsge\[cjsge\];", "JSGE *pjsge = &((JSGE *)pjsg->ajsge)[cjsge];", 1),
     ],
     "mpeg-memcard/LoadStgSwitchFromBrx.cpp": [
-        (r"req\.cb = 0x200;\n    pstgsw->anode = \(STGNODE \*\)\(\(char \*\)PvAllocStackClearImpl__Fi\(Aligned\(&req\)\) \+ 0x10\);",
-         "req.cb = (int)sizeof(STGNODE) * 0x21;\n    pstgsw->anode = (STGNODE *)((char *)PvAllocStackClearImpl__Fi(Aligned(&req)) + sizeof(STGNODE));", 1),
+        (r"req\.cb = 0x200;\n    pstgsw->anode = \(STGNODE \*\)\(\(char \*\)AllocateZeroedBackMemory\(Aligned\(&req\)\) \+ 0x10\);",
+         "req.cb = (int)sizeof(STGNODE) * 0x21;\n    pstgsw->anode = (STGNODE *)((char *)AllocateZeroedBackMemory(Aligned(&req)) + sizeof(STGNODE));", 1),
         (r"req\.cb = pstgsw->cstage \* 0x10 \+ 0x10;", "req.cb = (pstgsw->cstage + 1) * (int)sizeof(STGNODE);", 1),
         (r"\(char \*\)pstgsw->anode - 0x10\) \+ 0x10\);", "(char *)pstgsw->anode - sizeof(STGNODE)) + sizeof(STGNODE));", 1),
         (r"req\.cb = pgroup->count \* 8;", "req.cb = pgroup->count * (int)sizeof(STGENT);", 1),
@@ -887,7 +880,7 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
          "if (((MATERIAL *)pmaterial)->kind == 1)\n                *(sptr *)(pmaterial + 0x18) = dpv + ((MATERIAL *)pmaterial)->pdata;\n            pmaterial += 0x30;", 1),
     ],
     "new_1e7a28/fun_001ea8a8.cpp": [
-        (r"(CBinaryInputStream_Read_thunk\(pbis, 0x10, ppalette\);\n)", r"\1    ppalette->pdata = (unsigned *)(sptr) * (unsigned *)((char *)ppalette + 0xC);\n", 1),
+        (r"(ReadBufferedStreamBytes\(pbis, 0x10, ppalette\);\n)", r"\1    ppalette->pdata = (unsigned *)(sptr) * (unsigned *)((char *)ppalette + 0xC);\n", 1),
     ],
     # The drafts of the two id table adders store an entry's address in an `int` slot; the host's tables (InitIdHashTables) hold pointers.
     # the unit's host form declares the second id table as entry pointers, and AddToIdTableB still stores an int in it
@@ -898,13 +891,11 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     "suv-end/fun_002590f0.cpp": [
         (r"(        emitter->ensured = ensk;\n)", r"\1        if (emitter->pemitb == 0) return 0;\n", 1),
     ],
-    # PsfxEnsureExpls keeps a retail-layout view of the explosion (a word at 0xF0) and returns the sound description as an `int`: on a host that is
+    # GetOrCreateSoundParams keeps a retail-layout view of the explosion (a word at 0xF0) and returns the sound description as an `int`: on a host that is
     # EXPLS::pambdesc, and the pointer is wider than the word.
     "dzg-emitter/InitEmitb_file.cpp": [
-        (r"typedef struct PSFX \{\n    u8 unknown_0x0\[0xF0\];\n    s32 field_0xF0;\n\} PSFX;\n\ns32 NewSfx__FPP3SFX\(\); /\* extern \*/\n\ns32 PsfxEnsureExpls\(PSFX \*psfx\) \{\n    if \(psfx->field_0xF0 == 0\) \{\n        psfx->field_0xF0 = NewSfx__FPP3SFX\(\);\n    \}\n    return psfx->field_0xF0;\n\}",
-         "void *NewSfx__FPP3SFX(); /* extern */\n\nvoid *PsfxEnsureExpls(EXPLS *psfx) {\n    if (psfx->pambdesc == 0) {\n        psfx->pambdesc = (AMBDESC *)NewSfx__FPP3SFX();\n    }\n    return psfx->pambdesc;\n}", 1),
-        # the array of the explosion group's members holds pointers (4 bytes each on the console)
-        (r"req\.cb = pexplg->cexpl << 2;", "req.cb = pexplg->cexpl * sizeof(LO *);", 1),
+        (r"typedef struct PSFX \{\n    u8 unknown_0x0\[0xF0\];\n    s32 soundParams;\n\} PSFX;\n\ns32 NewSfx__FPP3SFX\(\);(?s:.*?)return spawner->soundParams;\n\}",
+         "void *NewSfx__FPP3SFX(); /* extern */\n\nvoid *GetOrCreateSoundParams(EXPLS *psfx) {\n    if (psfx->pambdesc == 0) {\n        psfx->pambdesc = (AMBDESC *)NewSfx__FPP3SFX();\n    }\n    return psfx->pambdesc;\n}", 1),
     ],
     # An animation's keyed events carry two data pointers (0x10 bytes on the console); a host's are wider. The retract list of an ASEG (a count and an
     # array pointer at 0xA8) had no fields.
@@ -1002,10 +993,10 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     # PpairSerializeIn returns a handle by value and its callers outside the file (ReadSpliceBlock) pass the result's address first, as retail's ABI does; arm64 passes
     # a by-value result in x8. The file's own recursion keeps the by-value form, and the symbol takes the address.
     "splice-ref-splice-sidebag/StaticInitializeSidebagSlotheaps_file.cpp": [
-        (r'extern "C" PairHandle PpairSerializeIn\(CBinaryInputStream \*pbis\)\n\{', 'static PairHandle PpairSerializeInValue(CBinaryInputStream *pbis)\n{', 1),
+        (r'extern "C" PairHandle PpairSerializeIn\(BufferedStream \*pbis\)\n\{', 'static PairHandle PpairSerializeInValue(BufferedStream *pbis)\n{', 1),
         (r"PpairSerializeIn\(pbis\)", "PpairSerializeInValue(pbis)", 2),
         (r"(s32 CreateSlotheapSwAlign\(s32 \*, s32, s32, s32\); /\* extern \*/)",
-         'extern "C" void PpairSerializeIn(PairHandle *result, CBinaryInputStream *pbis)\n{\n    PairHandle handle = PpairSerializeInValue(pbis);\n'
+         'extern "C" void PpairSerializeIn(PairHandle *result, BufferedStream *pbis)\n{\n    PairHandle handle = PpairSerializeInValue(pbis);\n'
          '    if (handle.p) handle.p->cref++;\n    result->p = handle.p;\n}\n\n\\1', 1),
     ],
     # ReadSpliceBlock: its views of the pair (count, ref and next at retail's offsets), of the block and of its entries (8 bytes each) are retail's; a host uses the shared pair,
@@ -1059,44 +1050,23 @@ TYPED_EDITS["include/pathzone.h"] = [
     (r"/\* 0x1E0 \*/ QB state;", "union { QB state; DLE dleState; };", 1),
 ]
 
-# A movie's records are allocated by retail's sizes (a sprite 0x30, an instance 0x18, a slot 0x70, ...): the host's have pointers, so each array is
-# allocated by the host's size (the doubled size where the element is not named).
-TYPED_EDITS["screen-font/LoadMovieSprites.cpp"] = [
-    (r"pmovie->csprite \* 0x30,", "pmovie->csprite * (int)sizeof(SPRITE),", 1),
-    (r"psprite->cinstance \* 0x18,", "psprite->cinstance * (int)sizeof(SPRITEINST),", 1),
-    (r"cslot \* 0x70,", "cslot * (int)sizeof(SLOT),", 1),
-    (r"psprite->clabel \* 0x18,", "psprite->clabel * (int)sizeof(SPRITELABEL),", 1),
-    (r"plabel->ckey << 5,", "plabel->ckey * (int)sizeof(SPRITEKEY),", 1),
-    (r"pkey->cplace << 6,", "pkey->cplace * (int)sizeof(SPRITEPLACE),", 1),
-    (r"pkey->cpair << 3,", "pkey->cpair * (int)sizeof(SPRITEPAIR),", 1),
-    (r"pkey->cactionRec << 3,", "pkey->cactionRec * (int)sizeof(SPRITEACTION),", 1),
-]
 TYPED_EDITS["screen-font/LoadMovieDictionary.cpp"].append(
-    (r"\(\*count \+ 1\) << 6,", "((*count + 1) << 6) * 2,", 1))
-# A character is 0x80 bytes on the host: its header holds the owner pointer, and each payload word of retail (u.i[k], u.f[k]) takes an
-# 8-byte slot (u.i[2 * k]), so a pointer written to one slot (the dictionary's array, a detached copy) keeps its neighbours.
-TYPED_EDITS["screen-font/LoadMovieCharacter.cpp"].extend([
-    (r"struct CHAR \{ int id; int kind; void \*owner; u8 unknown_0xC\[4\]; union \{ struct \{ unsigned short cprim; unsigned short cbatch; int cvtxTotal; int cqw; int pk; \} shape; float f\[13\]; int i\[13\];",
-     "struct CHAR { int id; int kind; void *owner; union { struct { unsigned short cprim; unsigned short cbatch; int cvtxTotal; int cqw; void *pk; } shape; float f[26]; int i[26];", 1),
-    (r"struct \{ int field0; int field1; int cfloat; float \*afloat; int ccode; unsigned \*acode; \} dict;",
-     "struct { int count; int pad0; void *array; int cfloat; int pad1; float *afloat; int ccode; int pad2; unsigned *acode; } dict;", 1),
-    (r"struct \{ float f\[8\]; unsigned short cvtx; unsigned short padA; void \*pdata; \} blob; \} u; \};",
-     "struct { float f[8]; u8 pad[32]; unsigned short cvtx; unsigned short padA; void *pdata; } blob; } u; };\ntypedef char CHAR_FITS_0x80[sizeof(CHAR) <= 0x80 ? 1 : -1];", 1),
-    (r"achar \+ ichar \* 0x40", "achar + ichar * 0x80", 1),
-    # the GIFS view: a host's GIFS is 0x40 bytes: the vptr first, then pbMax, pbBase, pbCnt, pbCur
-    (r"struct GIFSX \{ u8 unknown_0x0\[4\]; char \*ab; u8 unknown_0x8\[4\]; char \*pb; u8 unknown_0x10\[0x20\]; \};",
-     "struct GIFSX { void *vptr; char *pbMax; char *ab; char *pbCnt; char *pb; u8 unknown_0x28[0x18]; };", 1),
-    # the shape's primitive and batch records hold pointers: retail sizes 0x24 and 0x14 are 0x30 and 0x28 on the host
-    (r"cprim \* 0x24\)", "cprim * (int)sizeof(PRIM))", 1),
-    (r"cprim \* 0x14\)", "cprim * (int)sizeof(BATCH))", 1),
-    (r"\*\(unsigned short \*\)&pchar->u\.i\[8\] \* 0x18,", "*(unsigned short *)&pchar->u.i[8] * 0x18 * 2,", 1),
-    (r"u\.([if])\[(\d+)\]", r"u.\1[2 * \2]", 1),
-])
-TYPED_EDITS["include/fbsprite.h"] = [
-    (r"    u8 unknown_0xC\[4\];\n    /\* 0x10 \*/ s32 id;", "#ifdef __mips__\n    u8 unknown_0xC[4];\n#endif\n    /* 0x10 */ s32 id;", 1),
+    (r"#define MOVIE_CHARACTER_BYTES 0x40", "#define MOVIE_CHARACTER_BYTES 0x80", 1))
+# A character is 0x80 bytes on the host, in the loader's record (MOVIECHARACTER) and the readers' (MOVIECHAR, fbsprite.h) alike: its header holds the
+# owner pointer and its payload pointers (a font's dictionary, a window, a detached packet), which are retail's `int` words.
+TYPED_EDITS["screen-font/LoadMovieCharacter.cpp"] = [
+    (r"(/\* 0x08 \*/ void \*owner;\n)    u8 unknown_0xC\[4\];\n", r"\1", 1),
+    (r"int packet;\n", "void *packet;\n", 3),
+    (r"int characters;\n", "void *characters;\n", 1),
+    (r"int window;\n", "void *window;\n", 1),
+    (r"#define MOVIE_CHARACTER_BYTES 0x40", '#define MOVIE_CHARACTER_BYTES 0x80\ntypedef char CHARACTER_FITS[sizeof(MOVIECHARACTER) <= MOVIE_CHARACTER_BYTES ? 1 : -1];', 1),
+    # the GIFS view: a host's GIFS has its vptr first, then pbMax, pbBase, pbCnt, pbCur
+    (r"(struct GIFSBUFFER \{\n)    u8 unknown_0x0\[4\];\n    char \*start;\n    u8 unknown_0x8\[4\];\n    char \*cursor;\n    u8 unknown_0x10\[0x20\];",
+     r"\1    void *vptr; char *pbMax; char *start; char *pbCnt; char *cursor;\n    u8 unknown_0x28[0x18];", 1),
 ]
-TYPED_EDITS["screen-font/fun_00215850.cpp"] = [
-    (r"BLOT \*pblot; u8 unknown_0xC\[4\]; int index; \};", "BLOT *pblot; int index; };", 1),
+TYPED_EDITS["include/fbsprite.h"] = [
+    (r"u8 unknown_0x18\[0x28\];\n\};", "#ifdef __mips__\n    u8 unknown_0x18[0x28];\n#else\n    u8 unknown_0x18[0x60];\n#endif\n};", 1),
+    (r"    u8 unknown_0xC\[4\];\n    /\* 0x10 \*/ s32 id;", "#ifdef __mips__\n    u8 unknown_0xC[4];\n#endif\n    /* 0x10 */ s32 id;", 1),
 ]
 
 # The root list is SW + 0x2C and the root slots SW + 0x398C at retail: the host's are other places (SW's members, not base +- retail offsets).
@@ -1123,11 +1093,6 @@ TYPED_EDITS["new_167320/LoadGlobsetBndTreeFromBrx_file.cpp"].extend([
 ])
 
 # the unpack helper writes a pointer (the destination in the stream's buffer) through its last argument: an 8-byte slot on the host
-TYPED_EDITS["vifs/__4VIFS_file.cpp"] = TYPED_EDITS.get("vifs/__4VIFS_file.cpp", []) + [
-    (r'extern "C" void CBinaryInputStream_Read_thunk\(void \*stream, s32, s32\);', 'extern "C" void CBinaryInputStream_Read_thunk(void *stream, s32, void *);', 1),
-    (r"    s32 sp0;\n    s32 sp4;\n\n    UnpackHelper__4VIFS3UPKiiPiPPUi\(thisVifs, upk, arg2, arg4, &sp0, \(u32 \*\*\)&sp4\);\n    CBinaryInputStream_Read_thunk\(stream, sp0, sp4\);",
-     "    s32 sp0;\n    void *sp4;\n\n    UnpackHelper__4VIFS3UPKiiPiPPUi(thisVifs, upk, arg2, arg4, &sp0, (u32 **)&sp4);\n    CBinaryInputStream_Read_thunk(stream, sp0, sp4);", 1),
-]
 TYPED_EDITS["new_167320/LoadGlobsetFromBrx.cpp"] = TYPED_EDITS.get("new_167320/LoadGlobsetFromBrx.cpp", []) + [
     (r"PvAllocSwClear\(pglobset->cpsaa \* 4\)", "PvAllocSwClear(pglobset->cpsaa * (int)sizeof(SAA *))", 1),
 ]
@@ -1229,7 +1194,7 @@ TYPED_EDITS["suv-end/fun_002590f0.cpp"] = TYPED_EDITS.get("suv-end/fun_002590f0.
 # The bitmap upload builds GS packets (GIFS/VIFS/DMAS records at retail's layouts) for the console's GS: a host draws from the bitmaps itself
 # (host/gs_services.cpp), so the staged draft is renamed out of the way.
 TYPED_EDITS["gs/PqwVifsBitmapUpload__Fi.cpp"] = TYPED_EDITS.get("gs/PqwVifsBitmapUpload__Fi.cpp", []) + [
-    (r"extern \"C\" int PqwVifsBitmapUpload__Fi\(Ctl \*pctl, int group\)", "extern \"C\" int PqwVifsBitmapUploadRetailLayout(Ctl *pctl, int group)", 1),
+    (r"extern \"C\" int PqwVifsBitmapUpload__Fi\(GSB \*gsb, int group\)", "extern \"C\" int PqwVifsBitmapUploadRetailLayout(GSB *gsb, int group)", 1),
 ]
 # ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
 # on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
@@ -1261,12 +1226,6 @@ for _file, _edits in {
         (r"pso->grfSw = \(u32\)pgrfentry \| 0x80;", "pso->pgrfentry = (GRFENTRY *)((sptr)pgrfentry | 0x80);", 1),
     ],
         "stepguard-jsg/AddJsgContext_file.cpp": [(r"\(u32\)pseqnode\)", "(sptr)pseqnode)", 2)],
-        "font/PglyffFromCh_file.cpp": [
-        (r"s32 start;(\s+/\* the text, a pointer held in an s32 \*/)", r"sptr start;\1", 1),
-        (r"s32 cur;(\s+/\* the cursor in it \*/)", r"sptr cur;\1", 1),
-        (r"\(s32\)\(pch \+ 1\)", "(sptr)(pch + 1)", 1),
-        (r"(__9CRichTextPcP5CFont\(CRichText \*richText, )s32 text,", r"\1sptr text,", 1),
-    ],
         "include/dzg.h": [(r"s32 axp;", "sptr axp;", 1), (r"s32 apso;", "sptr apso;", 1)],
         "dmas-dzg/InitDzg_file.cpp": [(r"int cxp, int axp, int cso, int apso\)", "int cxp, sptr axp, int cso, sptr apso)", 1)],
         "new_1f88d8/SolveSw_file.cpp": [
@@ -1279,7 +1238,7 @@ for _file, _edits in {
         (r"func_0019D948\(\);\n    int previous", "func_0019D948((BINOCHUD_19D948 *)phud);\n    int previous", 1),
     ],
     # the filter is a function, passed where the declaration says `void *`
-        "new_1942f0/StartJmpDirectionAseg_file.cpp": [(r"(FFindJtObstruction_19B110\(pjmp, dt, )(FFilterOxa|func_0019B0A8_19B110),", r"\1(void *)\2,", 7)],
+        "new_1942f0/StartJmpDirectionAseg_file.cpp": [(r"(FFindJtObstruction_19B110\(pjmp, dt, )(FFilterOxa|func_0019B0A8_19B110),", r"\1(void *)\2,", 9)],
     # VU0 microprogram 0x60 (include/microprograms.h): the 4x4 product. The port's general product is vu0_services' (the matrix first, then the parent).
         "jsg/FInvertMatrix3_file.cpp": [
         (r"(FInvertMatrix__FiPfT1\(4, [34], )arg0, arg1\)", r"\1(float *)arg0, (float *)arg1)", 2),

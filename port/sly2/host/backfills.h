@@ -58,7 +58,7 @@ void BuildFrustrum(float horizontal, float vertical, const float *matrix, float 
 /* A vector as angles and a length (0x11EFB0). `vector` is a quadword whose first three floats are x, y and z (the fourth is ignored);
    each of the three results is written only when its pointer is not null. Yaw is the angle of (x, y) from the x axis, atan2(y, x), pitch is
    atan2(z, length of (x, y)), and both go through RadNormalize (0x11CF60) before they are stored; distance is the length of (x, y, z). */
-void DecomposeSphere(__int128 vector, float *yaw, float *pitch, float *distance);
+void ConvertOffsetToSpherical(__int128 vector, float *yaw, float *pitch, float *distance);
 
 /* the same for callers that take the inverse as a return value (backfills.cpp defines MATRIX4 and the function) */
 struct MATRIX4;

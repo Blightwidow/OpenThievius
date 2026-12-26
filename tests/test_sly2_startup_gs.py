@@ -41,7 +41,7 @@ extern "C" {
 extern unsigned char B_002DEBD0[], B_002DECC0[], B_002DEB80[], B_002DEDC0[], B_002DF260[], B_002DF010[], B_002DF4B0[], B_002DF700[], B_002DF720[], B_002DF740[],
     B_002DF800[], B_002DF880[], B_002DF940[], B_002DF9C0[], B_002DFA80[];
 extern unsigned int D_002C66F0[8];
-void StartupDma__Fv(void);
+void InitDmaChannels(void);
 }
 void StartupGs(void);
 
@@ -62,7 +62,7 @@ int main() {
     driver.start();
     sly2_host_set_stack_registrar(sly2_host_dma_register_region);  // the game's chains name locals (ClearFrameBuffers)
     sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
-    StartupDma__Fv();  // the game runs it before StartupGs (D_002BFCE0): the DMA channels the GS code sends on
+    InitDmaChannels();  // the game runs it before StartupGs (D_002BFCE0): the DMA channels the GS code sends on
     StartupGs();
     printf("returned\n");
     printf("vblanks %d\n", int(driver.vblanks() > 0));

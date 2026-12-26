@@ -167,15 +167,15 @@ void LO_SetCloneId(LO *object, int cloneId, int flag) {
 // transform's (0xE0, 0xEC, 0xF0); nothing on the host reads them, so the records are parsed and dropped.
 struct SINK;
 extern "C" {
-int S32Read__18CBinaryInputStream(void *);
-int S8Read__18CBinaryInputStream(void *);
-int S16Read__18CBinaryInputStream(void *);
-unsigned U32Read__18CBinaryInputStream(void *);
-unsigned U16Read__18CBinaryInputStream(void *);
-unsigned U8Read__18CBinaryInputStream(void *);
-void CBinaryInputStream_ReadMatrix4(void *stream, void *matrix);
-void CBinaryInputStream_Skip(void *stream, int count);
-void CBinaryInputStream_Read_thunk(void *stream, int count, void *destination);
+int ReadBufferedS32(void *);
+int ReadBufferedS8(void *);
+int ReadBufferedS16(void *);
+unsigned ReadBufferedU32(void *);
+unsigned ReadBufferedU16(void *);
+unsigned ReadBufferedU8(void *);
+void ReadBufferedMatrix4(void *stream, void *matrix);
+void SkipBufferedStreamBytes(void *stream, int count);
+void ReadBufferedStreamBytes(void *stream, int count, void *destination);
 int func_001CB770(SW *world, int value);
 int MakeCloneId(int iset, int iclone);
 LO *PloNew(int cid, SO *parent, int oid, int isplice);
@@ -185,9 +185,9 @@ void *PframeFromSpliceBlock(SW *world, int iblock, LO *object);
 void CFramePtr_Assign(CFrame **slot, CFrame *frame);
 void CFrame_AddParent(CFrame *frame, CFrame *parent);
 int FIsBasicDerivedFrom(BASIC *object, int cid);
-void LoadOptionsFromBrx__FPvP18CBinaryInputStream(void *object, void *stream);
-void InitStackImpl__Fv();
-void FreeStackImpl__Fv();
+void LoadOptionsFromBrx__FPvP14BufferedStream(void *object, void *stream);
+void PushBackMemoryMark();
+void PopBackMemoryMark();
 void func_0022D670(void *transform);
 void func_0022D698();
 void LoadSwObjectsFromBrx(LO *parent, void *stream, CPloSink *sink);
@@ -205,11 +205,11 @@ void SetZoneUnlessFixed(LO *object, unsigned zones) {
 extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int isplice, void *stream, CPloSink *sink) {
     (void)isplice;
     alignas(16) MATRIX4 matrix;
-    const int setId = S32Read__18CBinaryInputStream(stream);
-    const int kind = S8Read__18CBinaryInputStream(stream);
-    void *transform = PxfFromRef(S16Read__18CBinaryInputStream(stream), static_cast<SO *>(parent), nullptr);
-    CBinaryInputStream_ReadMatrix4(stream, &matrix);
-    const unsigned zones = U32Read__18CBinaryInputStream(stream);
+    const int setId = ReadBufferedS32(stream);
+    const int kind = ReadBufferedS8(stream);
+    void *transform = PxfFromRef(ReadBufferedS16(stream), static_cast<SO *>(parent), nullptr);
+    ReadBufferedMatrix4(stream, &matrix);
+    const unsigned zones = ReadBufferedU32(stream);
     const int iset = func_001CB770(world, setId);
     // A set the world does not list (retail reads whatever lies before the table): such a prototype is placed alone, with nothing to copy (kind -1 takes the same way).
     static CLONESET missing;
@@ -224,59 +224,59 @@ extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int ispli
         InvalidateXfmMatWorld(placed);
         SetLoGrfzon(object, static_cast<int>(zones));
         if (set->cpalo > 0) object->radius = set->apalo[set->cpalo * set->cclone - 1]->radius;
-        const int optionCount = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+        const int optionCount = static_cast<int>(ReadBufferedU8(stream));
         for (int option = 0; option < optionCount; ++option) {
-            const int optionKind = S32Read__18CBinaryInputStream(stream);
-            const int optionCid = S16Read__18CBinaryInputStream(stream);
-            const int blockIndex = S16Read__18CBinaryInputStream(stream);
+            const int optionKind = ReadBufferedS32(stream);
+            const int optionCid = ReadBufferedS16(stream);
+            const int blockIndex = ReadBufferedS16(stream);
             CFrame *frame = nullptr;
             if (blockIndex != -1) frame = static_cast<CFrame *>(PframeFromSpliceBlock(world, blockIndex, nullptr));
-            const int byteCount = static_cast<int>(U16Read__18CBinaryInputStream(stream));
+            const int byteCount = static_cast<int>(ReadBufferedU16(stream));
             if (optionKind == 5) {
                 CFramePtr_Assign(&object->pframe, frame);
-                if (!FIsBasicDerivedFrom(object, optionCid)) CBinaryInputStream_Skip(stream, byteCount);
-                else LoadOptionsFromBrx__FPvP18CBinaryInputStream(object, stream);
+                if (!FIsBasicDerivedFrom(object, optionCid)) SkipBufferedStreamBytes(stream, byteCount);
+                else LoadOptionsFromBrx__FPvP14BufferedStream(object, stream);
             } else {
                 char *blob = new char[byteCount > 0 ? byteCount : 1];
-                CBinaryInputStream_Read_thunk(stream, byteCount, blob);
+                ReadBufferedStreamBytes(stream, byteCount, blob);
                 delete[] blob;
             }
         }
-        const int skipBytes = S32Read__18CBinaryInputStream(stream);
-        S16Read__18CBinaryInputStream(stream);
-        CBinaryInputStream_Skip(stream, skipBytes - 2);
+        const int skipBytes = ReadBufferedS32(stream);
+        ReadBufferedS16(stream);
+        SkipBufferedStreamBytes(stream, skipBytes - 2);
         if (sink != nullptr) sink->Append(1, &object);
         return;
     }
 
-    if (sink == nullptr) InitStackImpl__Fv();
+    if (sink == nullptr) PushBackMemoryMark();
     PLOARRAY cloned;
     PLOARRAY loaded;
     InstantiateClone(world, iset, parent, transform, oid, &matrix, reinterpret_cast<SINK *>(static_cast<CPloSink *>(&cloned)));
     for (int index = 0; index < cloned.cplo; ++index) SetZoneUnlessFixed(cloned.aplo[index], zones);
     SCOPE *clonePath = static_cast<SCOPE *>(PcnodeFindOrAddClonePath(world->pscopeDefault, 1, &cloneId));
-    const int patchCount = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+    const int patchCount = static_cast<int>(ReadBufferedU8(stream));
     for (int patch = 0; patch < patchCount; ++patch) {
         LO *target = nullptr;
-        const int targetOid = S32Read__18CBinaryInputStream(stream);
-        const int targetCid = S16Read__18CBinaryInputStream(stream);
+        const int targetOid = ReadBufferedS32(stream);
+        const int targetCid = ReadBufferedS16(stream);
         if (static_cast<unsigned>(targetOid - 5) < 2) {
             if (cloned.cplo > 0) target = cloned.aplo[0];
         } else {
             CploFindSwObjects(world, 0xA05, targetOid, nullptr, clonePath, 1, &target);
         }
         if (target != nullptr && !FIsBasicDerivedFrom(target, targetCid)) target = nullptr;
-        const int blockIndex = S16Read__18CBinaryInputStream(stream);
+        const int blockIndex = ReadBufferedS16(stream);
         if (target != nullptr && blockIndex != -1) {
             CFrame *frame = static_cast<CFrame *>(PframeFromSpliceBlock(world, blockIndex, target));
             if (target->pframe != nullptr) CFrame_AddParent(frame, target->pframe);
             CFramePtr_Assign(&target->pframe, frame);
         }
-        const int byteCount = static_cast<int>(U16Read__18CBinaryInputStream(stream));
-        if (target != nullptr) LoadOptionsFromBrx__FPvP18CBinaryInputStream(target, stream);
-        else CBinaryInputStream_Skip(stream, byteCount);
+        const int byteCount = static_cast<int>(ReadBufferedU16(stream));
+        if (target != nullptr) LoadOptionsFromBrx__FPvP14BufferedStream(target, stream);
+        else SkipBufferedStreamBytes(stream, byteCount);
     }
-    S32Read__18CBinaryInputStream(stream);
+    ReadBufferedS32(stream);
     func_0022D670(transform);
     LoadSwObjectsFromBrx(parent, stream, &loaded);
     func_0022D698();
@@ -287,7 +287,7 @@ extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int ispli
         SetZoneUnlessFixed(object, zones);
     }
     if (sink == nullptr) {
-        FreeStackImpl__Fv();
+        PopBackMemoryMark();
     } else {
         sink->Append(cloned.cplo, cloned.aplo);
         sink->Append(loaded.cplo, loaded.aplo);
@@ -459,8 +459,8 @@ void FreeSwPoxa(SW *world, OXA *record) {
 // CSm_LoadFromBrx (0x1EFAC0): see so_services.h. The draft reads the machine and its tables through retail's offsets and strides.
 extern "C" {
 void *PvAllocSwImpl__Fi(ALLOCREQ *request);
-void *PvAllocSwClearImpl__Fi(ALLOCREQ *request);
-float F32Read__18CBinaryInputStream(void *);
+void *AllocateZeroedFrontMemory(ALLOCREQ *request);
+float ReadBufferedFloat(void *);
 void InitDl__FP2DLi(DL *list, int offset);
 }
 namespace {
@@ -468,7 +468,7 @@ void *AllocateForWorld(int bytes, bool cleared) {
     ALLOCREQ request;
     request.cb = bytes;
     request.cbAlign = 0x10;
-    return cleared ? PvAllocSwClearImpl__Fi(&request) : PvAllocSwImpl__Fi(&request);
+    return cleared ? AllocateZeroedFrontMemory(&request) : PvAllocSwImpl__Fi(&request);
 }
 int FindStateByObjectId(const SM *machine, int oid) {
     for (int state = 0; state < machine->cisms; ++state)
@@ -479,16 +479,16 @@ int FindStateByObjectId(const SM *machine, int oid) {
 
 extern "C" void CSm_LoadFromBrx(SM *machine, void *stream) {
     InitDl__FP2DLi(&machine->dlsma, 0x14);
-    InitStackImpl__Fv();
+    PushBackMemoryMark();
     PLOARRAY loaded;
     LoadSwObjectsFromBrx(machine->psoParent, stream, &loaded);
     for (int index = 0; index < loaded.cplo; ++index) loaded.aplo[index]->Remove();
 
-    machine->cisms = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+    machine->cisms = static_cast<int>(ReadBufferedU8(stream));
     machine->asms = static_cast<SMS *>(AllocateForWorld(machine->cisms * static_cast<int>(sizeof(SMS)), false));
     for (int state = 0; state < machine->cisms; ++state) {
-        machine->asms[state].oid = S32Read__18CBinaryInputStream(stream);
-        machine->asms[state].ismsNext = S32Read__18CBinaryInputStream(stream);
+        machine->asms[state].oid = ReadBufferedS32(stream);
+        machine->asms[state].ismsNext = ReadBufferedS32(stream);
     }
     for (int state = 0; state < machine->cisms; ++state) {
         const int next = machine->asms[state].ismsNext;
@@ -497,16 +497,16 @@ extern "C" void CSm_LoadFromBrx(SM *machine, void *stream) {
     }
 
     unsigned allFlags = 0;
-    machine->csmt = static_cast<int>(U8Read__18CBinaryInputStream(stream));
+    machine->csmt = static_cast<int>(ReadBufferedU8(stream));
     machine->asmt = static_cast<SMT *>(AllocateForWorld(machine->csmt * static_cast<int>(sizeof(SMT)), true));
     for (int transition = 0; transition < machine->csmt; ++transition) {
         SMT *edge = &machine->asmt[transition];
-        edge->ismsFrom = FindStateByObjectId(machine, S32Read__18CBinaryInputStream(stream));
-        edge->ismsTo = FindStateByObjectId(machine, S32Read__18CBinaryInputStream(stream));
-        edge->grfsmt = static_cast<unsigned>(S32Read__18CBinaryInputStream(stream));
-        edge->grfsmtMask = static_cast<unsigned>(S32Read__18CBinaryInputStream(stream));
-        edge->g = F32Read__18CBinaryInputStream(stream);
-        const int objectId = S32Read__18CBinaryInputStream(stream);
+        edge->ismsFrom = FindStateByObjectId(machine, ReadBufferedS32(stream));
+        edge->ismsTo = FindStateByObjectId(machine, ReadBufferedS32(stream));
+        edge->grfsmt = static_cast<unsigned>(ReadBufferedS32(stream));
+        edge->grfsmtMask = static_cast<unsigned>(ReadBufferedS32(stream));
+        edge->g = ReadBufferedFloat(stream);
+        const int objectId = ReadBufferedS32(stream);
         if (objectId != -1) {
             for (int index = 0; index < loaded.cplo; ++index) {
                 if (loaded.aplo[index]->oid == objectId) {
@@ -522,7 +522,7 @@ extern "C" void CSm_LoadFromBrx(SM *machine, void *stream) {
         }
         allFlags |= edge->grfsmt & 0xFFFC;
     }
-    LoadOptionsFromBrx__FPvP18CBinaryInputStream(machine, stream);
+    LoadOptionsFromBrx__FPvP14BufferedStream(machine, stream);
 
     unsigned masks[0x20];
     int maskCount = 0;
@@ -571,7 +571,7 @@ extern "C" void CSm_LoadFromBrx(SM *machine, void *stream) {
             ++round;
         } while (changed);
     }
-    FreeStackImpl__Fv();
+    PopBackMemoryMark();
 }
 
 // MeasureCrv (0x1E6180) and FillCrvcCache (0x1E5FC8): see so_services.h. Both stay assembly in the decompilation (VU0 code over the curve's
@@ -677,7 +677,7 @@ void MeasureCrv(CRV *curve) {
 extern "C" {
 int FXfKindDynamic(int kind);
 void func_0022C818(void *object, XF *transform);
-void CalculateSinCos__FfPfT1(float radians, float *sine, float *cosine);
+void ComputeSinCos(float radians, float *sine, float *cosine);
 void InvertMatrix4Affine(MATRIX4 *inverse, MATRIX4 *matrix);
 extern QW g_2a2dd0;
 }
@@ -711,8 +711,8 @@ void BuildSpinRateMatrix(float *rate, const XF *transform, Quad angular) {
 // BuildXfAngularRateMatrix: the angular velocity of a transform turned by Euler angles (y, then z) at the given rates, as a spin rate matrix.
 void BuildAngularRateMatrix(float *rate, const XF *transform, Quad angles, Quad rates) {
     float sineY, cosineY, sineZ, cosineZ;
-    CalculateSinCos__FfPfT1(angles.lane[1], &sineY, &cosineY);
-    CalculateSinCos__FfPfT1(angles.lane[2], &sineZ, &cosineZ);
+    ComputeSinCos(angles.lane[1], &sineY, &cosineY);
+    ComputeSinCos(angles.lane[2], &sineZ, &cosineZ);
     const Quad angular = MakeQuad(cosineY * cosineZ * rates.lane[0] - sineZ * rates.lane[1], cosineY * sineZ * rates.lane[0] + cosineZ * rates.lane[1],
                                   -sineY * rates.lane[0] + rates.lane[2]);
     BuildSpinRateMatrix(rate, transform, angular);
