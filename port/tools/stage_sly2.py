@@ -1478,6 +1478,55 @@ TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] = TYPED_EDITS.get("so-sm/so_sm_1f77c0.cpp"
     (r"ConvertXfMat\(0, obj->xf->pxfParent\);", "ConvertXfMat(0, obj->xf->pxfParent, rows);", 1),
 ]
 
+# Words of the player that hold an address: what holds the player (0x108C), the animation a gadget starts and the handle of the one it plays, which the
+# animation functions write through; the four sources of the gadget's animation in the players' own classes.
+TYPED_EDITS["include/jt.h"] = TYPED_EDITS.get("include/jt.h", []) + [(r"\bs32 (field_0x(?:108C|130C|1310);)", r"sptr \1", 3)]
+TYPED_EDITS["include/sly.h"] = TYPED_EDITS.get("include/sly.h", []) + [(r"\bs32 (field_0x1FE[04];)", r"sptr \1", 2)]
+TYPED_EDITS["include/murray.h"] = TYPED_EDITS.get("include/murray.h", []) + [(r"\bs32 (field_0x1AC4;)", r"sptr \1", 1)]
+TYPED_EDITS["include/bentley.h"] = TYPED_EDITS.get("include/bentley.h", []) + [(r"\bs32 (field_0x1874;)", r"sptr \1", 1)]
+TYPED_EDITS["jt-alo/bevy_player_input_from_pad_cm.cpp"] = TYPED_EDITS.get("jt-alo/bevy_player_input_from_pad_cm.cpp", []) + [
+    (r"\(char \*\)psly \+ 0x1310\b", "(char *)&psly->field_0x1310", 1), (r"int FAsegaGone\(int\);", "int FAsegaGone(sptr);", 1)]
+
+# The region link of an object (LINK, link.h): two pointers before the sweep query (retail 0x20) and the entry in the path zone's list (retail 0x60),
+# which is 0x18, 0x2C and 0x70 bytes in on a host. Several sources declare the part they read.
+TYPED_EDITS["include/link.h"] = [
+    (r"    u8 unknown_0x14\[0x5C\];\n\};",
+     "    u8 unknown_0x14[0xC];\n    u8 query[0x40];                /* retail 0x20: a PATHQUERY */\n    struct { void *next, *prev; } dle; /* retail 0x60: the entry in PATHZONE::dlItem */\n"
+     "    u8 unknown_0x68[8];\n};\n"
+     "typedef char check_LINK_host_layout[(__builtin_offsetof(LINK, zone) == 0x18 && __builtin_offsetof(LINK, query) == 0x2C && __builtin_offsetof(LINK, dle) == 0x70) ? 1 : -1];", 1),
+]
+TYPED_EDITS["path/InitPathzone.cpp"] = TYPED_EDITS.get("path/InitPathzone.cpp", []) + [
+    (r'#include "pathzone\.h"\n', '#include "pathzone.h"\n#include "link.h"\n', 1),
+    (r"&ppathzone->dlItem, 0x60\)", "&ppathzone->dlItem, __builtin_offsetof(LINK, dle))", 1)]
+TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] += [(r"req\.cb = 0x70;(?=[^}]*?LINK \*plink)", "req.cb = sizeof(LINK);", 1)]
+TYPED_EDITS["so-po/fun_001f37c8.cpp"] = [(r"struct LINK \{ u8 unknown_0x0\[0x10\];", "struct LINK { u8 unknown_0x0[0x18];", 1)]
+TYPED_EDITS["so-po/fun_001f3868.c"] = [
+    (r"QW PosLoWorld\(\);", "QW PosLoWorld(void *);", 1), (r"s32 PpathzoneFindPos\(", "void *PpathzoneFindPos(", 1),
+    (r"void func_001F37C8\(s32, s32\);", "void func_001F37C8(void *, void *);", 1), (r"void func_001F3868\(s32 arg0\)", "void func_001F3868(void *arg0)", 1),
+    (r"PosLoWorld\(\), 1", "PosLoWorld(arg0), 1", 1)]
+TYPED_EDITS["sm-so/AddSoLoHierarchy.cpp"] = TYPED_EDITS.get("sm-so/AddSoLoHierarchy.cpp", []) + [
+    (r"void func_001F37C8\(SO \*, int\);", "void func_001F37C8(SO *, void *);", 1), (r"int PpathzoneFindPos\(QW, int\);", "void *PpathzoneFindPos(QW, int);", 1)]
+TYPED_EDITS["sm-so/RemoveSoLoHierarchy.cpp"] = TYPED_EDITS.get("sm-so/RemoveSoLoHierarchy.cpp", []) + [
+    (r"void func_001F37C8\(SO \*, int\);", "void func_001F37C8(SO *, void *);", 1)]
+TYPED_EDITS["new_1c90d0/MakeCloneId_file.cpp"] = TYPED_EDITS.get("new_1c90d0/MakeCloneId_file.cpp", []) + [
+    (r"void func_001F37C8_1CB5D0\(void \*, int\);", "void func_001F37C8_1CB5D0(void *, void *);", 1)]
+TYPED_EDITS["new_17dd70/fun_0017e0e0.cpp"] = TYPED_EDITS.get("new_17dd70/fun_0017e0e0.cpp", []) + [
+    (r"struct LINK \{ u8 unknown_0x0\[0x10\];", "struct LINK { u8 unknown_0x0[0x18];", 1)]
+TYPED_EDITS["new_144b58/fun_001459c0.cpp"] = TYPED_EDITS.get("new_144b58/fun_001459c0.cpp", []) + [
+    (r"struct Link \{ u8 unknown_0x0\[0x10\];", "struct Link { u8 unknown_0x0[0x18];", 1)]
+TYPED_EDITS["new_144b58/GoalPartnerFollow_PpathzoneTarget.cpp"] = TYPED_EDITS.get("new_144b58/GoalPartnerFollow_PpathzoneTarget.cpp", []) + [
+    (r"(struct LINK \{[^\n]*\n    u8 unknown_0x0\[)0x10\]", r"\g<1>0x18]", 1)]
+TYPED_EDITS["new_1715f0/GoalFollowCrv_Update.cpp"] = TYPED_EDITS.get("new_1715f0/GoalFollowCrv_Update.cpp", []) + [
+    (r"(struct LINK \{\n    u8 unknown_0x0\[)0x10\];\n(    /\* 0x10 \*/ )s32 id;", r"\g<1>0x18];\n\2sptr id;", 1),
+    (r"unsigned func_001BD718\(QW, int, ", "unsigned func_001BD718(QW, sptr, ", 1), (r"\b(?:int|s32) id = 0;", "sptr id = 0;", 1)]
+TYPED_EDITS["new_1715f0/GoalFollowCrv_Steer.cpp"] = TYPED_EDITS.get("new_1715f0/GoalFollowCrv_Steer.cpp", []) + [
+    (r"\*\(LINKENTRY \*\*\)&unknown_0x14\[0x4C\]", "(LINKENTRY *)dle.next", 1)]
+TYPED_EDITS["unsorted/fun_00259b20.cpp"] = TYPED_EDITS.get("unsorted/fun_00259b20.cpp", []) + [
+    (r"u8 unknown_0x0\[0x10\];\n    s32 field_0x10;", "u8 unknown_0x0[0x18];\n    sptr field_0x10;", 1),
+    (r'extern "C" s32 func_00259B18', 'extern "C" sptr func_00259B18', 1), (r"s32 result = 0;", "sptr result = 0;", 1)]
+TYPED_EDITS["mpeg-memcard/UpdateMurray.cpp"] = TYPED_EDITS.get("mpeg-memcard/UpdateMurray.cpp", []) + [(r"int FAsegaGone\(int\);", "int FAsegaGone(sptr);", 1)]
+TYPED_EDITS["new_17dd70/fun_0017f550.cpp"] = TYPED_EDITS.get("new_17dd70/fun_0017f550.cpp", []) + [(r"s32 FAsegaGone\(s32\);", "s32 FAsegaGone(sptr);", 1)]
+
 # Views that derive a class from LO and leave XFM's fields as bytes (retail's 0x50 to 0xE0): XFM is 0x98 bytes past a host's LO, so the class's own first
 # field sat on the last two words of the world matrix.
 LO_VIEW_OF_XFM = re.compile(r"(struct \w+ : (?:public )?LO \{\n    u8 unknown_0x50\[)(?:0x90|0xE0 - 0x50)(\];)")
