@@ -82,6 +82,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sly2  # noqa: E402
 import width_debt  # noqa: E402
 import address_tables  # noqa: E402
+import c_views  # noqa: E402
 
 TYPES_HEADER = "include/types.h"
 NARROW_ADDRESS_INTEGERS = "typedef s32 sptr;\ntypedef u32 uptr;\n"
@@ -1197,6 +1198,10 @@ TYPED_EDITS["include/soview.h"] = TYPED_EDITS.get("include/soview.h", []) + [
 TYPED_EDITS["suv-end/SetSuvSuvs.cpp"] = TYPED_EDITS.get("suv-end/SetSuvSuvs.cpp", []) + [
     (r"emitb->pemitmesh = \(EMITMESH \*\)Alloc\(0x30\);", "emitb->pemitmesh = (EMITMESH *)Alloc(0x40);", 1),
 ]
+# A camera policy's C initialiser stores retail's vtable; the host's policies are C++ objects whose constructor has set their own.
+for _unit in ("cm-tn/InitCplcy.c", "tn-rip/InitCpman.c", "tn-rip/fun_00151208.c", "tn-rip/InitCplook.c", "tn-rip/fun_00151610.c", "tn-rip/fun_001518c8.c",
+              "tn-rip/fun_00150728.c", "tn/InitCptn.c"):
+    TYPED_EDITS[_unit] = TYPED_EDITS.get(_unit, []) + [(r"    \w+->vtable = D_\w+;\n", "", 1)]
 # The emitter's block is larger on a host than retail's 0x100 bytes: its allocations and its copy-on-write copies take its size.
 for _unit, _request in (("new_2584a8/LoadEmitterFromBrx.cpp", "allocreq"), ("new_258658/LoadExploFromBrx.cpp", "allocreq"),
                         ("suv-end/fun_002590f0.cpp", "request"), ("new_258658/PemitbEnsureEmitter.cpp", "request")):
@@ -1648,6 +1653,15 @@ def cplusplus_view(text):
     return "\n".join(output)
 
 
+def align_c_views(staged_root):
+    """Lay the headers' C views out as the host lays out the C++ classes (c_views.py); needs clang, without which nothing compiles anyway."""
+    try:
+        clang = width_debt.clang_executable()
+    except (OSError, RuntimeError, SystemExit):
+        return {}
+    return c_views.align_c_views(staged_root, clang, cplusplus_view) if clang else {}
+
+
 def class_offset_units(staged_root):
     """{relative file: source} of the generated class offset units, and the names of the structs they define."""
     include_dir = staged_root / "include"
@@ -1687,7 +1701,7 @@ def class_offset_units(staged_root):
                     continue
                 seen.add(member.group(2))
                 members.append((int(member.group(1), 16), member.group(2)))
-            if members:
+            if members or match.group(2):  # a class that adds no field still leads to its base's
                 blocks.append((match.group(1), match.group(2), members))
         if not blocks:
             continue
@@ -1697,6 +1711,7 @@ def class_offset_units(staged_root):
                 lines.append("extern const ClassOffsets g_offsets_%s __attribute__((weak));" % base)
         for name, base, members in blocks:
             lines.append("static const ClassOffsetEntry entries_%s[] = {" % name)
+            lines += [] if members else ["    {-1, 0, 0},  /* no field of its own */"]
             lines += ["    {0x%X, (int)offsetof(%s, %s), (int)sizeof(((%s *)0)->%s)}," % (retail, name, member, name, member) for retail, member in members]
             lines.append("};")
             lines.append("extern const ClassOffsets g_offsets_%s;" % name)
@@ -1706,6 +1721,44 @@ def class_offset_units(staged_root):
     return units, defined
 
 
+def first_parameters(sources, defined):
+    """{function: the classes of `defined` its definitions and declarations take a pointer to first, in the order they appear}."""
+    parameters = collections.defaultdict(list)
+    for match in re.finditer(r"\b(\w+)\s*\(\s*(?:struct\s+)?(\w+)\s*\*", sources):
+        if match.group(2) in defined and match.group(2) not in parameters[match.group(1)]:
+            parameters[match.group(1)].append(match.group(2))
+    return parameters
+
+
+def returned_classes(sources, defined):
+    """{function: the first class of `defined` a definition or declaration of it returns a pointer to}."""
+    returned = {}
+    for match in re.finditer(r"\b(\w+)\s*\*\s*(\w+)\s*\(", sources):
+        if match.group(1) in defined:
+            returned.setdefault(match.group(2), match.group(1))
+    return returned
+
+
+def refine_class_map(mapping, table_methods, parameters, bases):
+    """Move a table's class down to the one its own methods name. The slots class_offset_map_unit reads may hold an inherited method (an
+    explosion that is initialised as any transform), so a method that only this table holds decides: its object is the table's own class,
+    when that derives from the class found so far."""
+    def depth(name):
+        chain = []
+        while name and name not in chain:
+            chain.append(name)
+            name = bases.get(name)
+        return chain
+
+    holders = collections.Counter(method for methods in table_methods.values() for method in set(methods))
+    for table, current in list(mapping.items()):
+        named = set().union(*(parameters.get(method, ()) for method in table_methods.get(table, ()) if holders[method] == 1))
+        derived = {name for name in named if name != current and current in depth(name)}
+        deepest = max(derived, key=lambda name: (len(depth(name)), name), default=None)
+        if deepest is not None and derived <= set(depth(deepest)):  # two unrelated classes: neither is taken
+            mapping[table] = deepest
+
+
 def class_offset_map_unit(staged_root, defined):
     """The source of the table of vtable tables and the structs of their classes, or None."""
     source_text = {}
@@ -1713,26 +1766,32 @@ def class_offset_map_unit(staged_root, defined):
         if path.suffix in (".cpp", ".c") and not path.relative_to(staged_root / "src").parts[0] == "data":
             source_text[path] = path.read_text(errors="replace")
     joined = "\n".join(source_text.values())
+    parameters = first_parameters(joined, defined)
     mapping = {}
+    table_methods = {}
+    bases = {}
+    for header in sorted((staged_root / "include").glob("*.h")):
+        for match in CLASS_OFFSET_STRUCT.finditer(cplusplus_view(header.read_text(errors="replace"))):
+            if match.group(2):
+                bases[match.group(1)] = match.group(2)
     for path in sorted((staged_root / "src" / "data").glob("*.cpp")):
         for match in CLASS_OFFSET_TABLE.finditer(path.read_text(errors="replace")):
             items = [item.strip() for item in match.group(3).split(",")]
+            # a table may be followed by others in the same array: its own methods end at the first empty slot after the first
+            methods = [item.replace("(void *)", "").strip() for item in items[3::2]]
+            table_methods[match.group(1)] = methods[:methods.index("0")] if "0" in methods else methods
             for slot in CLASS_OFFSET_SLOTS:
                 if 2 * slot + 1 >= len(items):
                     break
                 function = items[2 * slot + 1].replace("(void *)", "").strip()
                 if not re.fullmatch(r"[A-Za-z_]\w*", function):
                     continue
-                found = None
-                for definition in re.finditer(r"\b%s\s*\(\s*(?:struct\s+)?(\w+)\s*\*" % re.escape(function), joined):
-                    if definition.group(1) in defined:
-                        found = definition.group(1)
-                        break
-                if found:
-                    mapping[match.group(1)] = found
+                if parameters.get(function):
+                    mapping[match.group(1)] = parameters[function][0]
                     break
     if not mapping:
         return None
+    refine_class_map(mapping, table_methods, parameters, bases)
     lines = [CLASS_OFFSET_PRELUDE]
     lines += ["extern void *%s[];" % table for table in sorted(mapping)]
     lines += ["extern const ClassOffsets g_offsets_%s __attribute__((weak));" % name for name in sorted(set(mapping.values()))]
@@ -1744,6 +1803,7 @@ def class_offset_map_unit(staged_root, defined):
     # the options that name their object through a target function (grf 0x2000): the struct the function returns, from its definition
     brx = staged_root / "src" / "data" / "brx.cpp"
     targets = {}
+    returned = returned_classes(joined, defined)
     if brx.is_file():
         for entry in re.finditer(r"(?:void \*|unsigned int )D_[0-9A-F]{8}\[10\] = \{(.*?)\};", brx.read_text(errors="replace")):
             words = [re.sub(r"\(void \*\)", "", word).strip() for word in entry.group(1).split(",")]
@@ -1754,10 +1814,8 @@ def class_offset_map_unit(staged_root, defined):
                     continue
             except ValueError:
                 continue
-            for definition in re.finditer(r"\b(?:struct\s+)?(\w+)\s*\*\s*%s\s*\(" % re.escape(words[9]), joined):
-                if definition.group(1) in defined:
-                    targets[words[9]] = definition.group(1)
-                    break
+            if words[9] in returned:
+                targets[words[9]] = returned[words[9]]
     lines += ["extern const ClassOffsets g_offsets_%s __attribute__((weak));" % name for name in sorted(set(targets.values()) - set(mapping.values()))]
     lines.append("struct TargetMapEntry { void (*function)(); const ClassOffsets *offsets; };")
     lines += ['extern "C" void %s() __attribute__((weak));' % name for name in sorted(targets)]
@@ -1977,6 +2035,7 @@ def stage(source, out, classified):
         (staged_root / "src" / OPTION_TABLE_FILE).write_text(option_unit)
         staged_data.append(OPTION_TABLE_FILE)
 
+    unit_rewrites["C views laid out as their class"] = sum(len(views) for views in align_c_views(staged_root).values())
     offset_units, offset_defined = class_offset_units(staged_root)
     for relative, text in offset_units.items():
         (staged_root / "src" / relative).write_text(text)
