@@ -254,7 +254,7 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 4)
                 --port ${CMAKE_CURRENT_SOURCE_DIR}
                 --runtime-includes ${CMAKE_CURRENT_BINARY_DIR}
                 --cxx ${CMAKE_CXX_COMPILER}
-                --cxxflags "${CMAKE_CXX_FLAGS}"
+                "--cxxflags=${CMAKE_CXX_FLAGS}"
         DEPENDS port_combine_decomp_host32 sly1_port_runtime
         COMMENT "Linking native 32-bit Sly with the SDL3 GS renderer")
 endif()
