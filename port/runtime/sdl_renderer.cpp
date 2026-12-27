@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sly's completed DMA packets feed OpenRAC's reusable GS direct renderer.
 #include "openrac/native_window.h"
+#include "sly1/projection.h"
 #include "openrac/native_gs.h"
 #include "openrac/guest.h"
 
@@ -1202,8 +1203,6 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
             // of the guest matrix, while leaving depth and W untouched. Flip
             // converted Y by default: GS screen coordinates start at the top,
             // whereas OpenGL's clip-space Y increases toward the top.
-            constexpr float kPs2ScreenToClipX = 4096.0f / 640.0f;
-            constexpr float kPs2ScreenToClipY = 4096.0f / 224.0f;
             float clip_x_scale = 1.0f;
             if (const char* setting = std::getenv(
                     "OPENRAC_SLY_WORLD_SCREEN_TO_CLIP_X_SCALE")) {
@@ -1213,15 +1212,7 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
                     parsed > 0.0f && parsed <= 4.0f)
                     clip_x_scale = parsed;
             }
-            for (std::size_t column = 0; column < 4; ++column) {
-                m[column * 4u] *= kPs2ScreenToClipX * clip_x_scale;
-                m[column * 4u + 1u] *= kPs2ScreenToClipY;
-            }
-            // The host draws a full frame, while the retail projection is
-            // scaled for one 224-line field. Map it across both fields by
-            // default; set the diagnostic scale to 1 to compare the former
-            // single-field mapping without changing game-space inputs.
-            float clip_y_scale = 0.5f;
+            float clip_y_scale = 1.0f;
             if (const char* setting = std::getenv(
                     "OPENRAC_SLY_WORLD_SCREEN_TO_CLIP_Y_SCALE")) {
                 char* end = nullptr;
@@ -1231,9 +1222,7 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
                     clip_y_scale = parsed;
             }
             const float clip_y_sign = screen_to_clip_y_flip ? -1.0f : 1.0f;
-            if (clip_y_scale != 1.0f || clip_y_sign < 0.0f)
-                for (std::size_t column = 0; column < 4; ++column)
-                    m[column * 4u + 1u] *= clip_y_scale * clip_y_sign;
+            sly1::field_to_clip(m, clip_x_scale, clip_y_scale, screen_to_clip_y_flip);
             static bool screen_to_clip_notice = false;
             if (!screen_to_clip_notice) {
                 screen_to_clip_notice = true;
@@ -1247,8 +1236,8 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
                              "[native sly screen-to-clip] enabled scope=%s request=%#010x scale_x=%g scale_y=%g logical_field=640x224 clip_x_scale=%g clip_y_scale=%g clip_y_sign=%g\n",
                              scope,
                              screen_to_clip_request,
-                             kPs2ScreenToClipX * clip_x_scale,
-                             kPs2ScreenToClipY * clip_y_scale,
+                             sly1::field_to_clip_x * clip_x_scale,
+                             sly1::field_to_clip_y * clip_y_scale,
                              clip_x_scale,
                              clip_y_scale,
                              clip_y_sign);
