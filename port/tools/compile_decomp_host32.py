@@ -3594,6 +3594,18 @@ def main(argv=None):
             if adapted.count(needle) != 1:
                 raise RuntimeError("expected one SetAnimationPlayerPadSelect implementation")
             adapted = adapted.replace(needle, repl, 1)
+            update = "void UpdateAnimationPlayer(AnimationPlayer* self, f32 dt)\n{"
+            if adapted.count(update) != 1:
+                raise RuntimeError("expected one UpdateAnimationPlayer implementation")
+            adapted = adapted.replace(update, update +
+                "\n    if (self->state24) sly1_native_trace_held_animation((u32)self, "
+                "(u32)self->anim, *(u32*)&self->time, *(u32*)&self->speed, "
+                "*(u32*)&self->delay, (u32)self->nextEventIndex, "
+                "*(u32*)&self->anim->length, (u32)self->anim->endMode, "
+                "*(u32*)&self->speedScale, *(u32*)&self->anim->speedScale, "
+                "*(u32*)&self->anim->out);", 1)
+            adapted = ('extern "C" void sly1_native_trace_held_animation('
+                       'u32,u32,u32,u32,u32,u32,u32,u32,u32,u32,u32);\n') + adapted
         elif rel.as_posix() == "main/curve_segment.cpp":
             # FindEarliestTimeWithinCurveLimits walks the PS2 EE's 8-byte vararg
             # slots by hand (__builtin_next_arg - 56, 8-byte steps). On native
@@ -3615,7 +3627,54 @@ def main(argv=None):
             adapted = adapted.replace(
                 "    **(f32**)((ap += 8) - 8) = best;\n}",
                 "    *__builtin_va_arg(ap, f32*) = best;\n    __builtin_va_end(ap);\n}")
+        if rel.as_posix() == "main/player_request.cpp":
+            request = "s32 AcceptPlayerRequest(Player* self, PlayerMessageRecord* msg)\n{"
+            if adapted.count(request) != 1:
+                raise RuntimeError("expected one player request handler")
+            adapted = adapted.replace(
+                request, request + "\n    sly1_native_trace_player_request("
+                "(u32)self, msg->kind, (u32)__builtin_return_address(0), self->state);", 1)
+            adapted = ('extern "C" void sly1_native_trace_player_request(unsigned int, int, '
+                       'unsigned int, int);\n' + adapted)
         if rel.as_posix() == "main/player.cpp":
+            # The retail comparison sorts target points by distance from
+            # the player. Its assembly uses two quadword loads and lengths.
+            stub = "ASM_FUNC(func_00178D18);"
+            declaration = "s32 CompareDistanceFromPlayer(TargetCandidate* a, TargetCandidate* b);"
+            if adapted.count(stub) != 1 or adapted.count(declaration) != 1:
+                raise RuntimeError("expected one target distance comparison")
+            adapted = adapted.replace(stub, "", 1)
+            adapted = adapted.replace(declaration, """
+s32 CompareDistanceFromPlayer(TargetCandidate* a, TargetCandidate* b)
+{
+    f32 pa[4], pb[4];
+    native_player_copy(pa, a->point, sizeof(pa));
+    native_player_copy(pb, b->point, sizeof(pb));
+    f32 ax = pa[0] - g_player->v140.x, ay = pa[1] - g_player->v140.y;
+    f32 az = pa[2] - g_player->v140.z;
+    f32 bx = pb[0] - g_player->v140.x, by = pb[1] - g_player->v140.y;
+    f32 bz = pb[2] - g_player->v140.z;
+    f32 da = __builtin_sqrtf(ax*ax + ay*ay + az*az);
+    f32 db = __builtin_sqrtf(bx*bx + by*by + bz*bz);
+    return da < db ? -1 : 1;
+}
+""", 1)
+            # Arc outputs may point into the 0x20-byte target candidate
+            # records, which only have word alignment on the host.
+            arc_outputs = """    if (vel != 0) {
+        Vu0::Q(*vel) = v;
+    }
+    if (pos != 0) {
+        *pos = p;
+    }
+    if (acc != 0) {
+        *acc = a;
+    }"""
+            if adapted.count(arc_outputs) != 1:
+                raise RuntimeError("expected one target arc output block")
+            adapted = adapted.replace(arc_outputs, """    if (vel != 0) native_player_copy(vel, &v1, sizeof(v1));
+    if (pos != 0) native_player_copy(pos, &p, sizeof(p));
+    if (acc != 0) native_player_copy(acc, &a, sizeof(a));""", 1)
             # Port-only entry shim for the forced-level pad fault. On that path
             # the retail ASM caller reaches ControlPlayer with arg2/arg3 swapped:
             # pad holds a float (~0.033, a dt) and dt holds the PadRecord pointer.
@@ -3884,6 +3943,21 @@ def main(argv=None):
             if adapted.count(old_cleanup) != 1:
                 raise RuntimeError("expected property-value cleanup loop")
             adapted = adapted.replace(old_cleanup, new_cleanup, 1)
+            # Blended curves use the same host callback ordering as the
+            # concrete position and weight curves below.
+            blend_signatures = (
+                ("EvaluateBlendedPositionCurve", "PositionCurveKind2* o", "Vec4*"),
+                ("EvaluateAngleBlendCurve", "AngleBlendWeightCurve* o", "f32*"),
+                ("EvaluateValueBlendCurve", "ValueBlendWeightCurve* o", "f32*"),
+            )
+            for function, object_type, output in blend_signatures:
+                old = (f"void {function}({object_type}, PlacedObject* cam, s32 c, "
+                       f"{output} out0, {output} out1, f32 dt, f32 scale)")
+                new = (f"void {function}({object_type}, PlacedObject* cam, f32 dt, f32 scale, "
+                       f"s32 c, {output} out0, {output} out1)")
+                if adapted.count(old) != 1:
+                    raise RuntimeError("expected one blended curve callback: " + function)
+                adapted = adapted.replace(old, new, 1)
             # The three concrete weight-curve methods are installed in a
             # WeightCurveEval table, whose host-call signature is
             # (curve, owner, key, scale, flags, outValue, outSlope). The EE
@@ -4300,6 +4374,14 @@ def main(argv=None):
                     raise RuntimeError("expected graph script body evaluation")
                 adapted = adapted.replace(selected_eval_body, eval_trace, 1)
         elif rel.as_posix() == "main/state_notifier.cpp":
+            # Position curves take key and scale before the mode and output
+            # pointers on the host. Rotation curves use a different order.
+            call = "src->vt->get(src, self, 0, &off, &spin, an->f14, an->f18);"
+            if adapted.count(call) != 1:
+                raise RuntimeError("expected one notifier position sample")
+            adapted = adapted.replace(call,
+                "((void (*)(NotifierSource*, StateNotifier*, f32, f32, s32, void*, Vec4*))"
+                "src->vt->get)(src, self, an->f14, an->f18, 0, &off, &spin);", 1)
             # Trace whether the Splash countdown notifier's per-frame update
             # runs. When primed (state 2, timerEnabled, timeLeft 0) it should
             # transition to state 6 / event 0x263. Env-gated host function.
@@ -5973,11 +6055,11 @@ void LoadEffectSpawner"""
                 'extern "C" void sly1_native_set_morph_vertex_count(u32);\n'
                 'extern "C" void sly1_native_bind_model_mesh(u32, u32);\n'
                 'extern "C" void sly1_native_trace_mesh_sources(u32, u32);\n'
-                'extern "C" void sly1_native_submit_model_part(u32, u32, u32);\n' + adapted
+                'extern "C" void sly1_native_submit_model_part(u32, u32, u32, u32);\n' + adapted
             )
             adapted = adapted.replace(
-                'extern "C" void sly1_native_submit_model_part(u32, u32, u32);\n',
-                'extern "C" void sly1_native_submit_model_part(u32, u32, u32);\n'
+                'extern "C" void sly1_native_submit_model_part(u32, u32, u32, u32);\n',
+                'extern "C" void sly1_native_submit_model_part(u32, u32, u32, u32);\n'
                 'extern "C" void sly1_native_trace_model_lighting(u32, u32, u32, u32, u32, u32, u32);\n',
                 1,
             )
@@ -6069,13 +6151,6 @@ void LoadEffectSpawner"""
                 "                sly1_native_bind_model_mesh((u32)strip, (u32)strip->addr[0]);\n",
                 1,
             )
-            needle = "    b.m = self->m;\n"
-            replacement = needle + (
-                "    sly1_native_submit_model_part((u32)self, (u32)g_currentWorld, (u32)g_camera);\n"
-            )
-            if adapted.count(needle) != 1:
-                raise RuntimeError("expected DrawModelPart matrix setup for native renderer")
-            adapted = adapted.replace(needle, replacement, 1)
             lighting_point = (
                 "    useCache = cache != 0 && (owner->cls->flags & 2) && owner->f410 != 0;\n"
             )
@@ -6083,6 +6158,8 @@ void LoadEffectSpawner"""
                 raise RuntimeError("expected DrawModelPart light-selection completion")
             adapted = adapted.replace(
                 lighting_point,
+                "    sly1_native_submit_model_part((u32)self, (u32)g_currentWorld, "
+                "(u32)g_camera, (u32)b.lightCount);\n"
                 "    sly1_native_trace_model_lighting((u32)self, (u32)b.mode, "
                 "(u32)b.lightCount, (u32)n300, (u32)n304, (u32)lights, (u32)part);\n" + lighting_point,
                 1,
@@ -6365,6 +6442,33 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
                 raise RuntimeError("expected camera value-tree lookup")
             adapted = adapted.replace(lookup, traced_lookup, 1)
         if rel.as_posix() == "main/placed_object.cpp":
+            # The pose slot has two C signatures because the EE passes floats
+            # separately. The turning collider places the time last in C.
+            pose_call = "        ((RotationAtFn)o->desc02()->m23)(o, t, &R, &w);"
+            if adapted.count(pose_call) != 1:
+                raise RuntimeError("expected one object frame rotation dispatch")
+            adapted = adapted.replace(
+                pose_call,
+                "        if (o->desc02()->m23 == (void*)GetTurningColliderPose) {\n"
+                "            GetTurningColliderPose((TurningCollider*)o, &R, &w, t);\n"
+                "        } else {\n" + pose_call + "\n        }",
+                1,
+            )
+            adapted = '#include "functions/turning_collider.h"\n' + adapted
+            # Spring and ramp profiles can live at word-aligned addresses.
+            for destination, source_arg in (("p20C", "value"), ("p210", "src"),
+                                            ("p214", "src"), ("p218", "src")):
+                old = f"    *(Quad16*)self->{destination} = *{source_arg};"
+                if adapted.count(old) != 1:
+                    raise RuntimeError("expected one spring store: " + destination)
+                adapted = adapted.replace(old,
+                    f"    native_animation_copy(self->{destination}, {source_arg}, 16);", 1)
+            for destination in ("p21C", "p220"):
+                old = f"    *(PackedRampProfile*)self->{destination} = *src;"
+                if adapted.count(old) != 1:
+                    raise RuntimeError("expected one ramp store: " + destination)
+                adapted = adapted.replace(old,
+                    f"    native_animation_copy(self->{destination}, src, 16);", 1)
             # Opt-in trace of QueuePlacedObjectModelParts: count objects and
             # parts entering the main model draw path (and how many are culled).
             adapted = ('extern "C" void sly1_native_trace_model_parts_enter(u32, u32, u32);\n'
@@ -6554,6 +6658,64 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
             adapted = ('extern "C" void openrac_native_window_frame_complete();\n' +
                        adapted)
         if rel.as_posix() == "main/turning_collider.cpp":
+            # Observe the probe query at its source when diagnosing missing
+            # ground contacts. Preserve the query's single evaluation.
+            probe_query = ("        if (CollectColliderSpansInTree(obj, filter, &self->v140, "
+                           "(void*)self->probeVertex, 1, &span) > 0 && span.time[0] > 0.0f) {")
+            if adapted.count(probe_query) != 1:
+                raise RuntimeError("expected one turning-collider probe query")
+            adapted = adapted.replace(
+                probe_query,
+                "        s32 probeHits = CollectColliderSpansInTree(obj, filter, &self->v140, "
+                "(void*)self->probeVertex, 1, &span);\n"
+                "        sly1_native_trace_probe((u32)self, (u32)obj, probeHits, "
+                "probeHits > 0 ? span.time[0] : 0.0f, "
+                "probeHits > 0 ? span.spanKind : -1, "
+                "probeHits > 0 ? ((Vec4*)&span.q[2])->z : 0.0f);\n"
+                "        if (probeHits > 0 && span.time[0] > 0.0f) {",
+                1,
+            )
+            adapted = ('extern "C" void sly1_native_trace_probe(unsigned int, unsigned int, int, float, int, float);\n'
+                       + adapted)
+            for old_call in (
+                "CreatePooledContact(self, obj, (void*)self->probeVertex, &span.q[2], d0, 1, (void*)self->probeVertex, span.face50, out)",
+                "CreatePooledContact(obj, self, (void*)self->probeVertex, &span.q[2], d1, 4, 0, (void*)self->probeVertex, out)",
+            ):
+                if adapted.count(old_call) != 1:
+                    raise RuntimeError("expected one probe contact creation")
+                adapted = adapted.replace(
+                    old_call + ";",
+                    "PooledContact* created = " + old_call + ";\n"
+                    "                sly1_native_trace_created((u32)self, (u32)created, self->probeVertex);",
+                    1,
+                )
+            adapted = ('extern "C" void sly1_native_trace_created(unsigned int, unsigned int, int);\n'
+                       + adapted)
+            ground_test = ("            if (((s32 (*)(TurningCollider*, BodyContact*, s32))"
+                           "self->desc06()->m56)(self, c, j) != 0) {")
+            if adapted.count(ground_test) != 1:
+                raise RuntimeError("expected one turning-collider ground test")
+            adapted = adapted.replace(
+                ground_test,
+                "            s32 isGround = ((s32 (*)(TurningCollider*, BodyContact*, s32))"
+                "self->desc06()->m56)(self, c, j);\n"
+                "            sly1_native_trace_ground((u32)self, (u32)c, j, isGround, "
+                "self->probeVertex);\n"
+                "            if (isGround != 0) {",
+                1,
+            )
+            adapted = ('extern "C" void sly1_native_trace_ground(unsigned int, unsigned int, int, int, int);\n'
+                       + adapted)
+            height_test = "                if (h < bestHeight) {"
+            if adapted.count(height_test) != 1:
+                raise RuntimeError("expected one ground contact height comparison")
+            adapted = adapted.replace(
+                height_test,
+                "                sly1_native_trace_height((u32)self, h, bestHeight);\n" + height_test,
+                1,
+            )
+            adapted = ('extern "C" void sly1_native_trace_height(unsigned int, float, float);\n'
+                       + adapted)
             # GetTurningColliderPose allows the matrix output to be omitted
             # when the caller only needs its angular velocity. Preserve that
             # optional-output contract in the host-native translation.
@@ -6568,6 +6730,17 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
                 1,
             )
         if rel.as_posix() == "main/player.cpp":
+            collect_ground = "    CollectTurningColliderContacts(self);"
+            if adapted.count(collect_ground) != 1:
+                raise RuntimeError("expected one player ground collection")
+            adapted = adapted.replace(
+                collect_ground,
+                collect_ground + "\n    sly1_native_trace_player_ground_result("
+                "(u32)self, self->state, self->groundContact);",
+                1,
+            )
+            adapted = ('extern "C" void sly1_native_trace_player_ground_result(unsigned int, int, int);\n'
+                       + adapted)
             # TargetHit outputs can point into a packed game frame record.
             # EE stores tolerated that layout; the host's vector assignment
             # otherwise becomes an aligned MOVAPS and faults on 4-byte alignment.
@@ -6612,6 +6785,488 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
                 "    __builtin_memcpy((void*)&self->contactQuads[1], (const u8*)s2 + 16, 16);",
                 1,
             )
+        if rel.as_posix() == "main/oscillator.cpp":
+            # Oscillator outputs can be embedded in word-aligned records.
+            changes = [
+                ("    Vu0::Vec pos = Vu0::Vec::Of(*in);",
+                 "    Vec4 aligned_input; native_oscillator_copy(&aligned_input, in, 16);\n"
+                 "    Vu0::Vec pos = Vu0::Vec::Of(aligned_input);"),
+                ("        Vu0::Q(*outA) = pos.q;",
+                 "        native_oscillator_copy(outA, &pos.q, 16);"),
+                ("        Vu0::Q(*outB) = other.q;",
+                 "        native_oscillator_copy(outB, &other.q, 16);"),
+                ("            Vu0::Set(t, Vu0::Add(Vu0::Q(*in), Vu0::Q(deltas[k])));",
+                 "            Vec4 input_copy, delta_copy;\n"
+                 "            native_oscillator_copy(&input_copy, in, 16);\n"
+                 "            native_oscillator_copy(&delta_copy, (char*)deltas + k * 16, 16);\n"
+                 "            Vu0::Set(t, Vu0::Add(Vu0::Q(input_copy), Vu0::Q(delta_copy)));"),
+                ("            Vu0::Q(outDeltas[k]) = Vu0::Sub(Vu0::Q(t), pos.q);",
+                 "            u128 delta = Vu0::Sub(Vu0::Q(t), pos.q);\n"
+                 "            native_oscillator_copy((char*)outDeltas + k * 16, &delta, 16);"),
+            ]
+            for old, new in changes:
+                if adapted.count(old) != 1:
+                    raise RuntimeError("expected one oscillator adaptation: " + old)
+                adapted = adapted.replace(old, new, 1)
+            adapted = ("static __attribute__((noinline, noipa)) void native_oscillator_copy("
+                       "void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }\n"
+                       + adapted)
+        if rel.as_posix() == "main/effect.cpp":
+            # The retail initializer is assembly-only. Its quadword
+            # transfers initialize the placement and scale curve, then
+            # enlarge the owner's radius when the effect lies outside it.
+            stub = "ASM_FUNC(func_0019EB28);"
+            if adapted.count(stub) != 1:
+                raise RuntimeError("expected one effect initializer")
+            adapted = adapted.replace(stub, """
+static __attribute__((noinline, noipa)) void native_effect_copy(
+    void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }
+extern "C" void sly1_native_trace_effect_target(unsigned, unsigned, unsigned);
+
+void InitEffect(Effect* self, void* pos, f32 scale, s32 flags)
+{
+    static const f32 curve[4] = { 1.0f, 1.666667f, -2.666667f, 0.0f };
+    static const f32 identity[12] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
+    self->start = g_gameTime;
+    self->life = 1.0f;
+    if ((u32)flags >= 0x02000000u)
+        sly1_native_trace_effect_target((u32)self->kind, (u32)flags,
+                                        (u32)__builtin_return_address(0));
+    self->target = (Collider*)flags;
+    self->m30[0] = scale;
+    native_effect_copy(&self->q40, curve, sizeof(curve));
+    native_effect_copy(self->rotation, identity, sizeof(identity));
+    native_effect_copy(&self->pos, pos, 16);
+    native_effect_copy(&self->prevPos, pos, 16);
+    EffectOwner* owner = self->owner;
+    f32 point[4];
+    native_effect_copy(point, pos, sizeof(point));
+    f32 x = point[0] - owner->v140.x;
+    f32 y = point[1] - owner->v140.y;
+    f32 z = point[2] - owner->v140.z;
+    f32 distance = __builtin_sqrtf(x*x + y*y + z*z);
+    if (owner->f2A4 < distance) {
+        owner->f2A4 = distance;
+        owner->boundRadius = distance;
+        owner->radius3CC = distance;
+        owner->radius3D0 = distance;
+    }
+}
+""", 1)
+            draw = "s32 DrawEffectAt(Effect* self, Camera* cam, Vec4* pos, f32 (*rot)[4])\n{"
+            if adapted.count(draw) != 1:
+                raise RuntimeError("expected one effect draw helper")
+            adapted = adapted.replace(draw, draw + """
+    Vec4 aligned_position;
+    native_effect_copy(&aligned_position, pos, sizeof(aligned_position));
+    pos = &aligned_position;
+""", 1)
+        if rel.as_posix() == "main/camera.cpp":
+            # Mat4 has four-byte alignment. The host compiler may emit
+            # aligned SSE loads for Mat4A references passed to MultiplyMatrices.
+            call = "    Mat4A r = MultiplyMatrices(*(Mat4A*)c, *(Mat4A*)&v);"
+            if adapted.count(call) != 1:
+                raise RuntimeError("expected one camera matrix multiplication")
+            adapted = adapted.replace(call,
+                "    Mat4A projection, view;\n"
+                "    __builtin_memcpy(&projection, c, sizeof(projection));\n"
+                "    __builtin_memcpy(&view, &v, sizeof(view));\n"
+                "    Mat4A r = MultiplyMatrices(projection, view);", 1)
+        if rel.as_posix() == "main/collider.cpp":
+            solve_entry = "    GroupSolveContact** contacts = (GroupSolveContact**)list;"
+            if adapted.count(solve_entry) != 1:
+                raise RuntimeError("expected one group contact solver")
+            adapted = adapted.replace(solve_entry, solve_entry + """
+    for (s32 native_i = sly1_native_trace_contact_group((void**)parts, nParts) ? 0 : n;
+         native_i < n; ++native_i) {
+        GroupSolveContact* c = contacts[native_i];
+        sly1_native_trace_contact((u32)c->end[0].body, (u32)c->end[1].body,
+            (u32)c->end[0].part, (u32)c->end[1].part, c->kind, c->depth,
+            Vu0::ToFloatZ(Vu0::Q(c->normal)),
+            Vu0::ToFloatMoved(Vu0::Dot(Vu0::Q(c->relVel), Vu0::Q(c->normal))), dt, flags);
+    }""", 1)
+            adapted = ('extern "C" int sly1_native_trace_contact_group(void**, int);\n'
+                       'extern "C" void sly1_native_trace_contact(unsigned int, unsigned int, '
+                       'unsigned int, unsigned int, int, float, float, float, float, int);\n' + adapted)
+            for signature, field in (
+                ("void ApplyColliderPendingImpulse(Collider* self, s32 moved)", "v490"),
+                ("void ApplyColliderPendingImpulseHalfStep(Collider* self, s32 flag)", "v490"),
+            ):
+                entry = signature + "\n{"
+                if adapted.count(entry) != 1:
+                    raise RuntimeError("expected one " + signature)
+                adapted = adapted.replace(entry, entry +
+                    "\n    sly1_native_trace_velocity((u32)self, " +
+                    "Vu0::ToFloatZ(Vu0::Q(self->" + field + ")), " +
+                    "(u32)__builtin_return_address(0), 1);", 1)
+            adapted = ('extern "C" void sly1_native_trace_velocity(unsigned int, float, '
+                       'unsigned int, int);\n' + adapted)
+            # StepCollider passes its temporary to a Vec4 writer. The
+            # matching source declares Vec4U, whose host stack slot lacks
+            # the alignment required by the SSE store in that writer.
+            local = "void StepCollider(Collider* self, f32 t)\n{\n    Vec4U local;"
+            if adapted.count(local) != 1:
+                raise RuntimeError("expected one StepCollider temporary")
+            adapted = adapted.replace(local,
+                "void StepCollider(Collider* self, f32 t)\n{\n    Vec4 local;", 1)
+        if rel.as_posix() == "main/curve_segment.cpp":
+            # Curve output buffers can be four-byte aligned. Stage each
+            # vector store through an aligned local before copying bytes.
+            begin = adapted.index("void EvaluateHermiteVectorSegment(")
+            end = adapted.index("\n}", begin) + 2
+            segment = adapted[begin:end]
+            for output in ("pos", "vel", "acc"):
+                pattern = r"Vu0::Q\(\*" + output + r"\) = ([^;]+);"
+                def aligned_store(match, name=output):
+                    return ("{ Vec4 native_value; Vu0::Q(native_value) = " +
+                            match.group(1) + "; __builtin_memcpy(" + name +
+                            ", &native_value, sizeof(native_value)); }")
+                segment, count = re.subn(pattern, aligned_store, segment)
+                if not count:
+                    raise RuntimeError("expected Hermite output " + output)
+            adapted = adapted[:begin] + segment + adapted[end:]
+        if rel.as_posix() == "main/target_follower.cpp":
+            # ConvertPositionToWorld writes a quadword even though this
+            # caller's retail temporary is described as a three-float Vec3.
+            local = "void PlaceTargetFollowerOnFollowed(TargetFollower* self) {\n    Vec3 v;"
+            if adapted.count(local) != 1:
+                raise RuntimeError("expected one target follower temporary")
+            adapted = adapted.replace(local,
+                "void PlaceTargetFollowerOnFollowed(TargetFollower* self) {\n    Vec4 v;", 1)
+        if rel.as_posix() == "main/collider.cpp":
+            # Constraint callers can pass word-aligned retail stack vectors.
+            # Stage aligned copies before the SIMD implementation and retain
+            # aliases between input, output and remainder.
+            rotation = ("    self->rot.r[0] = src->r[0];\n"
+                        "    self->rot.r[1] = src->r[1];\n"
+                        "    self->rot.r[2] = src->r[2];")
+            if adapted.count(rotation) != 1:
+                raise RuntimeError("expected one collider rotation copy")
+            adapted = adapted.replace(rotation,
+                "    native_constraint_copy(&self->rot, src, sizeof(Mat3));", 1)
+            signature = "void ConstrainVectorByAnchor(VectorConstraint* c, Vec4* in, Vec4* out, Vec4* rem)"
+            if adapted.count(signature) != 1:
+                raise RuntimeError("expected one vector constraint")
+            begin = adapted.index(signature)
+            end = adapted.index("\n}", begin) + 2
+            body = adapted[begin:end].replace(signature,
+                "static void native_ConstrainVectorByAnchor(VectorConstraint* c, Vec4* in, Vec4* out, Vec4* rem)", 1)
+            wrapper = """
+void ConstrainVectorByAnchor(VectorConstraint* c, Vec4* in, Vec4* out, Vec4* rem)
+{
+    VectorConstraint constraint;
+    Vec4 input, output, remainder;
+    native_constraint_copy(&constraint, c, sizeof(constraint));
+    native_constraint_copy(&input, in, sizeof(input));
+    Vec4* dst = out == 0 ? 0 : out == in ? &input : &output;
+    Vec4* rest = rem == 0 ? 0 : rem == in ? &input : rem == out ? dst : &remainder;
+    native_ConstrainVectorByAnchor(&constraint, &input, dst, rest);
+    if (out == in || rem == in) native_constraint_copy(in, &input, sizeof(input));
+    if (out != 0 && out != in) native_constraint_copy(out, dst, sizeof(output));
+    if (rem != 0 && rem != in && rem != out) native_constraint_copy(rem, rest, sizeof(remainder));
+}
+"""
+            adapted = (adapted[:begin] + body + wrapper + adapted[end:])
+            adapted = ("static __attribute__((noinline, noipa)) void native_constraint_copy("
+                       "void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }\n"
+                       + adapted)
+        if rel.as_posix() == "main/zone_collider.cpp":
+            # Span buffers can be embedded in word-aligned caller records.
+            signature = ("s32 CollectTreeNodeSpans(TreeNode03* root, Vec4* a, Vec4* b, "
+                         "s32* groups, s32 max, ColliderSpan* spans)")
+            if adapted.count(signature) != 1:
+                raise RuntimeError("expected one tree span collector")
+            begin = adapted.index(signature)
+            end = adapted.index("\n}", begin) + 2
+            body = adapted[begin:end].replace(signature,
+                signature.replace("s32 CollectTreeNodeSpans", "static s32 native_CollectTreeNodeSpans"), 1)
+            wrapper = """
+s32 CollectTreeNodeSpans(TreeNode03* root, Vec4* a, Vec4* b, s32* groups, s32 max, ColliderSpan* spans)
+{
+    Vec4 va, vb;
+    native_tree_copy(&va, a, sizeof(va));
+    native_tree_copy(&vb, b, sizeof(vb));
+    if (((u32)spans & 15u) == 0 || max <= 0)
+        return native_CollectTreeNodeSpans(root, &va, &vb, groups, max, spans);
+    void* storage = __builtin_alloca((unsigned)max * sizeof(ColliderSpan) + 15);
+    ColliderSpan* aligned = (ColliderSpan*)(((u32)storage + 15u) & ~15u);
+    s32 count = native_CollectTreeNodeSpans(root, &va, &vb, groups, max, aligned);
+    if (count > 0) native_tree_copy(spans, aligned, count * sizeof(ColliderSpan));
+    return count;
+}
+"""
+            adapted = adapted[:begin] + body + wrapper + adapted[end:]
+            adapted = ("static __attribute__((noinline, noipa)) void native_tree_copy("
+                       "void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }\n"
+                       + adapted)
+        if rel.as_posix() == "main/object_properties.cpp":
+            # Script destinations may be word-aligned stack values.
+            for old, new in (
+                ("*(Mat3*)d = *(Mat3*)q.p;", "native_property_copy(d, q.p, sizeof(Mat3));"),
+                ("*(Quad16*)d = *(Quad16*)q.p;", "native_property_copy(d, q.p, sizeof(Quad16));"),
+            ):
+                if adapted.count(old) != 1:
+                    raise RuntimeError("expected one script argument copy: " + old)
+                adapted = adapted.replace(old, new, 1)
+            adapted = ("static __attribute__((noinline, noipa)) void native_property_copy("
+                       "void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }\n"
+                       + adapted)
+        if rel.as_posix() == "main/warp_menu.cpp":
+            # Script and player callbacks can supply word-aligned targets.
+            signature = ("s32 ComputeBallisticLaunchVelocity(f32 angle, Vec4* from, "
+                         "Vec4* to, Vec4* out, u8* rec)\n{")
+            if adapted.count(signature) != 1:
+                raise RuntimeError("expected one ballistic launch helper")
+            begin = adapted.index(signature)
+            end = adapted.index("\n}", begin) + 2
+            body = adapted[begin:end]
+            body = body.replace(signature, signature + """
+    Vec4 aligned_from, aligned_to, aligned_out;
+    native_ballistic_copy(&aligned_from, from, sizeof(Vec4));
+    native_ballistic_copy(&aligned_to, to, sizeof(Vec4));
+    Vec4* result = out;
+    from = &aligned_from;
+    to = &aligned_to;
+    out = &aligned_out;
+""", 1)
+            if body.count("    return 1;") != 1:
+                raise RuntimeError("expected one successful ballistic return")
+            body = body.replace("    return 1;",
+                "    native_ballistic_copy(result, out, sizeof(Vec4));\n    return 1;", 1)
+            adapted = adapted[:begin] + body + adapted[end:]
+            adapted = ("static __attribute__((noinline, noipa)) void native_ballistic_copy("
+                       "void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }\n"
+                       + adapted)
+        if rel.as_posix() == "main/placed_object.cpp":
+            velocity_entry = "void SetPlacedObjectVelocity(PlacedObject* self, Vec4* src)\n{"
+            if adapted.count(velocity_entry) != 1:
+                raise RuntimeError("expected one velocity setter")
+            adapted = adapted.replace(velocity_entry, velocity_entry +
+                "\n    float native_trace_z; __builtin_memcpy(&native_trace_z, "
+                "((const char*)src) + 8, 4); "
+                "sly1_native_trace_velocity((u32)self, native_trace_z, "
+                "(u32)__builtin_return_address(0), 0);", 1)
+            adapted = ('extern "C" void sly1_native_trace_velocity(unsigned int, float, '
+                       'unsigned int, int);\n' + adapted)
+            signature = ("void TransformDirectionBetweenFrames(PlacedObject* from, "
+                         "PlacedObject* to, Vec4* in, Vec4* out)")
+            if adapted.count(signature + "\n{") != 1:
+                raise RuntimeError("expected one direction transform")
+            begin = adapted.index(signature + "\n{")
+            end = adapted.index("\n}", begin) + 2
+            body = adapted[begin:end].replace(signature,
+                signature.replace("void TransformDirectionBetweenFrames",
+                                  "static void native_TransformDirectionBetweenFrames"), 1)
+            wrapper = """
+void TransformDirectionBetweenFrames(PlacedObject* from, PlacedObject* to, Vec4* in, Vec4* out)
+{
+    Vec4 input, output;
+    native_animation_copy(&input, in, sizeof(input));
+    native_TransformDirectionBetweenFrames(from, to, &input, &output);
+    native_animation_copy(out, &output, sizeof(output));
+}
+"""
+            adapted = adapted[:begin] + body + wrapper + adapted[end:]
+            signature = ("void TransformRotationBetweenFrames(PlacedObject* from, "
+                         "PlacedObject* to, Mat3* in, Mat3* out)")
+            if adapted.count(signature + "\n{") != 1:
+                raise RuntimeError("expected one rotation transform")
+            begin = adapted.index(signature + "\n{")
+            end = adapted.index("\n}", begin) + 2
+            body = adapted[begin:end].replace(signature,
+                signature.replace("void TransformRotationBetweenFrames",
+                                  "static void native_TransformRotationBetweenFrames"), 1)
+            wrapper = """
+void TransformRotationBetweenFrames(PlacedObject* from, PlacedObject* to, Mat3* in, Mat3* out)
+{
+    Mat3 input, output;
+    native_animation_copy(&input, in, sizeof(input));
+    native_TransformRotationBetweenFrames(from, to, &input, &output);
+    native_animation_copy(out, &output, sizeof(output));
+}
+"""
+            adapted = adapted[:begin] + body + wrapper + adapted[end:]
+            # Collider and animation callbacks can pass word-aligned vectors.
+            for setter in ("SetPlacedObjectVelocity", "SetPlacedObjectSpin"):
+                signature = f"void {setter}(PlacedObject* self, Vec4* src)\n{{"
+                if adapted.count(signature) != 1:
+                    raise RuntimeError("expected one vector setter: " + setter)
+                adapted = adapted.replace(signature, signature +
+                    "\n    Vec4 aligned_src; native_animation_copy(&aligned_src, src, sizeof(aligned_src));"
+                    "\n    src = &aligned_src;", 1)
+            # The animation property table specifies 1.0 at offset 0x7C.
+            # The host default application leaves this field zero, so
+            # restore the declared default before loading stream properties.
+            init = "void InitAnimation(Animation* self)\n{\n    InitObject(self);"
+            if adapted.count(init) != 1:
+                raise RuntimeError("expected one animation initializer")
+            adapted = adapted.replace(init,
+                "void InitAnimation(Animation* self)\n{\n"
+                "    InitObject(self);\n    self->speedScale = 1.0f;", 1)
+            create = "void CreateAnimationPlayer(Animation* self, BaseObject* alt, s32 npairs, TargetBinding* pairs, s32 flags, AnimationPlayer** out, f32 fa, f32 fb)\n{"
+            if adapted.count(create) != 1:
+                raise RuntimeError("expected one animation player constructor")
+            adapted = adapted.replace(create, create +
+                "\n    sly1_native_trace_animation_init((u32)self, (u32)self->desc->id, "
+                "*(u32*)&self->speedScale, *(u32*)&self->out, *(u32*)&fb);", 1)
+            adapted = ('extern "C" void sly1_native_trace_animation_init('
+                       'u32,u32,u32,u32,u32);\n') + adapted
+            for stage, marker in (
+                (1000, "    self->out = 1.0f;\n}"),
+                (1001, "    ReadPropertyRecords(self, other);\n}"),
+            ):
+                if adapted.count(marker) != 1:
+                    raise RuntimeError("expected animation initialization marker")
+                adapted = adapted.replace(marker, marker[:-2] +
+                    f"\n    sly1_native_trace_animation_init((u32)self, {stage}, "
+                    "*(u32*)&self->speedScale, *(u32*)&self->out, 0);\n}", 1)
+            # Animation output arrays may originate in four-byte-aligned
+            # retail storage. Avoid aligned SSE stores through Vec4 pointers.
+            begin = adapted.index("void SampleAnimationFrameChain(")
+            end = adapted.index("\n}", begin) + 2
+            segment = adapted[begin:end]
+            # Rotation curves place the integer mode and output pointers
+            # before the floating-point arguments on the host ABI.
+            rotation = "(*(PoseSampleFn*)*(void**)b)(b, o, t, s, 0, &R, &w);"
+            if segment.count(rotation) != 1:
+                raise RuntimeError("expected one blended rotation sample")
+            segment = segment.replace(rotation,
+                "((RotationCurve*)b)->vt->eval((RotationCurve*)b, o, 0, &R, &w, t, s);", 1)
+            for name, value in (("pos", "P"), ("rot", "M"), ("vel", "V"), ("spin", "W")):
+                assignment = f"{name}[k] = {value};"
+                if segment.count(assignment) != 1:
+                    raise RuntimeError("expected animation output " + name)
+                segment = segment.replace(assignment,
+                    f"native_animation_copy((char*){name} + k * sizeof({value}), &{value}, sizeof({value}));")
+            adapted = adapted[:begin] + segment + adapted[end:]
+            adapted = ("static __attribute__((noinline, noipa)) void native_animation_copy("
+                       "void* dst, const void* src, unsigned size) { __builtin_memcpy(dst, src, size); }\n"
+                       + adapted)
+            for field in ("v50", "v70"):
+                assignment = f"self->aimAttachment->{field} = *src;"
+                if assignment in adapted:
+                    adapted = adapted.replace(assignment,
+                        f"native_animation_copy(&self->aimAttachment->{field}, src, 16);")
+        if rel.as_posix() == "main/turning_collider.cpp":
+            # The probe matrix is passed as Quad16 rows to an SSE reader.
+            local = "    Mat4 world;"
+            if adapted.count(local) != 1:
+                raise RuntimeError("expected one turning collider matrix")
+            adapted = adapted.replace(local, "    Mat4A world;", 1)
+        if rel.as_posix() == "main/pose_source.cpp":
+            # EvaluateAxisCurves copies a whole Vec4 into outValues.
+            # The scale evaluator's three-float local leaves no room for w.
+            local = ("    Vec3 result;\n"
+                     "    EvaluateAxisCurves(self->axis, second, third, &self->base,")
+            if adapted.count(local) != 1:
+                raise RuntimeError("expected one axis scale temporary")
+            adapted = adapted.replace(local, local.replace("Vec3 result", "Vec4 result"), 1)
+        if rel.as_posix() == "main/group_marker.cpp":
+            # Deferred requests can be constructed on a four-byte-aligned
+            # stack. Copy their bytes without assuming SIMD alignment.
+            copy = "*cur = *src;"
+            if adapted.count(copy) != 1:
+                raise RuntimeError("expected one deferred request copy")
+            adapted = adapted.replace(copy, "native_request_copy(cur, src, sizeof(*src));", 1)
+            adapted = ("static __attribute__((noinline, noipa)) void native_request_copy("
+                       "void* dst, const void* src, unsigned size) { __builtin_memcpy(dst, src, size); }\n"
+                       + adapted)
+        if rel.as_posix() == "main/matrix.cpp":
+            # Scale transforms can be written into word-aligned records.
+            scale = "    *out = MultiplyMatrices(frame, step);"
+            if adapted.count(scale) != 1:
+                raise RuntimeError("expected one scale transform result")
+            adapted = adapted.replace(scale,
+                "    Mat4A native_result = MultiplyMatrices(frame, step);\n"
+                "    native_matrix_copy(out, &native_result, sizeof(native_result));", 1)
+            # Rigid transforms accept void pointers into four-byte-aligned
+            # records. Keep SSE loads and stores on aligned local copies.
+            signature = "void InvertRigidTransform(void* a, void* b, Quad16* out)\n{"
+            replacement = (
+                "void InvertRigidTransform(void* input_pos, void* input_rot, Quad16* output)\n{\n"
+                "    Quad16 native_pos; Vu0::Rows native_rot; Quad16 native_out[4];\n"
+                "    native_matrix_copy(&native_pos, input_pos, sizeof(native_pos));\n"
+                "    native_matrix_copy(&native_rot, input_rot, sizeof(native_rot));\n"
+                "    void* a = &native_pos; void* b = &native_rot; Quad16* out = native_out;")
+            if adapted.count(signature) != 1:
+                raise RuntimeError("expected one rigid transform")
+            adapted = adapted.replace(signature, replacement, 1)
+            end = adapted.index("\n}", adapted.index(replacement))
+            adapted = adapted[:end] + "\n    native_matrix_copy(output, native_out, sizeof(native_out));" + adapted[end:]
+            adapted = ("static __attribute__((noinline, noipa)) void native_matrix_copy("
+                       "void* dst, const void* src, unsigned size) { __builtin_memcpy(dst, src, size); }\n"
+                       + adapted)
+        if rel.as_posix() == "main/heap.cpp":
+            # Host callers pass word-aligned stack records to CopyQuadwords.
+            # A packed byte representation preserves each 16-byte copy.
+            quad = "typedef u64 Q18D780 __attribute__((mode(TI)));"
+            if adapted.count(quad) != 1:
+                raise RuntimeError("expected one quadword copy type")
+            adapted = adapted.replace(quad,
+                "struct __attribute__((packed, aligned(1))) Q18D780 { unsigned char bytes[16]; };", 1)
+        if rel.as_posix() == "main/player.cpp":
+            # Target hits are also passed in word-aligned caller records.
+            copy = "        out->q1 = self->v140;"
+            if adapted.count(copy) != 1:
+                raise RuntimeError("expected one default target hit")
+            adapted = adapted.replace(copy,
+                "        native_player_copy((char*)out + 16, &self->v140, sizeof(Vec4));", 1)
+            adapted = adapted.replace(
+                "__builtin_memcpy((void*)out, (const void*)&hit, sizeof(hit));",
+                "native_player_copy(out, &hit, sizeof(hit));")
+            adapted = ("static __attribute__((noinline, noipa)) void native_player_copy("
+                       "void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }\n"
+                       + adapted)
+            # ComputeObjectMotionInFrame writes a Vec4 to the spin output.
+            local = "void UpdatePlayerState0(Player* self)\n{\n    Vec3 loc;"
+            if adapted.count(local) != 1:
+                raise RuntimeError("expected one player state zero temporary")
+            adapted = adapted.replace(local, local.replace("Vec3 loc", "Vec4 loc"), 1)
+        if rel.as_posix() == "main/world.cpp":
+            # Holds are reference counted, so tracing flag changes alone
+            # misses acquisitions and releases while the count stays nonzero.
+            for name, operation in (("AcquirePadSelectFlag", 1), ("ReleasePadSelectFlag", 2)):
+                signature = f"void {name}(World* "
+                begin = adapted.index(signature)
+                brace = adapted.index("{", begin)
+                variable = "a0" if operation == 1 else "self"
+                adapted = (adapted[:brace + 1] +
+                    f"\n    native_trace_pad_hold({operation}, (u32){variable}, "
+                    f"(u32){variable}->padSelectHolds, (u32)__builtin_return_address(0));" +
+                    adapted[brace + 1:])
+            adapted = ('extern "C" void native_trace_pad_hold(u32,u32,u32,u32);\n' + adapted)
+        # EE floating arguments use a separate register sequence. These
+        # callbacks spell the EE argument order explicitly in the matching
+        # source, so normalize them to the host C++ function signature.
+        callback_rewrites = {
+            "main/effect_spawner.cpp": [
+                ("    ScreenFillPacket f;", "    alignas(16) ScreenFillPacket f;"),
+                ("typedef void (*EffectStartFn)(Effect* self, void* a, s32 z, f32 f);",
+                 "typedef void (*EffectStartFn)(Effect* self, void* a, f32 f, s32 z);"),
+                ("(e, at, 0, size)", "(e, at, size, 0)"),
+                ("(o, a0, 0, f)", "(o, a0, f, 0)"),
+                ("typedef void (*F0)(Effect*, Quad16*, s32, f32);",
+                 "typedef void (*F0)(Effect*, Quad16*, f32, s32);"),
+                ("(*(F0*)cls)(it, s1, c->found2, f);",
+                 "(*(F0*)cls)(it, s1, f, c->found2);"),
+                ("typedef void (*F1)(f32, EffectOwner*, void*, s32);",
+                 "typedef void (*F1)(EffectOwner*, void*, f32, s32);"),
+                ("fn(it->m30[0] * 0.5f, o, &it->pos, 0);",
+                 "fn(o, &it->pos, it->m30[0] * 0.5f, 0);"),
+            ],
+            "main/state_notifier.cpp": [
+                ("((void (*)(Effect*, void*, s32, f32))e->vt->m00)(e, (u8*)&at->link40, 0, one);",
+                 "e->vt->m00(e, (u8*)&at->link40, one, 0);"),
+            ],
+            "main/text_panel.cpp": [
+                ("(*(void (**)(void*, PanelEntryPosition*, s32, f32))*(void**)fx)(fx, &e->v, 0, 1.0f);",
+                 "(*(void (**)(void*, PanelEntryPosition*, f32, s32))*(void**)fx)(fx, &e->v, 1.0f, 0);"),
+            ],
+        }
+        for old, new in callback_rewrites.get(rel.as_posix(), []):
+            if adapted.count(old) != 1:
+                raise RuntimeError("expected one effect callback adaptation: " + old)
+            adapted = adapted.replace(old, new, 1)
         staged.write_text(adapted, encoding="utf-8")
         unit_flags = flags.copy()
         if rel.as_posix() == "main/script_machine.cpp":
