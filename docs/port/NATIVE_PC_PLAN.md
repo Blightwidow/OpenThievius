@@ -103,6 +103,14 @@ The next observed staging failure is the legacy colored-sprite writer
 declaration check in the pause menu. Link metadata conversion and native
 execution on the new pin remain unverified.
 
+The latest Linux/i386 build attempt configured successfully with locally
+built SDL3 and reached the native renderer staging adapter. It stops at
+the changed `BuildStripMeshPacket` signature in the new checkout.
+The renderer capture hooks need to be adapted to the new types before
+the launcher can link. Repository checks, the 32-bit shared-mesh test
+and unit discovery passed (10 tests, four skipped). No gameplay run was
+performed on this pin.
+
 ## Verified baseline at OpenThievius commit `7d75eb3`
 
 The [game registry](../../games/sly1/game.json) records byte-matching US and
