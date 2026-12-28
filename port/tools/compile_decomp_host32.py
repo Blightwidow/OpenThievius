@@ -277,6 +277,10 @@ def forward_animation_marker_arguments(text, label):
     """Make the EE-carried animation and key explicit in the host copy."""
     if label != "main/placed_object.cpp":
         return text
+    if not any(name in text for name in (
+            "FindAnimationMarkerEvent", "GetAnimationMarkerTime",
+            "MoveObjectAnimationTrackToEnd", "FindEntryByObjectId")):
+        return text
     current_form = (
         "AnimEvent* FindAnimationMarkerEvent(Animation* self, s32 key)",
         "f32 GetAnimationMarkerTime(Animation* self, s32 key)",
@@ -317,6 +321,10 @@ def forward_animation_marker_arguments(text, label):
 def forward_blend_entry_flag_arguments(text, label):
     """Forward the EE-carried blend view and object id to its lookup."""
     if label != "main/blend_animation.cpp":
+        return text
+    # Retail 0x00139B38 now uses the typed track lookup with both arguments.
+    if ("void SetBlendRotationsComposed(BlendAnimation* blend, BaseObject* object)" in text and
+            "FindAnimationTrackForObject(blend, object);" in text):
         return text
     old_decl = "void* FindEntryByObjectId(void);"
     new_decl = "void* FindEntryByObjectId(BlendAnimationView* self, void* key);"
@@ -373,7 +381,7 @@ def canonicalize_hermite_vector_calls(text, label):
         "main/player_target.cpp": (0, 3, 4, 5, 6, 1, 2, 7, 8, 9),
     }
     indexes = order.get(label)
-    if indexes is None:
+    if indexes is None or "EvaluateHermiteVectorSegment" not in text:
         return text
 
     # The current decomp marks retail argument-register order with an explicit
@@ -457,6 +465,8 @@ def refresh_attachment_target_matrix_context(text, label):
     """Reload the context after lookup before building its target matrix."""
     if label != "main/placed_object_model.cpp":
         return text
+    if "void BindAttachmentTargets(" not in text:
+        return text
     # The current decomp has a typed matrix return and keeps the matrix
     # operation in a single expression. The older host32 workaround below
     # rewrites its untyped output-pointer ABI, so it does not apply here.
@@ -526,6 +536,8 @@ def refresh_attachment_target_matrix_context(text, label):
 def preserve_postload_attachment_context(text, label):
     """Keep the host object pointer across the attachment callback boundary."""
     if label != "main/placed_object.cpp":
+        return text
+    if "BindAttachmentTargets(" not in text:
         return text
     declarations = (
         'extern "C" {\n'
@@ -634,6 +646,10 @@ def normalize_agent_axis_angle_matrix_abi(text, label):
             "BuildAxisAngleMatrix((const Vec4*)&g_unitZVector, x, &self->headingMatrix);" in text and
             "BuildAxisAngleMatrix((const Vec4*)&g_unitZVector, self->heading, &spin);" in text):
         return text
+    if (re.search(r'(?m)^#include\s+"functions/matrix\.h"', text) and
+            "BuildAxisAngleMatrix(&g_unitZVector, heading, &self->headingMatrix);" in text and
+            "BuildAxisAngleMatrix(&g_unitZVector, self->heading, &headingTurn);" in text):
+        return text
     old_decl = "void BuildAxisAngleMatrix(const Vec4* v, f32 angle, Mat3* out);"
     new_decl = "void BuildAxisAngleMatrix(const Vec4* v, Mat3* out, f32 angle);"
     retail_call = (
@@ -726,9 +742,14 @@ def normalize_attachment_matrix_value_abi(text, label):
     """
     if label not in ("main/placed_object_model.cpp", "main/game_progress.cpp"):
         return text
+    if ('#include "functions/matrix.h"' in text and
+            not re.search(r"(?m)^(?:QuadMatrix|Mat4A|void) MultiplyMatrices\(", text)):
+        return text
     if (label == "main/placed_object_model.cpp" and
             "Mat4A MultiplyMatrices(const Mat4A& a, const Mat4A& b);" in text and
             "*(Mat4A*)&e->m = MultiplyMatrices(" in text):
+        return text
+    if label == "main/game_progress.cpp" and "MultiplyMatrices(" not in text:
         return text
     old = "QuadMatrix MultiplyMatrices(QuadMatrix a, void* q);"
     new = "QuadMatrix MultiplyMatrices(const QuadMatrix& a, const QuadMatrix& q);"
@@ -765,6 +786,12 @@ def normalize_colored_sprite_packet_abi(text, label):
         "s32 r, s32 g, s32 b, s32 a, PacketWriter* p);"
     )
     if label not in ("main/warp_menu.cpp", "main/pause_menu.cpp"):
+        return text
+    # Newer source units use the shared, typed writer or no longer call it.
+    # There is no local declaration or call to rewrite in the latter case.
+    if "WriteColoredSpritePacket" not in text:
+        return text
+    if re.search(r'(?m)^#include\s+"functions/draw_requests\.h"', text):
         return text
     current_declaration = (
         "void WriteColoredSpritePacket(s32 r, s32 g, s32 b, s32 a, "
@@ -848,6 +875,9 @@ def normalize_colored_sprite_packet_abi(text, label):
 def normalize_placed_object_sound_abi(text, label):
     """Reorder retail's MIPS-oriented sound call declarations for host calls."""
     if label != "main/placed_object.cpp":
+        return text
+    if "StartSoundEffect" not in text or re.search(
+            r'(?m)^#include\s+"functions/sound_system\.h"', text):
         return text
     old_decls = (
         "void StartSoundEffect(s32 a0, f32 f12, f32 f13, f32 f14, f32 f15, "
@@ -953,6 +983,13 @@ def make_point_frame_transform_unaligned_safe(text, label):
         "    __builtin_memcpy(out, &input, sizeof(input));\n"
         "}\n"
     )
+    if "void TransformPointBetweenFrames(PlacedObject* from, PlacedObject* to, const Vec4* in, Vec4* out)" in text:
+        start = text.index("void TransformPointBetweenFrames(")
+        end = text.index("\n}\n", start) + len("\n}\n")
+        replacement = new.replace("Vec02", "Vec4").replace(
+            "Vec4* in,", "const Vec4* in,").replace(
+            "->m110", "->worldRot").replace("->v140", "->worldPos")
+        return text[:start] + replacement + text[end:]
     if text.count(old) == 1:
         pass
     elif text.count(old.replace("Vec02", "Vec4")) == 1:
@@ -997,10 +1034,22 @@ def make_rotation_translation_matrix_unaligned_safe(text, label):
     *(f32*)&dst[3].w[3] = 1.0f;
 }
 """
+    typed_body = """    Vu0::Q(out->m[0]) = Vu0::Q(rot->r[0]);
+    Vu0::Q(out->m[1]) = Vu0::Q(rot->r[1]);
+    Vu0::Q(out->m[2]) = Vu0::Q(rot->r[2]);
+    Vu0::Q(out->m[3]) = Vu0::Q(*pos);
+    SetTransformLastColumn(out);
+}
+"""
     matches = list(signature.finditer(text))
-    if len(matches) != 1 or not text.startswith(new_body, matches[0].end()):
+    if len(matches) != 1:
         raise RuntimeError("expected rotation/translation matrix definition")
     body_start = matches[0].end()
+    if text.startswith(typed_body, body_start):
+        new_body = typed_body
+        aligned_body = aligned_body[:aligned_body.index("    Quad16* dst")] + "    SetTransformLastColumn(out);\n}\n"
+    if not text.startswith(new_body, body_start):
+        raise RuntimeError("expected rotation/translation matrix body")
     body_end = body_start + len(new_body)
     return text[:body_start] + aligned_body + text[body_end:]
 
@@ -1010,7 +1059,7 @@ def align_collider_position_argument(text, label):
     if label != "main/collider.cpp":
         return text
     pattern = re.compile(
-        r"void SetColliderPosition\(Collider\* self, (Vec02|Vec4)\* pos\)\n\{\n"
+        r"void SetColliderPosition\(Collider\* self, (?:const )?(Vec02|Vec4)\* pos\)\n\{\n"
     )
     matches = list(pattern.finditer(text))
     if len(matches) != 1:
@@ -1030,6 +1079,7 @@ def make_null_memory_copy_deterministic(text, label):
     signatures = (
         "void CopyMemory(u8* dst, u8* src, u32 size)\n{\n",
         "void CopyMemory(void* dst, void* src, u32 size)\n{\n",
+        "void CopyMemory(void* dst, const void* src, u32 size)\n{\n",
     )
     signature = next((item for item in signatures if text.count(item) == 1), None)
     if signature is None or sum(text.count(item) for item in signatures) != 1:
@@ -1111,14 +1161,16 @@ def trace_collider_mesh_motion_allocations(text, label):
         'extern volatile unsigned int sly1_native_motion_copy_vertices;\n'
         '}\n\n')
     text = declarations + text
-    copy_signature = "void CopyColliderMeshesInFrame(Collider* self, Collider* src, s32 extra)\n{\n"
+    typed = "self->meshMotion = motion;" in text
+    extra = "extraVerts" if typed else "extra"
+    copy_signature = f"void CopyColliderMeshesInFrame(Collider* self, Collider* src, s32 {extra})\n{{\n"
     if text.count(copy_signature) != 1:
         raise RuntimeError("expected CopyColliderMeshesInFrame definition")
     text = text.replace(
         copy_signature,
         copy_signature
         + "    sly1_native_motion_helper_src = (unsigned int)src;\n"
-        + "    sly1_native_motion_helper_extra = (unsigned int)extra;\n"
+        + f"    sly1_native_motion_helper_extra = (unsigned int){extra};\n"
         + "    sly1_native_motion_helper_src_id = (unsigned int)src->id;\n"
         + "    sly1_native_motion_helper_src_vertices = (unsigned int)src->mesh.vertCount;\n",
         1)
@@ -1131,6 +1183,19 @@ def trace_collider_mesh_motion_allocations(text, label):
         + "    sly1_native_motion_stage = 1;\n"
         + "    sly1_native_motion_self = (unsigned int)self;\n",
         1)
+    if typed:
+        for anchor, field, stage in (
+                ("self->meshMotion = motion;", "hook", 2),
+                ("motion->velocity = (Vec4*)AllocateZeroedFrontMemory(self->meshCopy.vertCount * sizeof(Vec4));", "velocity", 3),
+                ("motion->accel = (Vec4*)AllocateZeroedFrontMemory(self->meshCopy.vertCount * sizeof(Vec4));", "accel", 4),
+                ("motion->tris = (MeshMotion::Tri*)AllocateZeroedFrontMemory(self->meshCopy.faceCount * sizeof(MeshMotion::Tri));", "tris", 5)):
+            if text.count(anchor) != 1:
+                raise RuntimeError(f"expected typed mesh-motion allocation: {field}")
+            value = "motion" if field == "hook" else f"motion->{field}"
+            text = text.replace(anchor, anchor +
+                f"\n    sly1_native_motion_{field} = (unsigned int){value};"
+                f"\n    sly1_native_motion_stage = {stage};", 1)
+        return text
     updates = (
         ("    self->hook = h;\n",
          "    self->hook = h;\n"
@@ -1465,7 +1530,9 @@ def return_appended_call_record(text, label):
 
 def trace_arrival_lookup(text, label):
     """Capture the exact world/lookup/object values before arrival transforms."""
-    if label != "main/oscillator.cpp":
+    if label not in ("main/oscillator.cpp", "main/arrival_point.cpp", "main/transform_object.cpp"):
+        return text
+    if label == "main/oscillator.cpp" and "FindArrivalPoint(" not in text:
         return text
     declarations = (
         'extern "C" {\n'
@@ -1477,6 +1544,30 @@ def trace_arrival_lookup(text, label):
         'extern volatile unsigned int sly1_native_arrival_rotation_self;\n'
         '}\n\n')
     text = declarations + text
+    if label == "main/arrival_point.cpp":
+        lookup = "ArrivalPoint* FindArrivalPoint(s32 id, s32 scopeId)\n{"
+        place = "void PlacePlayerAtArrivalPoint(ArrivalPoint* self)\n{"
+        if text.count(lookup) != 1 or text.count(place) != 1:
+            raise RuntimeError("expected typed arrival lookup and placement")
+        text = text.replace(lookup, lookup + """
+    sly1_native_arrival_world = (unsigned int)g_currentWorld;
+    sly1_native_arrival_id = (unsigned int)id;
+    sly1_native_arrival_parent = (unsigned int)scopeId;""", 1)
+        start = text.index(lookup)
+        end = text.index("\n}", start)
+        body = text[start:end]
+        if body.count("    return found;") != 1:
+            raise RuntimeError("expected typed arrival lookup return")
+        body = body.replace("    return found;",
+            "    sly1_native_arrival_result = (unsigned int)found;\n    return found;", 1)
+        return (text[:start] + body + text[end:]).replace(place, place +
+            "\n    sly1_native_arrival_place_self = (unsigned int)self;", 1)
+    if label == "main/transform_object.cpp":
+        rotation = "void GetObjectWorldRotation(BaseObject* self, Mat3* out)\n{"
+        if text.count(rotation) != 1:
+            raise RuntimeError("expected typed arrival rotation")
+        return text.replace(rotation, rotation +
+            "\n    sly1_native_arrival_rotation_self = (unsigned int)self;", 1)
     replacements = [
         ("HoldingMember* FindArrivalPoint(s32 id, s32 parent)\n{\n",
          "HoldingMember* FindArrivalPoint(s32 id, s32 parent)\n{\n"
@@ -1716,6 +1807,29 @@ def trace_contact_notification_callback(text, label):
         'extern volatile unsigned int sly1_native_contact_secondary_callback;\n'
         '}\n\n')
     text = declarations + text
+    typed = "                end->part->descriptor()->addContactVertexBlendVelocity(end->part, contact, side);"
+    if text.count(typed) == 1:
+        text = text.replace(typed, """                sly1_native_contact_object = (unsigned int)end->part;
+                sly1_native_contact_object_id = (unsigned int)end->part->id;
+                sly1_native_contact_descriptor = (unsigned int)end->part->descriptor();
+                sly1_native_contact_callback = (unsigned int)end->part->descriptor()->addContactVertexBlendVelocity;
+                sly1_native_contact_end = (unsigned int)side;
+                sly1_native_contact_kind = (unsigned int)contact->kind;
+                sly1_native_contact_feature = (unsigned int)(side == 0 ? contact->featureEnd0.any : contact->featureEnd1.any);
+                sly1_native_contact_hook = (unsigned int)end->part->meshMotion;
+                sly1_native_contact_hook_vectors = end->part->meshMotion ? (unsigned int)end->part->meshMotion->velocity : 0u;
+                sly1_native_contact_hook_faces = end->part->meshMotion ? (unsigned int)end->part->meshMotion->tris : 0u;
+                sly1_native_contact_mesh_vertices = (unsigned int)end->part->meshCopy.verts;
+                sly1_native_contact_mesh_faces = (unsigned int)end->part->meshCopy.faces;
+                sly1_native_contact_stage = 3u;
+""" + typed + "\n                sly1_native_contact_stage = 4u;", 1)
+        secondary = "                CallResolveContact(handler, contact, side);"
+        if text.count(secondary) != 1:
+            raise RuntimeError("expected typed secondary contact callback")
+        return text.replace(secondary,
+            "                sly1_native_contact_secondary_callback = (unsigned int)handler->descriptor()->resolveContact;\n"
+            "                sly1_native_contact_stage = 6u;\n" + secondary +
+            "\n                sly1_native_contact_stage = 7u;", 1)
     old = re.compile(
         r"(?m)^(\s*)\(\(void \(\*\)\(Collider\*, \w+\*, s32\)\)"
         r"c->end\[e\]\.part->desc03\(\)->m3B\)"
@@ -1783,6 +1897,13 @@ def trace_mesh_tree_span_call(text, label):
         return text
     declaration = 'extern "C" void sly1_native_trace_mesh_tree_span(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);\n'
     text = declaration + text
+    typed = ("                total += CollectFaceTreeSpans(self->tree.nodes, &verts[edge->v[0]], "
+             "&verts[edge->v[1]], NULL,")
+    if text.count(typed) == 1:
+        return text.replace(typed,
+            "                sly1_native_trace_mesh_tree_span((unsigned int)self, (unsigned int)other, "
+            "(unsigned int)self->tree.nodes, (unsigned int)self->tree.count, (unsigned int)verts, "
+            "(unsigned int)edge, (unsigned int)edge->v[0], (unsigned int)edge->v[1]);\n" + typed, 1)
     target = "                total += CollectTreeNodeSpans((TreeNode03*)self->tree.nodes, (Vec4*)(verts + e->x * 16), (Vec4*)(verts + e->y * 16), 0, cap - total, (ColliderSpan*)&out[total]);"
     replacement = (
         "                sly1_native_trace_mesh_tree_span((unsigned int)self, (unsigned int)other, "
@@ -1830,6 +1951,15 @@ def trace_face_tree_indices(text, label):
         return text
     declaration = 'extern "C" void sly1_native_trace_face_tree_index(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);\n'
     text = declaration + text
+    typed = (
+        "        s32 front = ReadStreamU16(self);\n"
+        "        if ((u16)front != FACE_TREE_NO_CHILD) {")
+    if text.count(typed) == 1:
+        return text.replace(typed,
+            "        s32 front = ReadStreamU16(self);\n"
+            "        sly1_native_trace_face_tree_index((unsigned int)i, (unsigned int)out->count, "
+            "(unsigned int)(node->face - mesh->faces), (unsigned int)back, (unsigned int)front);\n"
+            "        if ((u16)front != FACE_TREE_NO_CHILD) {", 1)
     target = "        s32 z = ReadBufferedU16(self);\n        if ((z & 0xFFFF) != 0xFFFF) {"
     replacement = (
         "        s32 z = ReadBufferedU16(self);\n"
@@ -1846,6 +1976,10 @@ def trace_face_tree_snapshot(text, label):
         return text
     declaration = 'extern "C" void sly1_native_snapshot_face_tree(unsigned int, unsigned int);\n'
     text = declaration + text
+    typed = "            node->front = out->nodes + front;\n        }\n    }\n}"
+    if text.count(typed) == 1:
+        return text.replace(typed, typed[:-1] +
+            "    sly1_native_snapshot_face_tree((unsigned int)out->nodes, (unsigned int)out->count);\n}", 1)
     target = "        if ((z & 0xFFFF) != 0xFFFF) {\n            e->front = out->nodes + z;\n        }\n    }\n}"
     replacement = (
         "        if ((z & 0xFFFF) != 0xFFFF) {\n            e->front = out->nodes + z;\n        }\n"
@@ -1886,6 +2020,12 @@ def trace_contact_creation(text, label):
         return text
     declaration = 'extern "C" void sly1_native_trace_contact_create(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);\n'
     text = declaration + text
+    typed = "    BodyContact* contact = (BodyContact*)PopZeroedFreeSlot(&partA->world->contactPool);"
+    if text.count(typed) == 1:
+        return text.replace(typed, typed + "\n"
+            "    sly1_native_trace_contact_create((unsigned int)partA, (unsigned int)partA->id, "
+            "(unsigned int)partB, (unsigned int)(partB ? partB->id : 0), (unsigned int)kind, "
+            "(unsigned int)contact, (unsigned int)&partA->world->contactPool);", 1)
     target = "    c = (PooledContact*)PopZeroedFreeSlot(&((BaseObject*)a0)->world->pool1AFC);"
     replacement = (
         target + "\n"
@@ -2090,6 +2230,11 @@ def trace_null_property_getter(text, label):
         return text
     declaration = 'extern "C" void sly1_native_trace_null_property_getter(unsigned int, unsigned int);\n'
     text = declaration + text
+    typed = ": (PropertyGetterFn)GetClassMethod(((BaseObject*)base)->desc, desc->getter);"
+    if ("ScriptValue ReadPropertyValue(void* base, PropertyDescriptor* desc)" in text and
+            text.count(typed) == 1):
+        return text.replace(typed, typed + "\n"
+            "        if (!getter) sly1_native_trace_null_property_getter((unsigned int)base, (unsigned int)desc);", 1)
     start = "ScriptValue* ReadPropertyValue(ScriptValue* out, void* base, PropertyDescriptor* d)\n{"
     end = "\n}\n\n// Converts value as a property of the builder's type"
     begin = text.find(start)
@@ -2110,6 +2255,10 @@ def trace_null_property_getter(text, label):
 def normalize_path_curve_float_callback_abi(text, label):
     """Pass EE $f12 curve times explicitly through native i386 callbacks."""
     if label != "main/path_curve.cpp":
+        return text
+    if ("f32 MeasurePathCurveDistanceToPoint(void* context, f32 time)" in text and
+            "f32 MeasurePathCurveDistanceToSegment(void* context, f32 time)" in text and
+            "SAMPLE_CURVE_AT_TIME(query->curve, time, &sample, NULL);" in text):
         return text
     replacements = [
         ("typedef void (*CurveSamplePointFn)(PathCurve* self, Vec4* out, s32 flag);",
@@ -2171,6 +2320,13 @@ def trace_camera_target_callback(text, label):
         'extern volatile unsigned int sly1_native_camera_target_callback;\n'
         '}\n\n')
     text = declarations + text
+    typed = "        target->descriptor()->capturePose(target, dt, &out->pose);"
+    if text.count(typed) == 1:
+        return text.replace(typed,
+            "        sly1_native_camera_target = (unsigned int)target;\n"
+            "        sly1_native_camera_target_descriptor = (unsigned int)target->descriptor();\n"
+            "        sly1_native_camera_target_callback = "
+            "(unsigned int)target->descriptor()->capturePose;\n" + typed, 1)
     old = (
         "        ((VFn_143418)(*(void***)o)[0x124 / 4])(o, out, dt);")
     new = (
@@ -2228,6 +2384,9 @@ def forward_switched_pose_arguments(text, label, legacy_ramp_abi=True):
 def normalize_update_camera_target_pose_abi(text, label):
     """Normalize the PS2 f12/output order for a target pose callback on x86."""
     if label != "main/camera.cpp":
+        return text
+    if ("target->descriptor()->capturePose(target, dt, &targetPose->pose);" in text and
+            "TrackCameraTarget(self, target, dt, targetPose);" in text):
         return text
     old_type = "typedef void (*VFn_143E40)(void* self, f32 dt, void* a);"
     new_type = "typedef void (*VFn_143E40)(void* self, void* out, f32 dt);"
@@ -2507,6 +2666,15 @@ def normalize_active_set_solver_abi(text, label):
     new = (
         "AddFrictionItemsAndSolve(f32 dt, ActiveSetSolver* self, s32 a1, "
         "s32 n, BodyContact** contacts, s32 a4, s32 a5)")
+    # The reorganized source uses the real collider list type in both
+    # callers and the declaration. Whitespace differs for the definition.
+    typed = (
+        r"void AddFrictionItemsAndSolve\(ActiveSetSolver\* self, s32 passFlags, "
+        r"s32 contactCount, BodyContact\*\* contacts,\s*"
+        r"s32\* partCounts, Collider\*\*\* parts, f32 dt\)")
+    if label in ("functions/active_set_solver.h", "main/active_set_solver.cpp"):
+        if re.search(typed, text):
+            return text
     if label == "functions/active_set_solver.h":
         if text.count("void " + current + ";") == 1:
             # The current decomp also corrected the caller to use this
@@ -2562,6 +2730,17 @@ def normalize_uncached_ee_cpu_pointers(text, label):
             "movie ring-buffer uncached pointer",
         ),
     }
+    if label == "main/movie_player.cpp":
+        typed_alias = "(u8*)UNCACHED(g_sharedBuffers.movie.videoRing)"
+        if text.count(typed_alias) == 1:
+            return text.replace(typed_alias, "(u8*)g_sharedBuffers.movie.videoRing", 1)
+    if label == "main/spr_transfer.cpp":
+        typed_tags = "UNCACHED(index != 0 ? g_sprChainTagsB : g_sprChainTagsA)"
+        if text.count(typed_tags) != 1:
+            raise RuntimeError("expected typed scratchpad transfer tag alias")
+        return text.replace(typed_tags, "(index != 0 ? g_sprChainTagsB : g_sprChainTagsA)", 1)
+    if label == "main/object_properties.cpp" and "ScriptValue ReadPropertyValue(void* base, PropertyDescriptor* desc)" in text:
+        return text
     replacement = replacements.get(label)
     if replacement is None:
         return text
@@ -2694,6 +2873,9 @@ def trace_oscillator_outputs(text, label, enabled):
     if label == "lib/mpeg_decoder.cpp":
         text = 'extern "C" void sly1_native_oscillator_probe(u32, u32);\n' + text
         signature = "s32 CreateMpegDecoder(MpegHandle* out, u8* mem, u32 size)\n{"
+    typed = signature.replace("* out", "* handle")
+    if text.count(typed) == 1:
+        signature = typed
         if text.count(signature) != 1:
             raise RuntimeError("expected MPEG decoder creation function")
         text = text.replace(signature, signature + "\n"
@@ -2791,6 +2973,10 @@ def adapt_movie_stream_return(text, label):
     """Give the host build a defined return for an ignored retail result."""
     if label != "main/movie_player.cpp":
         return text
+    typed = "s32 StartMovieAudio(MovieAudioStream* self)\n{"
+    if text.count(typed) == 1:
+        closing = text.index("\n}\n\n// Empties the movie", text.index(typed))
+        return text[:closing] + "\n    return 0;" + text[closing:]
     signature = "s32 StartMovieStream(MovieStream* self)\n{"
     if text.count(signature) != 1:
         raise RuntimeError("expected movie stream start")
@@ -2807,10 +2993,13 @@ def adapt_ignored_mpeg_decoder_return(text, label):
     if label != "lib/mpeg_decoder.cpp":
         return text
     signature = "s32 CreateMpegDecoder(MpegHandle* out, u8* mem, u32 size)\n{"
+    typed = signature.replace("* out", "* handle")
+    if text.count(typed) == 1:
+        signature = typed
     if text.count(signature) != 1:
         raise RuntimeError("expected MPEG decoder initializer")
     start = text.index(signature)
-    closing = text.index("\n}\n\n// Releases a decoder", start)
+    closing = text.index("\n}", start)
     body = text[start:closing]
     if re.search(r"\n\s*return\s+[^;]+;\s*$", body):
         raise RuntimeError("MPEG decoder initializer unexpectedly has a trailing return")
@@ -2895,6 +3084,29 @@ def adapt_text_format_varargs(text, label):
 def index_host_oscillator_vertex_loops(text, label):
     """Keep VU0-heavy host loops from reusing clobbered index registers."""
     if label != "main/oscillator.cpp":
+        return text
+    typed = "void RefreshOscillatorVertexTerms(Oscillator* self)\n{"
+    if text.count(typed) == 1:
+        replacements = [
+            (typed, '__attribute__((optimize("O1")))\n' + typed),
+            ("            Vec4* end = verts + vertexCount;",
+             "            if (vertexCount < 0 || vertexCount > STRIP_VERTEX_CAPACITY) __builtin_trap();"),
+            ("            Vec4* vert;\n            f32* weight = weights;\n"
+             "            for (vert = verts; vert < end; vert++, weight++) {\n"
+             "                *weight = ComputeVertexWeight(link, toRamp, ramp, *vert);",
+             "            for (s32 index = 0; index < vertexCount; index++) {\n"
+             "                weights[index] = ComputeVertexWeight(link, toRamp, ramp, verts[index]);"),
+            ("                weight = weights;\n"
+             "                for (vert = verts; vert < end; vert++, out++, weight++) {",
+             "                for (s32 index = 0; index < vertexCount; index++, out++) {"),
+            ("Vu0::Q(*vert), 1.0f));", "Vu0::Q(verts[index]), 1.0f));"),
+            ("SetVertexTerms(out, entry, world, pivot, *weight);",
+             "SetVertexTerms(out, entry, world, pivot, weights[index]);"),
+        ]
+        for old, new in replacements:
+            if text.count(old) != 1:
+                raise RuntimeError(f"expected typed oscillator vertex loop: {old.splitlines()[0]}")
+            text = text.replace(old, new, 1)
         return text
     object_pointer = "        PlacedObject* obj = part->obj;"
     volatile_object_pointer = "        PlacedObject* volatile obj = part->obj;"
@@ -3203,6 +3415,8 @@ def main(argv=None):
                         help="probe RefreshOscillatorFrames without enabling other probes")
     parser.add_argument("--trace-placed-object-load", action="store_true",
                         help="trace serialized rotation and lifecycle transforms for a placed object")
+    parser.add_argument("--list-sources", action="store_true",
+                        help="report NTSC-U C++ units without staging or compiling")
     args = parser.parse_args(argv)
 
     source = args.source.expanduser().resolve()
@@ -3255,8 +3469,34 @@ def main(argv=None):
         for path in (source / "src" / directory).rglob("*.cpp")
         if path.relative_to(source).as_posix() not in unsupported_native_units
     ]))
+    link_order = source / "link" / "us.txt"
+    if link_order.is_file() and (source / "src" / "game").is_dir():
+        # The newer tree enumerates its version-specific link inputs directly.
+        # Keep assembly inputs out of the host C++ compiler.
+        sources = []
+        for line in link_order.read_text(encoding="utf-8").splitlines():
+            entry = line.partition("#")[0].strip()
+            relative = Path(entry)
+            if relative.suffix not in (".c", ".cpp"):
+                continue
+            if (relative.is_absolute() or ".." in relative.parts or
+                    relative.parts[0] != "src" or len(relative.parts) < 3):
+                parser.error(f"unexpected NTSC-U source path: {entry}")
+            if relative.parts[1] not in ("game", "sdk", "libm"):
+                continue
+            if f"src/lib/{relative.name}" in unsupported_native_units:
+                continue
+            unit = source / relative
+            if not unit.is_file():
+                parser.error(f"NTSC-U link input is missing: {entry}")
+            sources.append(unit)
+        sources = sorted(set(sources))
     if not sources:
         parser.error("no C++ source units found under " + str(source / "src"))
+    if args.list_sources:
+        for unit in sources:
+            print(unit.relative_to(source).as_posix())
+        return 0
     compiler = shlex.split(args.cxx)
     failures = []
     warnings = 0
@@ -3289,6 +3529,27 @@ def main(argv=None):
                                      encoding="utf-8")
         else:
             shutil.copy2(header, staged_header)
+    if (include / "varargs.h").is_file() and link_order.is_file():
+        # Keep the source's char cursor interface while decoding i386 slots
+        # with the default argument promotions and unaligned byte copies.
+        (staged_include / "varargs.h").write_text("""#ifndef VARARGS_H
+#define VARARGS_H
+#include <type_traits>
+template<class T> inline T native_read_vararg(char*& cursor)
+{
+    using Promoted = std::conditional_t<std::is_same_v<T, float>, double,
+        std::conditional_t<std::is_integral_v<T> && (sizeof(T) < sizeof(int)), int, T>>;
+    Promoted value;
+    __builtin_memcpy(&value, cursor, sizeof(value));
+    cursor += (sizeof(value) + 3u) & ~3u;
+    return static_cast<T>(value);
+}
+#define VA_SLOT_SIZE 4
+#define VA_START(last) ((char*)__builtin_next_arg(last))
+#define VA_ARG_WORD(ap, T) native_read_vararg<T>(ap)
+#endif
+""", encoding="utf-8")
+
     solver_header = staged_include / "functions/active_set_solver.h"
     solver_header.write_text(
         normalize_active_set_solver_abi(
@@ -3382,6 +3643,9 @@ def main(argv=None):
 
     for src in sources:
         rel = src.relative_to(source / "src")
+        legacy_directory = {"game": "main", "sdk": "lib"}.get(rel.parts[0])
+        if legacy_directory is not None:
+            rel = Path(legacy_directory, *rel.parts[1:])
         staged = staged_root / rel
         obj = objects_root / rel.with_suffix(".o")
         staged.parent.mkdir(parents=True, exist_ok=True)
@@ -3557,32 +3821,50 @@ def main(argv=None):
             adapted = adapted.replace("fabsf(", "__builtin_fabsf(")
             adapted = ('extern "C" void sly1_native_trace_pad_selection(u32,u32,u32,u32,u32);\n') + adapted
             set_flags = "s32 SetPadSelectFlags(s32 bits)\n{\n    g_padSelectFlags |= bits;"
+            typed_pad = "void SetPadSelectFlags(s32 flags)\n{\n    g_padSelectFlags |= flags;\n    UpdatePadRouting();"
+            pad_bits = "bits"
+            if adapted.count(typed_pad) == 1:
+                set_flags = typed_pad
+                pad_bits = "flags"
             if adapted.count(set_flags) != 1:
                 raise RuntimeError("expected one SetPadSelectFlags implementation")
             adapted = adapted.replace(
                 set_flags,
                 set_flags + "\n    u32 native_pad_select_caller = (u32)__builtin_return_address(0);"
-                "\n    sly1_native_trace_pad_selection(1u, (u32)bits, (u32)g_padSelectFlags, "
+                f"\n    sly1_native_trace_pad_selection(1u, (u32){pad_bits}, (u32)g_padSelectFlags, "
                 "(u32)g_padRouting, native_pad_select_caller);", 1)
             clear_flags = "void ClearPadSelectFlags(u32 mask)\n{\n    mask = ~mask;\n    g_padSelectFlags = g_padSelectFlags & mask;\n    UpdatePadRouting();"
+            clear_bits = "mask ^ 0xFFFFFFFFu"
+            if set_flags == typed_pad:
+                clear_flags = "void ClearPadSelectFlags(s32 flags)\n{\n    g_padSelectFlags &= ~flags;\n    UpdatePadRouting();"
+                clear_bits = "(u32)flags"
             if adapted.count(clear_flags) != 1:
                 raise RuntimeError("expected one ClearPadSelectFlags implementation")
             adapted = adapted.replace(
                 clear_flags,
                 clear_flags + "\n    u32 native_pad_select_caller = (u32)__builtin_return_address(0);"
-                "\n    sly1_native_trace_pad_selection(2u, mask ^ 0xFFFFFFFFu, "
+                f"\n    sly1_native_trace_pad_selection(2u, {clear_bits}, "
                 "(u32)g_padSelectFlags, (u32)g_padRouting, native_pad_select_caller);", 1)
             # Opt-in: trace PollPadInput calls and the buttons it decodes, to
             # check whether the game's pad state machine reaches the poll and
             # whether injected input lands in PadRecord.buttons.
             adapted = ('extern "C" void sly1_native_trace_poll_pad(u32,u32,u32,u32,u32,u32);\n') + adapted
             poll_needle = "        AdvanceButtonCodes(self, old);"
-            if adapted.count(poll_needle) == 1:
+            if set_flags == typed_pad:
+                poll_needle = "        AdvanceButtonCodes(self, previous);"
+                if adapted.count(poll_needle) != 1:
+                    raise RuntimeError("expected typed pad polling trace point")
+                adapted = adapted.replace(poll_needle,
+                    "        sly1_native_trace_poll_pad((u32)self, self->buttons, result, "
+                    "*(u32*)&self->leftStick.x, *(u32*)&self->leftStick.y, "
+                    "*(u32*)&self->leftStick.magnitude);\n" + poll_needle, 1)
+            elif adapted.count(poll_needle) == 1:
                 adapted = adapted.replace(poll_needle,
                     "        sly1_native_trace_poll_pad((u32)self, self->buttons, res, "
                     "*(u32*)&self->stickX, *(u32*)&self->stickY, "
                     "*(u32*)&self->stickMagnitude);\n" + poll_needle, 1)
-        elif rel.as_posix() == "main/placed_object.cpp":
+        elif rel.as_posix() == "main/placed_object.cpp" and (
+                "void SetAnimationPlayerPadSelect(AnimationPlayer* self, s32 v)" in adapted):
             # Opt-in trace of animation-driven pad routing holds. A lingering
             # hold can intentionally disable normal player input during a
             # scripted animation, so record the owning animation player and
@@ -3735,7 +4017,8 @@ s32 CompareDistanceFromPlayer(TargetCandidate* a, TargetCandidate* b)
             adapted = adapted.replace(
                 "(char*)__builtin_next_arg(size) - (8 - __builtin_args_info(0)) * 8",
                 "(char*)__builtin_next_arg(size)")
-            if rel.as_posix() == "main/object_properties.cpp":
+            if (rel.as_posix() == "main/object_properties.cpp" and
+                    "ScriptValue StoreScriptArgumentsVa(s32 count, ScriptValue* args, const s32* kinds, ...)" not in adapted):
                 # StartFromSprChain also walks the EE's variadic home area by
                 # hand. On i386, start at the first host vararg and step in
                 # 4-byte slots, or it reads beyond the zero terminator and
@@ -3888,7 +4171,9 @@ s32 CompareDistanceFromPlayer(TargetCandidate* a, TargetCandidate* b)
                        "}")
             if adapted.count(old) == 1:
                 adapted = adapted.replace(old, new, 1)
-            elif adapted.count(current) != 1:
+            elif adapted.count(current) != 1 and not (
+                    "void SetIopMonoOutput(s32 mono)" in adapted and
+                    "QueueIopCommand(IOP_CMD_SET_MONO_OUTPUT, sizeof(mono), &mono, NULL, 0);" in adapted):
                 raise RuntimeError("expected one side-effect-only IOP option helper")
         elif rel.as_posix() == "main/pose_source.cpp":
             # Port-only trace of object creation during resource loading. Log
@@ -4206,7 +4491,10 @@ s32 CompareDistanceFromPlayer(TargetCandidate* a, TargetCandidate* b)
             else:
                 raise RuntimeError("expected EvalScriptCall cleanup loop in " +
                                    rel.as_posix())
-        elif rel.as_posix() == "main/game_progress.cpp":
+        elif (rel.as_posix() == "main/game_progress.cpp" and not (
+                "s32 GetLevelIdByKey(const DiscFileKey* worldKey)" in adapted and
+                "const LevelDefinition* level = FindLevelDefinitionByKey(worldKey);" in adapted and
+                "s32 id = GetLevelIdByKey(worldKey);" in adapted)):
             # SetCurrentLevelEntry carries the WorldKeyBlock in an EE argument
             # register through GetEntryIdByKey and FindKeyEntry. Give that
             # value an explicit host parameter at both calls. The decomp
@@ -4271,7 +4559,7 @@ s32 CompareDistanceFromPlayer(TargetCandidate* a, TargetCandidate* b)
             current_line_fit = (
                 "void FitLineThroughPoints(f32 a, f32 b, f32 c, f32 d, "
                 "f32* out0, f32* out1)")
-            if current_line_fit not in adapted:
+            if "FitLineThroughPoints(" in adapted and current_line_fit not in adapted:
                 adapted, replacements = re.subn(
                     r"FitLineThroughPoints\(x, b \* 0\.003921569f, y, "
                     r"d \* 0\.003921569f, out0, out1\);",
@@ -4296,7 +4584,8 @@ s32 CompareDistanceFromPlayer(TargetCandidate* a, TargetCandidate* b)
                 r"\w+\*\s+\w+\s*=\s*\(\w+\*\)TakeCallRecord\(world\);"
             )
             if declaration_count == 0 and call_count == 0 and \
-                    adapted.count(latest_declaration) == 1 and \
+                    (adapted.count(latest_declaration) == 1 or
+                     '#include "functions/world.h"' in adapted) and \
                     len(latest_call.findall(adapted)) == 1:
                 pass
             elif declaration_count != 1 or call_count != 1:
@@ -5507,7 +5796,10 @@ void StartStateGraph"""
                 adapted)
             if replacements != 1 and not (files_table.is_file() and replacements == 0):
                 raise RuntimeError("expected one DMA channel lookup in " + rel.as_posix())
-        if rel.as_posix() == "main/effect_spawner.cpp":
+        typed_stream_word = (
+            '#include "functions/buffered_stream.h"' in adapted and
+            "color.word = ReadStreamU32(stream);" in adapted)
+        if rel.as_posix() == "main/effect_spawner.cpp" and not typed_stream_word:
             # The decomp models ReadBufferedU32 as a one-word aggregate in this
             # unit. On the i386 SysV host that adds a hidden result pointer,
             # but the retail reader returns the word in EAX. Keep the same
@@ -6385,7 +6677,10 @@ void LoadEffectSpawner"""
                 if adapted.count(needle) != 1:
                     raise RuntimeError("expected pose-source rotation trace site: " + needle[:80])
                 adapted = adapted.replace(needle, replacement, 1)
-        if rel.as_posix() == "main/class_descriptors.cpp":
+        typed_pose_callbacks = (
+            "extern const PoseSourceMethods g_trackPoseSourceMethods = {" in adapted and
+            "(PoseSourceGetPositionFn)GetTrackPosition, (PoseSourceGetRotationFn)GetTrackRotation," in adapted)
+        if rel.as_posix() == "main/class_descriptors.cpp" and not typed_pose_callbacks:
             # The EE places callback arguments in registers, so these cast
             # function pointers can hide mismatched source signatures. Native
             # i386 calls use the declared stack order. Route only the host
@@ -6441,7 +6736,8 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
             if adapted.count(lookup) != 1:
                 raise RuntimeError("expected camera value-tree lookup")
             adapted = adapted.replace(lookup, traced_lookup, 1)
-        if rel.as_posix() == "main/placed_object.cpp":
+        if rel.as_posix() == "main/placed_object.cpp" and (
+                "((RotationAtFn)o->desc02()->m23)(o, t, &R, &w);" in adapted):
             # The pose slot has two C signatures because the EE passes floats
             # separately. The turning collider places the time last in C.
             pose_call = "        ((RotationAtFn)o->desc02()->m23)(o, t, &R, &w);"
@@ -6508,7 +6804,7 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
             if adapted.count(bone_needle) == 1:
                 adapted = adapted.replace(bone_needle,
                     "                sly1_native_trace_bone_unpack((u32)skin, (u32)&skin->bones[e->bones[k]].m);\n" + bone_needle, 1)
-        if rel.as_posix() == "main/placed_object.cpp":
+        if rel.as_posix() == "main/placed_object.cpp" and "void InitAnimation(Animation* self)" in adapted:
             # Opt-in: trace ComputePlacedObjectWorldFrame's rotation inputs and
             # output to find where the ~1e6 bone rotation rows originate.
             adapted = ('extern "C" void sly1_native_trace_world_frame(u32,u32,u32,u32,u32);\n') + adapted
@@ -6547,8 +6843,9 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
             elif current_wrapper in adapted and adapted.count(wrapper_call) == 1:
                 # Current decomp uses a type-correct signature and direct call.
                 pass
-            elif (adapted.count(latest_wrapper) < 1 or
-                  adapted.count(wrapper_call) != 1):
+            elif ("CreateAnimationPlayerWithoutPresetTargets" in adapted and
+                  (adapted.count(latest_wrapper) < 1 or
+                   adapted.count(wrapper_call) != 1)):
                 raise RuntimeError("expected host32 animation-player wrapper fallthrough")
         # The latest decomp consolidated the former Vec02/Mat02 aliases into
         # Vec4/Mat3. A few retained declarations still use the retired names;
@@ -6627,6 +6924,14 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
                            "    SetupScreenElementText(self);")
             if adapted.count(needle) == 1:
                 adapted = adapted.replace(needle, replacement, 1)
+        if rel.as_posix() == "main/target_aim_pose_source.cpp":
+            aim_call = "    ComputeObjectFrameAhead(ResolveAimTarget(self), NULL, dt, &pos, &targetRot, NULL, NULL);"
+            if adapted.count(aim_call) != 1:
+                raise RuntimeError("expected typed GetAimRotation target frame call")
+            adapted = adapted.replace(aim_call,
+                "    PlacedObject* aimTarget = ResolveAimTarget(self);\n"
+                "    if (!aimTarget) { *rot = owner->rot; return; }\n" +
+                aim_call.replace("ResolveAimTarget(self)", "aimTarget"), 1)
         if rel.as_posix() == "main/main_loop.cpp":
             # The native level-entry test can enter gameplay before any
             # switched collider becomes active. ResolveAimTarget then returns
@@ -6641,9 +6946,11 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
                 "    if (aimTarget == 0) { *rot = owner->rot; return; }\n"
                 "    ComputeObjectFrameAtTime(aimTarget, 0, dt, &pos, &m, 0, 0);"
             )
-            if adapted.count(aim_target_call) != 1:
+            aim_unit = source / "src/game/target_aim_pose_source.cpp"
+            if adapted.count(aim_target_call) == 1:
+                adapted = adapted.replace(aim_target_call, aim_target_guard, 1)
+            elif not aim_unit.is_file():
                 raise RuntimeError("expected one GetAimRotation target frame call")
-            adapted = adapted.replace(aim_target_call, aim_target_guard, 1)
             # Publishing a completed guest frame is required by the native
             # OpenGL renderer even when every optional trace is disabled.
             # Keep this port integration separate from the trace-stage hooks.
@@ -6804,6 +7111,24 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
                  "            u128 delta = Vu0::Sub(Vu0::Q(t), pos.q);\n"
                  "            native_oscillator_copy((char*)outDeltas + k * 16, &delta, 16);"),
             ]
+            if "void ComputeOscillatorDisplacement(Oscillator* self, f32 minWavelength," in adapted:
+                changes = [
+                    ("    Vu0::Vec moved = Vu0::Vec::Of(*point);",
+                     "    Vec4 aligned_point; native_oscillator_copy(&aligned_point, point, 16);\n"
+                     "    Vu0::Vec moved = Vu0::Vec::Of(aligned_point);"),
+                    ("        Vu0::Set(*outPoint, moved);",
+                     "        native_oscillator_copy(outPoint, &moved.q, 16);"),
+                    ("        Vu0::Set(*outSlope, slope);",
+                     "        native_oscillator_copy(outSlope, &slope.q, 16);"),
+                    ("            Vu0::Set(axisEnd, Vu0::Add(Vu0::Vec::Of(*point), Vu0::Vec::Of(axes[k])));",
+                     "            Vec4 aligned_axis;\n"
+                     "            native_oscillator_copy(&aligned_point, point, 16);\n"
+                     "            native_oscillator_copy(&aligned_axis, (const char*)axes + k * 16, 16);\n"
+                     "            Vu0::Set(axisEnd, Vu0::Add(Vu0::Vec::Of(aligned_point), Vu0::Vec::Of(aligned_axis)));"),
+                    ("            Vu0::Set(outAxes[k], Vu0::Sub(Vu0::Vec::Of(axisEnd), moved));",
+                     "            Vec4 delta; Vu0::Set(delta, Vu0::Sub(Vu0::Vec::Of(axisEnd), moved));\n"
+                     "            native_oscillator_copy((char*)outAxes + k * 16, &delta, 16);"),
+                ]
             for old, new in changes:
                 if adapted.count(old) != 1:
                     raise RuntimeError("expected one oscillator adaptation: " + old)
@@ -6816,9 +7141,21 @@ static void sly1_host_CombineChildPoseRotations(ChildPoseSource* self, f32 t, Ma
             # transfers initialize the placement and scale curve, then
             # enlarge the owner's radius when the effect lies outside it.
             stub = "ASM_FUNC(func_0019EB28);"
-            if adapted.count(stub) != 1:
-                raise RuntimeError("expected one effect initializer")
-            adapted = adapted.replace(stub, """
+            typed_init = "void InitEffect(Effect* self, const Vec4* pos, f32 scale, Collider* target)\n{"
+            if adapted.count(typed_init) == 1:
+                adapted = ("""static __attribute__((noinline, noipa)) void native_effect_copy(
+    void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }
+""" + adapted)
+                adapted = adapted.replace(typed_init, typed_init + """
+    Vec4 aligned_position;
+    native_effect_copy(&aligned_position, pos, sizeof(aligned_position));
+    pos = &aligned_position;
+""", 1)
+                draw = "s32 DrawEffectAt(Effect* self, Camera* cam, Vec4* pos, const Mat3* rot)\n{"
+            else:
+                if adapted.count(stub) != 1:
+                    raise RuntimeError("expected one effect initializer")
+                adapted = adapted.replace(stub, """
 static __attribute__((noinline, noipa)) void native_effect_copy(
     void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }
 extern "C" void sly1_native_trace_effect_target(unsigned, unsigned, unsigned);
@@ -6853,7 +7190,7 @@ void InitEffect(Effect* self, void* pos, f32 scale, s32 flags)
     }
 }
 """, 1)
-            draw = "s32 DrawEffectAt(Effect* self, Camera* cam, Vec4* pos, f32 (*rot)[4])\n{"
+                draw = "s32 DrawEffectAt(Effect* self, Camera* cam, Vec4* pos, f32 (*rot)[4])\n{"
             if adapted.count(draw) != 1:
                 raise RuntimeError("expected one effect draw helper")
             adapted = adapted.replace(draw, draw + """
@@ -6865,26 +7202,43 @@ void InitEffect(Effect* self, void* pos, f32 scale, s32 flags)
             # Mat4 has four-byte alignment. The host compiler may emit
             # aligned SSE loads for Mat4A references passed to MultiplyMatrices.
             call = "    Mat4A r = MultiplyMatrices(*(Mat4A*)c, *(Mat4A*)&v);"
-            if adapted.count(call) != 1:
-                raise RuntimeError("expected one camera matrix multiplication")
-            adapted = adapted.replace(call,
-                "    Mat4A projection, view;\n"
-                "    __builtin_memcpy(&projection, c, sizeof(projection));\n"
-                "    __builtin_memcpy(&view, &v, sizeof(view));\n"
-                "    Mat4A r = MultiplyMatrices(projection, view);", 1)
+            typed = ("void BuildViewProjectionMatrix(const Vec4* position, "
+                     "const Mat3* rotation, const Mat4A* projection, Mat4A* out)")
+            if typed not in adapted:
+                if adapted.count(call) != 1:
+                    raise RuntimeError("expected one camera matrix multiplication")
+                adapted = adapted.replace(call,
+                    "    Mat4A projection, view;\n"
+                    "    __builtin_memcpy(&projection, c, sizeof(projection));\n"
+                    "    __builtin_memcpy(&view, &v, sizeof(view));\n"
+                    "    Mat4A r = MultiplyMatrices(projection, view);", 1)
         if rel.as_posix() == "main/collider.cpp":
-            solve_entry = "    GroupSolveContact** contacts = (GroupSolveContact**)list;"
-            if adapted.count(solve_entry) != 1:
-                raise RuntimeError("expected one group contact solver")
-            adapted = adapted.replace(solve_entry, solve_entry + """
-    for (s32 native_i = sly1_native_trace_contact_group((void**)parts, nParts) ? 0 : n;
-         native_i < n; ++native_i) {
-        GroupSolveContact* c = contacts[native_i];
-        sly1_native_trace_contact((u32)c->end[0].body, (u32)c->end[1].body,
-            (u32)c->end[0].part, (u32)c->end[1].part, c->kind, c->depth,
-            Vu0::ToFloatZ(Vu0::Q(c->normal)),
-            Vu0::ToFloatMoved(Vu0::Dot(Vu0::Q(c->relVel), Vu0::Q(c->normal))), dt, flags);
+            typed_solver = ("void SolveContacts(World* world, s32 bodyCount, Collider** bodies, "
+                            "s32 contactCount, BodyContact** contacts, f32 dt, s32 flags)\n{")
+            if adapted.count(typed_solver) == 1:
+                adapted = adapted.replace(typed_solver, typed_solver + """
+    for (s32 index = sly1_native_trace_contact_group((void**)bodies, bodyCount) ? 0 : contactCount;
+         index < contactCount; ++index) {
+        const BodyContact* contact = contacts[index];
+        sly1_native_trace_contact((u32)contact->end[0].body, (u32)contact->end[1].body,
+            (u32)contact->end[0].part, (u32)contact->end[1].part, contact->kind, contact->depth,
+            Vu0::ToFloatZ(Vu0::Q(contact->normal)),
+            Vu0::ToFloatMoved(Vu0::Dot(Vu0::Q(contact->relativeVelocity), Vu0::Q(contact->normal))),
+            dt, flags);
     }""", 1)
+            else:
+                solve_entry = "    GroupSolveContact** contacts = (GroupSolveContact**)list;"
+                if adapted.count(solve_entry) != 1:
+                    raise RuntimeError("expected one group contact solver")
+                adapted = adapted.replace(solve_entry, solve_entry + """
+        for (s32 native_i = sly1_native_trace_contact_group((void**)parts, nParts) ? 0 : n;
+             native_i < n; ++native_i) {
+            GroupSolveContact* c = contacts[native_i];
+            sly1_native_trace_contact((u32)c->end[0].body, (u32)c->end[1].body,
+                (u32)c->end[0].part, (u32)c->end[1].part, c->kind, c->depth,
+                Vu0::ToFloatZ(Vu0::Q(c->normal)),
+                Vu0::ToFloatMoved(Vu0::Dot(Vu0::Q(c->relVel), Vu0::Q(c->normal))), dt, flags);
+        }""", 1)
             adapted = ('extern "C" int sly1_native_trace_contact_group(void**, int);\n'
                        'extern "C" void sly1_native_trace_contact(unsigned int, unsigned int, '
                        'unsigned int, unsigned int, int, float, float, float, float, int);\n' + adapted)
@@ -6892,6 +7246,9 @@ void InitEffect(Effect* self, void* pos, f32 scale, s32 flags)
                 ("void ApplyColliderPendingImpulse(Collider* self, s32 moved)", "v490"),
                 ("void ApplyColliderPendingImpulseHalfStep(Collider* self, s32 flag)", "v490"),
             ):
+                if typed_solver in adapted:
+                    signature = re.sub(r"s32 (?:moved|flag)\)$", "s32 parentMoved)", signature)
+                    field = "pendingLinear"
                 entry = signature + "\n{"
                 if adapted.count(entry) != 1:
                     raise RuntimeError("expected one " + signature)
@@ -6905,7 +7262,8 @@ void InitEffect(Effect* self, void* pos, f32 scale, s32 flags)
             # matching source declares Vec4U, whose host stack slot lacks
             # the alignment required by the SSE store in that writer.
             local = "void StepCollider(Collider* self, f32 t)\n{\n    Vec4U local;"
-            if adapted.count(local) != 1:
+            typed_local = "void StepCollider(Collider* self, f32 dt)\n{\n    Vec4 force;"
+            if adapted.count(local) != 1 and adapted.count(typed_local) != 1:
                 raise RuntimeError("expected one StepCollider temporary")
             adapted = adapted.replace(local,
                 "void StepCollider(Collider* self, f32 t)\n{\n    Vec4 local;", 1)
@@ -6915,11 +7273,18 @@ void InitEffect(Effect* self, void* pos, f32 scale, s32 flags)
             begin = adapted.index("void EvaluateHermiteVectorSegment(")
             end = adapted.index("\n}", begin) + 2
             segment = adapted[begin:end]
-            for output in ("pos", "vel", "acc"):
+            outputs = ("outPos", "outVel", "outAccel") if "Vec4* outPos" in segment else ("pos", "vel", "acc")
+            for output in outputs:
                 pattern = r"Vu0::Q\(\*" + output + r"\) = ([^;]+);"
                 def aligned_store(match, name=output):
-                    return ("{ Vec4 native_value; Vu0::Q(native_value) = " +
-                            match.group(1) + "; __builtin_memcpy(" + name +
+                    expression = match.group(1)
+                    read = f"Vu0::Q(*{name})"
+                    copy_in = ""
+                    if read in expression:
+                        copy_in = f"__builtin_memcpy(&native_value, {name}, sizeof(native_value)); "
+                        expression = expression.replace(read, "Vu0::Q(native_value)")
+                    return ("{ Vec4 native_value; " + copy_in + "Vu0::Q(native_value) = " +
+                            expression + "; __builtin_memcpy(" + name +
                             ", &native_value, sizeof(native_value)); }")
                 segment, count = re.subn(pattern, aligned_store, segment)
                 if not count:
@@ -6940,17 +7305,26 @@ void InitEffect(Effect* self, void* pos, f32 scale, s32 flags)
             rotation = ("    self->rot.r[0] = src->r[0];\n"
                         "    self->rot.r[1] = src->r[1];\n"
                         "    self->rot.r[2] = src->r[2];")
-            if adapted.count(rotation) != 1:
+            typed_rotation = (
+                "void SetColliderRotation(Collider* self, const Mat3* rotation)\n{\n"
+                "    self->rot = *rotation;")
+            if adapted.count(typed_rotation) == 1:
+                adapted = adapted.replace(typed_rotation, typed_rotation.replace(
+                    "self->rot = *rotation;", "native_constraint_copy(&self->rot, rotation, sizeof(Mat3));"), 1)
+            elif adapted.count(rotation) == 1:
+                adapted = adapted.replace(rotation,
+                    "    native_constraint_copy(&self->rot, src, sizeof(Mat3));", 1)
+            else:
                 raise RuntimeError("expected one collider rotation copy")
-            adapted = adapted.replace(rotation,
-                "    native_constraint_copy(&self->rot, src, sizeof(Mat3));", 1)
-            signature = "void ConstrainVectorByAnchor(VectorConstraint* c, Vec4* in, Vec4* out, Vec4* rem)"
+            legacy_signature = "void ConstrainVectorByAnchor(VectorConstraint* c, Vec4* in, Vec4* out, Vec4* rem)"
+            typed_signature = "void ConstrainVectorByAnchor(VectorConstraint* anchor, Vec4* in, Vec4* out, Vec4* removed)"
+            signature = typed_signature if typed_signature in adapted else legacy_signature
             if adapted.count(signature) != 1:
                 raise RuntimeError("expected one vector constraint")
             begin = adapted.index(signature)
             end = adapted.index("\n}", begin) + 2
             body = adapted[begin:end].replace(signature,
-                "static void native_ConstrainVectorByAnchor(VectorConstraint* c, Vec4* in, Vec4* out, Vec4* rem)", 1)
+                signature.replace("void ConstrainVectorByAnchor", "static void native_ConstrainVectorByAnchor"), 1)
             wrapper = """
 void ConstrainVectorByAnchor(VectorConstraint* c, Vec4* in, Vec4* out, Vec4* rem)
 {
@@ -7001,10 +7375,18 @@ s32 CollectTreeNodeSpans(TreeNode03* root, Vec4* a, Vec4* b, s32* groups, s32 ma
                        + adapted)
         if rel.as_posix() == "main/object_properties.cpp":
             # Script destinations may be word-aligned stack values.
-            for old, new in (
-                ("*(Mat3*)d = *(Mat3*)q.p;", "native_property_copy(d, q.p, sizeof(Mat3));"),
-                ("*(Quad16*)d = *(Quad16*)q.p;", "native_property_copy(d, q.p, sizeof(Quad16));"),
-            ):
+            if "ScriptValue StoreScriptArgumentsVa(s32 count, ScriptValue* args, const s32* kinds, ...)" in adapted:
+                copies = [
+                    (f"*({kind}*)dst = *arg.{name};", f"native_property_copy(dst, arg.{name}, sizeof({kind}));")
+                    for kind, name in (("Mat3", "rotation"), ("Vec4", "vector"),
+                                       ("PaddedQuadratic", "quadratic"), ("ScriptFloatTriple", "triple"))
+                ]
+            else:
+                copies = [
+                    ("*(Mat3*)d = *(Mat3*)q.p;", "native_property_copy(d, q.p, sizeof(Mat3));"),
+                    ("*(Quad16*)d = *(Quad16*)q.p;", "native_property_copy(d, q.p, sizeof(Quad16));"),
+                ]
+            for old, new in copies:
                 if adapted.count(old) != 1:
                     raise RuntimeError("expected one script argument copy: " + old)
                 adapted = adapted.replace(old, new, 1)
@@ -7037,7 +7419,8 @@ s32 CollectTreeNodeSpans(TreeNode03* root, Vec4* a, Vec4* b, s32* groups, s32 ma
             adapted = ("static __attribute__((noinline, noipa)) void native_ballistic_copy("
                        "void* dst, const void* src, unsigned n) { __builtin_memcpy(dst, src, n); }\n"
                        + adapted)
-        if rel.as_posix() == "main/placed_object.cpp":
+        if rel.as_posix() == "main/placed_object.cpp" and (
+                "void SetPlacedObjectVelocity(PlacedObject* self, Vec4* src)" in adapted):
             velocity_entry = "void SetPlacedObjectVelocity(PlacedObject* self, Vec4* src)\n{"
             if adapted.count(velocity_entry) != 1:
                 raise RuntimeError("expected one velocity setter")
@@ -7188,11 +7571,25 @@ void TransformRotationBetweenFrames(PlacedObject* from, PlacedObject* to, Mat3* 
                 "    native_matrix_copy(&native_pos, input_pos, sizeof(native_pos));\n"
                 "    native_matrix_copy(&native_rot, input_rot, sizeof(native_rot));\n"
                 "    void* a = &native_pos; void* b = &native_rot; Quad16* out = native_out;")
+            typed = "void InvertRigidTransform(const Vec4* position, const Mat3* rotation, Mat4A* out)\n{"
+            output_copy = "    native_matrix_copy(output, native_out, sizeof(native_out));"
+            if adapted.count(typed) == 1:
+                signature = typed
+                replacement = typed.replace("Mat4A* out", "Mat4A* output") + """
+    Vec4 aligned_position;
+    Mat3 aligned_rotation;
+    Mat4A aligned_output;
+    native_matrix_copy(&aligned_position, position, sizeof(aligned_position));
+    native_matrix_copy(&aligned_rotation, rotation, sizeof(aligned_rotation));
+    position = &aligned_position;
+    rotation = &aligned_rotation;
+    Mat4A* out = &aligned_output;"""
+                output_copy = "    native_matrix_copy(output, &aligned_output, sizeof(aligned_output));"
             if adapted.count(signature) != 1:
                 raise RuntimeError("expected one rigid transform")
             adapted = adapted.replace(signature, replacement, 1)
             end = adapted.index("\n}", adapted.index(replacement))
-            adapted = adapted[:end] + "\n    native_matrix_copy(output, native_out, sizeof(native_out));" + adapted[end:]
+            adapted = adapted[:end] + "\n" + output_copy + adapted[end:]
             adapted = ("static __attribute__((noinline, noipa)) void native_matrix_copy("
                        "void* dst, const void* src, unsigned size) { __builtin_memcpy(dst, src, size); }\n"
                        + adapted)
@@ -7200,10 +7597,17 @@ void TransformRotationBetweenFrames(PlacedObject* from, PlacedObject* to, Mat3* 
             # Host callers pass word-aligned stack records to CopyQuadwords.
             # A packed byte representation preserves each 16-byte copy.
             quad = "typedef u64 Q18D780 __attribute__((mode(TI)));"
-            if adapted.count(quad) != 1:
+            packed = "struct __attribute__((packed, aligned(1))) Q18D780 { unsigned char bytes[16]; };"
+            typed_quad = ("void CopyQuadwords(void* dst, const void* src, s32 count)\n{\n"
+                          "    u128* to = (u128*)dst;\n"
+                          "    const u128* from = (const u128*)src;")
+            if adapted.count(quad) == 1:
+                adapted = adapted.replace(quad, packed, 1)
+            elif adapted.count(typed_quad) == 1:
+                adapted = adapted.replace(typed_quad,
+                    packed + "\n" + typed_quad.replace("u128", "Q18D780"), 1)
+            else:
                 raise RuntimeError("expected one quadword copy type")
-            adapted = adapted.replace(quad,
-                "struct __attribute__((packed, aligned(1))) Q18D780 { unsigned char bytes[16]; };", 1)
         if rel.as_posix() == "main/player.cpp":
             # Target hits are also passed in word-aligned caller records.
             copy = "        out->q1 = self->v140;"
@@ -7263,10 +7667,22 @@ void TransformRotationBetweenFrames(PlacedObject* from, PlacedObject* to, Mat3* 
                  "(*(void (**)(void*, PanelEntryPosition*, f32, s32))*(void**)fx)(fx, &e->v, 1.0f, 0);"),
             ],
         }
-        for old, new in callback_rewrites.get(rel.as_posix(), []):
+        typed_effect_spawner = (
+            rel.as_posix() == "main/effect_spawner.cpp" and typed_stream_word and
+            "effect->vt->init(effect, &positions[i], output->effects.scaleRange.Random(), output->effects.collider);" in adapted)
+        for old, new in (() if typed_effect_spawner else callback_rewrites.get(rel.as_posix(), [])):
             if adapted.count(old) != 1:
                 raise RuntimeError("expected one effect callback adaptation: " + old)
             adapted = adapted.replace(old, new, 1)
+        if rel.as_posix() == "main/text_format.cpp" and (staged_include / "varargs.h").is_file():
+            signature = "static inline u8* TakeArgSlot(u8** va)"
+            if adapted.count(signature) != 1:
+                raise RuntimeError("expected typed formatter slot reader")
+            adapted = adapted.replace(signature, "static inline u8* TakeArgSlot(u8** va, s32 size = VA_SLOT_SIZE)", 1)
+            adapted = adapted.replace("*va = slot + VA_SLOT_SIZE;", "*va = slot + size;", 1)
+            for value_type in ("u64", "s64", "double"):
+                adapted = adapted.replace(f"*({value_type}*)TakeArgSlot(va)",
+                                          f"*({value_type}*)TakeArgSlot(va, sizeof({value_type}))")
         staged.write_text(adapted, encoding="utf-8")
         unit_flags = flags.copy()
         if rel.as_posix() == "main/script_machine.cpp":
