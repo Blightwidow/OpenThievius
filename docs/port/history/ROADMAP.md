@@ -78,7 +78,7 @@ under `port/game/sly1-us/native/`, not in matching source.
 
 See [the playable TODO](PLAYABLE_TODO.md) for the bounded work slice,
 [the graphics handoff](SLY_GRAPHICS_HANDOFF.md) for evidence, and
-[the OpenRAC reuse plan](OPENRAC_REUSE.md) for architecture boundaries.
+[the OpenRAC reuse plan](../OPENRAC_REUSE.md) for architecture boundaries.
 The dated records below are historical; use this section for current status.
 
 The 2026-11-15 reset review found that the active sibling checkout was behind
@@ -1059,7 +1059,7 @@ utility, loader and frame unit directly as C++ against an address-preserving
 host ABI; inventory failures and library calls from the decomp sources; and
 confirm hostgen has not made the translated retail instruction executor a
 required dependency. Then connect the Sly frame data to a native renderer.
-See [`OPENRAC_REUSE.md`](OPENRAC_REUSE.md) for the reuse inventory and revised
+See [`OPENRAC_REUSE.md`](../OPENRAC_REUSE.md) for the reuse inventory and revised
 sequence. The current port is not playable.
 
 The existing hostgen report says its Sly staging is not complete: 17 of 68

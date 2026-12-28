@@ -7,11 +7,103 @@ and checkpoint recovery. No developer input or forced level change is needed
 during play.
 
 Start with the existing Linux/i386 build. Keep it as a reference while moving
-to 64-bit Windows, Linux and macOS. This plan orders the work. The
-[playable TODO](PLAYABLE_TODO.md) and [graphics handoff](SLY_GRAPHICS_HANDOFF.md)
-record the experiments behind it.
+to 64-bit Windows, Linux and macOS. This plan orders the work and records verification. Earlier experiments are
+kept in the [history index](history/README.md).
 
-## Baseline at OpenThievius commit `6cfc040`
+## Checkout pin and integration order
+
+Use [sly1-decomp revision `5026fbf02`](https://github.com/OpenThievius/sly1-decomp/commit/5026fbf02)
+as the source pin for new port work. Keep it in a separate checkout from the
+verified baseline. Run these commands from the OpenThievius repository root.
+
+```sh
+git clone https://github.com/OpenThievius/sly1-decomp.git ../sly1-decomp-port
+git -C ../sly1-decomp-port checkout --detach 5026fbf02de4fdf0910b40ffc54a7f293512ccfa
+export OPENTHIEVIUS_SOURCE_SLY1="$(cd ../sly1-decomp-port && pwd)"
+```
+
+Phase 0 now starts with migration to this pin. The first staging probe failed during source discovery. The new checkout uses `src/game` and `src/sdk` and puts
+retail matching metadata under `matching/`. The old `config/us/files.tsv`
+and address-named `src/main` discovery path no longer applies.
+
+1. Map the new source units and matching metadata into the host staging and
+   link scripts. Audit each text-based adaptation against the current symbol
+   and signature. Keep the checkout read-only and use a separate build directory.
+2. Compare the newly matched C++ functions with the port backfills by retail
+   symbol. Retire a backfill after its host ABI and behavior pass. The new
+   `TransformMeshToWorld` already clarified the shared-vertex no-op.
+3. Link the native SDL launcher with the VU interpreter disabled. Run the
+   asset-free checks and the approved US-disc normal Paris regression against
+   both revisions. Require movement reversal, stopping, and grounded landing.
+   Record the exact source pin and build flags for each run.
+4. Use the annotated VU source to verify strip restarts, position and normal
+   skinning, lighting, and outlines in native OpenGL. Keep experimental
+   rendering opt-in until the animated player stays assembled.
+5. Continue the Paris playthrough and platform milestones below. Use the
+   named sound-server commands and portability notes when implementing
+   audio services and auditing the 64-bit ABI.
+
+The staging tool now reads `link/us.txt` and lists 276 NTSC-U C/C++
+inputs after filtering to supported source directories and excluding the existing exception-runtime units.
+The old checkout still uses its existing discovery path. Staging now
+accepts the updated solver, agent rotation and callback pool signatures.
+Retail symbol `0x00139B38` is now `SetBlendRotationsComposed`.
+It already passes the blend and object to the typed track lookup, so the
+old argument forwarding is unnecessary on this revision. The face-tree
+diagnostics also handle the renamed stream reads and typed child links.
+Both revisions passed direct checks of those staging transformations.
+The camera trace now observes the typed collider pose callback, while
+the staged caller preserves its declared argument order. The new
+view-projection builder already uses aligned matrix types. The full
+probe advances past camera staging. The new pose-source position and
+rotation callbacks already use the table's argument order, so staging
+skips the legacy attachment wrappers for those descriptors. The
+collider position alignment adapter also accepts its new const input.
+The mesh-motion allocation trace now supports both revisions and
+records the handle, velocity, acceleration and triangle allocations.
+Contact solver staging handles the typed `BodyContact**` input and
+uses `pendingLinear` for the impulse trace. Collider rotation and vector
+constraint staging retain alignment-safe copies with the new signatures.
+The typed contact notification, mesh span and pooled allocation probes
+now stage on both pins. The Hermite adapter now supports the renamed outputs and copies
+potentially unaligned values into a local before SIMD read-modify-write.
+The new pin also provides a typed C++ effect initializer. Staging keeps
+that implementation and aligns its position input and the effect draw
+input. The effect spawner now uses the new scalar stream reader and typed
+effect callbacks without applying the old aggregate-return and
+argument-order rewrites. The whole-tree probe advances to
+`game_progress.cpp`, where the obsolete matrix adapter is skipped.
+Its replacement, `GetLevelIdByKey`, passes the typed disc key through
+both calls, so the legacy rewrite stays disabled for this pin. The heap
+adapter also preserves null-source behavior and word-aligned quadword
+copies with the new const-source signatures. The whole-tree probe gets
+past both units. The renamed IOP mono-output helper already returns
+`void`, so staging preserves it. The aim-target guard now follows
+`GetAimRotation` into `target_aim_pose_source.cpp` while the frame
+publish hook stays in the main loop. Both matrix adapters now account for the typed transform builders:
+rotation/translation reads use byte copies and rigid inversion stages
+its inputs and output in aligned locals. The full probe passes these
+rewrites. The movie adapter supplies defined returns for
+`StartMovieAudio` and the renamed MPEG decoder initializer, and maps the
+movie video ring to the address the host CPU can access. This is staging
+work and movie playback remains unverified. The full probe now reaches
+the typed property dispatcher. The staged property trace and unaligned
+argument copies now work with its new layout. The shared host vararg
+header accounts for i386 argument promotions and slot widths, including
+doubles and 64-bit integers. A focused 32-bit test verified a mixed
+character, float, 64-bit integer and pointer sequence. Arrival tracing now follows the split arrival-point and transform-object
+units. The oscillator displacement adapter preserves word-aligned inputs
+and outputs and rereads the point at the same place in the loop to
+preserve alias behavior. The new vertex-term builder now uses indexed host loops with a capacity
+check against its fixed buffers. The old pin keeps its existing
+workaround. The whole-tree probe gets past oscillator staging. Pad selection and poll tracing now accept
+the new flag and left-stick fields. The full probe reaches the
+path-curve float callback adapter, which now accepts the typed callbacks.
+The next observed staging failure is the legacy colored-sprite writer
+declaration check in the pause menu. Link metadata conversion and native
+execution on the new pin remain unverified.
+
+## Verified baseline at OpenThievius commit `7d75eb3`
 
 The [game registry](../../games/sly1/game.json) records byte-matching US and
 PAL code at `sly1-decomp` revision `91de6fc6`. Each includes 311 original
@@ -42,7 +134,7 @@ player's verified NTSC-U disc or validated local cache. Validate PAL separately.
   and [approved reuse scope](SLY1_NX_REFERENCE.md). Keep game data, captures,
   generated sources and build products out of Git. Setup skips the prototype.
 
-## Phase 0 build verification
+## Historical Phase 0 build verification
 
 The Linux/i386 launcher linked successfully against decomp revision
 `91de6fc6` using GCC 16.2.1, CMake 4.5.2 and SDL3 3.4.22.
@@ -86,7 +178,10 @@ The dependency paths above are local to the reviewed machine.
 
 ## P0 — Play the Paris opening
 
-### 0. Reproduce the native build
+### 0. Migrate the native build and reproduce the baseline
+
+The instructions and troubleshooting below include historical baseline notes.
+The active migration status and pin are recorded above.
 
 The reviewed machine linked a 32-bit C++ probe. It lacked CMake and a
 linkable 32-bit SDL3 library. The sibling checkout, US executable and disc
@@ -359,7 +454,7 @@ The inspected sky texture still showed incorrect colors after this change.
 Palette selection and rendered geometry remain unresolved.
 
 Start with the dominant Paris roof draw identified in the
-[graphics handoff](SLY_GRAPHICS_HANDOFF.md). Match the camera, frame, mesh
+[graphics handoff](history/SLY_GRAPHICS_HANDOFF.md). Match the camera, frame, mesh
 owner and material across captures. Addresses can change between runs.
 
 1. Trace source vertex references, strip boundaries and model transforms

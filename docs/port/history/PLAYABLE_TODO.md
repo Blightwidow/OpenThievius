@@ -241,7 +241,7 @@ the palette/input trace used to validate it for the Paris player. The native
 OpenGL DATE/DATM implementation is also in place from sly1-nx's
 destination-alpha findings, but the latest Paris capture emitted no DATE
 snapshot diagnostics, so this pass is not implicated in (or a fix for) the
-current roof artifact. See [`SLY1_NX_REFERENCE.md`](SLY1_NX_REFERENCE.md) and
+current roof artifact. See [`SLY1_NX_REFERENCE.md`](../SLY1_NX_REFERENCE.md) and
 the newest graphics handoff entry for details.
 
 **Update: collider transform blocker fixed in the port layer.** The old
@@ -262,7 +262,7 @@ high-value checks for this exact stage: player skinning/bone-palette flow for
 the T-pose; destination-alpha and small render-target behavior for roof
 artifacts; and camera-area timing for missing surfaces. Use the detailed
 source map and ordered investigations in
-[`SLY1_NX_REFERENCE.md`](SLY1_NX_REFERENCE.md). Keep display on native OpenGL;
+[`SLY1_NX_REFERENCE.md`](../SLY1_NX_REFERENCE.md). Keep display on native OpenGL;
 the reference port's VIF/VU1/GS renderer is not our gameplay backend.
 
 Next: verify movement and controls over a longer interval against PCSX2, then

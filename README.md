@@ -14,7 +14,7 @@
 OpenThievius brings *Sly Cooper and the Thievius Raccoonus* (Sucker Punch Productions, 2002) to PC as a real native game. No emulator.
 
 - **How:** the game is decompiled into source that rebuilds the original executable exactly ([sly1-decomp](https://github.com/OpenThievius/sly1-decomp)), then built for your PC by the native port here.
-- **Where it stands:** the port is not playable yet. At `sly1-decomp` `91de6fc6` (2026-11-25), both US and PAL executables rebuild byte for byte and every function is matched: 4,807 US and 4,831 PAL functions. US code is 100% matched (4,498 exact C functions and 311 original assembly functions), with 99.97% of data matched; PAL data is partly still built from disassembly. With process-local menu input, the host32 build reaches Paris gameplay state and native OpenGL displays sky, buildings, roofs and a small, fragmented Sly silhouette. The scene remains badly distorted and incomplete, and Sly is not confirmed controllable. Decomp match coverage is not port readiness. See the [current port status](port/README.md), [roadmap](docs/port/ROADMAP.md), [playable TODO](docs/port/PLAYABLE_TODO.md), and [graphics handoff](docs/port/SLY_GRAPHICS_HANDOFF.md).
+- **Where it stands:** The Linux/i386 development build reached Paris through normal startup and passed offscreen movement, reversal, stopping, jumping and landing checks at decomp `91de6fc6`. Graphics and full playthrough remain incomplete. Migration to `5026fbf02` is in progress; the new build and gameplay are unverified. See the [native implementation plan](docs/port/NATIVE_PC_PLAN.md).
 - **No game files included:** models, textures, sound and levels come from your own disc.
 
 ## Games
