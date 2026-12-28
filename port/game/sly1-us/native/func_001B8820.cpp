@@ -41,6 +41,8 @@ static void transform_mesh_vector(const f32* rotation, const f32* position,
 extern "C" void func_001B8820(const Mesh03Host* source, Mesh03Host* destination,
                               QuadB8820 position, const void* rotation_matrix) {
     if (!source || !destination || !rotation_matrix) return;
+    // The retail mesh copy can share stationary source vertices.
+    if (source->vertices == destination->vertices) return;
     f32 translation[4];
     __builtin_memcpy(translation, &position, sizeof(translation));
     const f32* rotation = static_cast<const f32*>(rotation_matrix);

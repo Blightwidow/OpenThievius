@@ -43,6 +43,13 @@ int main() {
                               world_points, &world_word};
     QuadB8820 position;
     __builtin_memcpy(&position, translation, sizeof(position));
+    Mesh03Host shared = destination;
+    shared.vertices = source.vertices;
+    func_001B8820(&source, &shared, position, rotation);
+    assert(vertices[0] == 2 && vertices[1] == 0 && vertices[2] == 0);
+    assert(world_face.offset == 0 && world_points[0] == 0 && world_word == 0);
+    assert(shared.vertex_count == 0 && shared.face_count == 0);
+
     func_001B8820(&source, &destination, position, rotation);
     assert(near_value(world_vertices[0], 10) && near_value(world_vertices[1], 22));
     assert(near_value(world_vertices[2], 30) && near_value(world_vertices[3], 1));
