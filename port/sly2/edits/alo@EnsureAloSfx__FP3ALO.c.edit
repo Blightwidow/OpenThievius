@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of alo/EnsureAloSfx__FP3ALO.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+void EnsureAloSfx__FP3ALO(struct ALO *palo) {
+    if (palo->sfx.field_0x108 == 0) {
+        Carry_UpdateReach(&palo->sfx);
+=======
+
+/* host: the callers pass the player: the word is SLY::jtcs, the part SLY::carry (their offsets are in bevy_player_p5_states_18bce0.cpp) */
+extern const int sly2_host_sly_carry;
+extern const int sly2_host_sly_jtcs;
+
+void EnsureAloSfx__FP3ALO(struct ALO *palo) {
+    if (*(s32 *)((char *)palo + sly2_host_sly_jtcs) == 0) {
+        Carry_UpdateReach((struct CARRYPART *)((char *)palo + sly2_host_sly_carry));
+>>>>>>> new

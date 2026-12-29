@@ -2,6 +2,40 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/sly.h (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+#include "jt.h"
+
+=======
+#include "jt.h"
+#include "carrypart.h"
+
+>>>>>>> new
+<<<<<<< old
+    /* 0x17D0 */ u8 carry[0x30]; /* the carry state: Carry_SetState */
+    /* 0x1800 */ struct ASEG *pasegCarry; /* SetJtJtcs (state 0) */
+    /* 0x1804 */ struct PART *field_0x1804; /* PostSlyLoad (15) copies apartHide[1] here, just before starting the carry state */
+    u8 unknown_0x1808[0x4C];
+    /* 0x1854 */ struct LO *field_0x1854; /* StartAttach (case 6 stores its target); guess, one reader */
+    /* 0x1858 */ f32 sTarget; /* the arc length that goes with the pipe or hang target at 0x1854: bevy_player_p5_states_18bce0 */
+    u8 unknown_0x185C[0x24];
+=======
+    /* host: the carry part whole (carrypart.h), and the members of it that the class names */
+    union {
+    /* 0x17D0 */ u8 carry[sizeof(CARRYPART)]; /* the carry state: Carry_SetState */
+        struct { u8 host_pad_pasegbl[__builtin_offsetof(CARRYPART, pasegbl)];
+        /* 0x1800 */ struct ASEG *pasegCarry; /* SetJtJtcs (state 0) */
+        };
+        struct { u8 host_pad_source[__builtin_offsetof(CARRYPART, source)];
+        /* 0x1804 */ struct PART *field_0x1804; /* PostSlyLoad (15) copies apartHide[1] here, just before starting the carry state */
+        };
+        struct { u8 host_pad_plo[__builtin_offsetof(CARRYPART, plo)];
+        /* 0x1854 */ struct LO *field_0x1854; /* StartAttach (case 6 stores its target); guess, one reader */
+        };
+        struct { u8 host_pad_sPath[__builtin_offsetof(CARRYPART, sPath)];
+        /* 0x1858 */ f32 sTarget; /* the arc length that goes with the pipe or hang target at 0x1854: bevy_player_p5_states_18bce0 */
+        };
+    };
+>>>>>>> new
+<<<<<<< old
     /* 0x1A04 */ SWEEP asweep[4]; /* SetJtJtcs (states 4 to 7) */
 =======
     /* host: a SWEEP is 4 bytes longer than retail's 0x1C, so each has a name for the offsets that point into it */

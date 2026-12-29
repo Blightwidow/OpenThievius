@@ -1536,7 +1536,6 @@ TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] = TYPED_EDITS.get("so-sm/so_sm_1f77c0.cpp"
 # Words of the player that hold an address: what holds the player (0x108C), the animation a gadget starts and the handle of the one it plays, which the
 # animation functions write through; the four sources of the gadget's animation in the players' own classes.
 TYPED_EDITS["include/jt.h"] = TYPED_EDITS.get("include/jt.h", []) + [(r"\bs32 (field_0x(?:108C|130C|1310);)", r"sptr \1", 3)]
-TYPED_EDITS["include/sly.h"] = TYPED_EDITS.get("include/sly.h", []) + [(r"\bs32 (field_0x1FE[04];)", r"sptr \1", 2)]
 TYPED_EDITS["include/murray.h"] = TYPED_EDITS.get("include/murray.h", []) + [(r"\bs32 (field_0x1AC4;)", r"sptr \1", 1)]
 TYPED_EDITS["include/bentley.h"] = TYPED_EDITS.get("include/bentley.h", []) + [(r"\bs32 (field_0x1874;)", r"sptr \1", 1)]
 TYPED_EDITS["jt-alo/bevy_player_input_from_pad_cm.cpp"] = TYPED_EDITS.get("jt-alo/bevy_player_input_from_pad_cm.cpp", []) + [
