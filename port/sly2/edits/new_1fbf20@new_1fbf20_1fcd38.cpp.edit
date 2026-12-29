@@ -46,3 +46,38 @@ extern "C" STREAMAMB **UnqueueStream_1FE150(STREAMAMB **, SNDSYSTEM *, int);
 =======
 #define AMB_1FE478(snd, i) ((snd)->queue[i])
 >>>>>>> new
+<<<<<<< old
+                PMFSTREAMAMB pmf = 0;
+=======
+                void (*change)(AMB *) = 0; /* host: retail's words of a member function pointer are no host one */
+>>>>>>> new
+<<<<<<< old
+                    pmf = RO_002A8298;
+=======
+                    change = PauseAmb;
+>>>>>>> new
+<<<<<<< old
+                    pmf = RO_002A82A0;
+=======
+                    change = ContinueAmb;
+>>>>>>> new
+<<<<<<< old
+                if (pmf) {
+=======
+                if (change) {
+>>>>>>> new
+<<<<<<< old
+                            (psnd->pambC->*pmf)();
+=======
+                            change(psnd->pambC);
+>>>>>>> new
+<<<<<<< old
+                                (pamb->*pmf)();
+=======
+                                change(pamb);
+>>>>>>> new
+<<<<<<< old
+                            (psnd->pambStream->*pmf)();
+=======
+                            change(psnd->pambStream);
+>>>>>>> new

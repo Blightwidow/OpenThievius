@@ -89,6 +89,7 @@ import jt_parts  # noqa: E402
 import pointer_words  # noqa: E402
 import object_arguments  # noqa: E402
 import result_conventions  # noqa: E402
+import split_globals  # noqa: E402
 import sly2_edit_blocks  # noqa: E402
 
 TYPES_HEADER = "include/types.h"
@@ -3069,6 +3070,8 @@ def stage(source, out, classified):
         (staged_root / "src" / CLASS_OFFSETS_FILE).write_text(offset_map)
         staged_data.append(CLASS_OFFSETS_FILE)
         unit_rewrites["units' own views laid out as their class"] = lay_out_unit_views(staged_root, offset_map, offset_defined)
+
+    unit_rewrites["split globals joined"] = len(split_globals.join_all(staged_root))
 
     drafts = []
     for file in (*HOST_DRAFT_UNITS, *near_miss_drafts(source)):
