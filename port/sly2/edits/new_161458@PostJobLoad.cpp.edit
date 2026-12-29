@@ -1,0 +1,31 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_161458/PostJobLoad.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" int PvFindSaveVar(void *, void *, SAVEDATA *);
+=======
+extern "C" sptr PvFindSaveVar(void *, void *, SAVEDATA *);
+>>>>>>> new
+<<<<<<< old
+    s32 *pathStart = job->pathStart;
+    if (pathStart[0] != 0) {
+        int start = RefGetGameSaveValue((SAVEPATH *)pathStart, &g_savedata).m_tag.m_n;
+=======
+    SAVEPATH *pathStart = &job->pathStart;
+    if (pathStart->csym != 0) {
+        int start = RefGetGameSaveValue(pathStart, &g_savedata).m_tag.m_n;
+>>>>>>> new
+<<<<<<< old
+    s32 *pathTime = job->pathTime;
+    if (pathTime[0] != 0) {
+        float time = RefGetGameSaveValue((SAVEPATH *)pathTime, &g_savedata).m_tag.m_g;
+=======
+    SAVEPATH *pathTime = &job->pathTime;
+    if (pathTime->csym != 0) {
+        float time = RefGetGameSaveValue(pathTime, &g_savedata).m_tag.m_g;
+>>>>>>> new
+<<<<<<< old
+    job->saveVar = PvFindSaveVar(&g_sw.savevars, job->pathVar, &g_savedata);
+=======
+    job->saveVar = PvFindSaveVar(&g_sw.savevars, &job->pathVar, &g_savedata);
+>>>>>>> new

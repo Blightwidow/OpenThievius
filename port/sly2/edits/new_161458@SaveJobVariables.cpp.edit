@@ -1,0 +1,30 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_161458/SaveJobVariables.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    s32 *pathStart = job->pathStart;
+    if (pathStart[0] != 0) {
+        g_savedata.SetInt((SAVEPATH *)pathStart, job->count);
+=======
+    SAVEPATH *pathStart = &job->pathStart;
+    if (pathStart->csym != 0) {
+        g_savedata.SetInt(pathStart, job->count);
+>>>>>>> new
+<<<<<<< old
+    s32 *pathComplete = job->pathComplete;
+    if (pathComplete[0] != 0) {
+        g_savedata.SetBool((SAVEPATH *)pathComplete, FEndTaskComplete(job) != 0);
+=======
+    SAVEPATH *pathComplete = &job->pathComplete;
+    if (pathComplete->csym != 0) {
+        g_savedata.SetBool(pathComplete, FEndTaskComplete(job) != 0);
+>>>>>>> new
+<<<<<<< old
+    s32 *pathTime = job->pathTime;
+    if (pathTime[0] != 0) {
+        g_savedata.SetFloat((SAVEPATH *)pathTime, job->tJob);
+=======
+    SAVEPATH *pathTime = &job->pathTime;
+    if (pathTime->csym != 0) {
+        g_savedata.SetFloat(pathTime, job->tJob);
+>>>>>>> new

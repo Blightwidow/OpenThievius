@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/job.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0xA8 */ s32 saveVar;             /* reader: PostJobLoad: the save variable it finds with pathVar */
+=======
+    /* 0xA8 */ sptr saveVar;            /* reader: PostJobLoad: the save variable it finds with pathVar */
+>>>>>>> new
+<<<<<<< old
+    /* 0xD0 */ s32 pathStart[2];        /* the 8-byte save paths, as TASK's: PostJobLoad reads count through it, SaveJobVariables stores it */
+    /* 0xD8 */ s32 pathComplete[2];     /* SaveJobVariables stores FEndTaskComplete's result */
+    /* 0xE0 */ s32 pathTime[2];         /* PostJobLoad reads tJob through it, SaveJobVariables stores it */
+    /* 0xE8 */ s32 pathVar[2];          /* PostJobLoad finds the job's save variable with it (PvFindSaveVar) */
+=======
+    /* 0xD0 */ struct SAVEPATH pathStart;        /* the 8-byte save paths, as TASK's: PostJobLoad reads count through it, SaveJobVariables stores it */
+    /* 0xD8 */ struct SAVEPATH pathComplete;     /* SaveJobVariables stores FEndTaskComplete's result */
+    /* 0xE0 */ struct SAVEPATH pathTime;         /* PostJobLoad reads tJob through it, SaveJobVariables stores it */
+    /* 0xE8 */ struct SAVEPATH pathVar;          /* PostJobLoad finds the job's save variable with it (PvFindSaveVar) */
+>>>>>>> new
