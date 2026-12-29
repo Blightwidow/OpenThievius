@@ -14,7 +14,7 @@ extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MAT
         LoadProductSecond(pxf->mat.row[0], pxf->mat.row[1], pxf->mat.row[2], pxf->mat.row[3]);
         StartProduct();
 =======
-        c169AC8__ml__FRC7MATRIX4T0(&world, &pxf->mat, &parent);
+        c169AC8__ml__FRC7MATRIX4T0(&world, &parent, &pxf->mat);
 >>>>>>> new
 <<<<<<< old
         FinishProduct(&world.row[0], &world.row[1], &world.row[2], &world.row[3]);

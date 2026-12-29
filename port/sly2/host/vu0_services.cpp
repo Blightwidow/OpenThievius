@@ -247,19 +247,20 @@ extern "C" void HookupCg__FP2CG(Graph* graph) {
 #pragma clang fp contract(off)
 
 // operator*(const MATRIX4&, const MATRIX4&) (0x11C168, 64 bytes; symbol __ml__FRC7MATRIX4T0): retail loads the two matrices' rows into vf1-vf4 and
-// vf5-vf8, calls the VU0 microprogram at 0xC and stores vf5-vf8 as the result (its address comes in a0, the operands in a1 and a2). The microprogram is
-// not in the executable's code, so this is the general 4x4 product, row i of the left times the right: a row vector times a matrix, translation in
-// row 3, the convention of every other matrix function here. A caller that returns the matrix by value (`MATRIX4 f(const MATRIX4&, const MATRIX4&)`)
-// takes the host compiler's convention for a 64-byte result, not retail's hidden first argument; callers that pass the result's address first use the
-// void overload.
-static void Multiply4(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) {
+// vf5-vf8, calls the VU0 microprogram at 0xC and stores vf5-vf8 as the result (its address comes in a0, the operands in a1 and a2). Matrices hold
+// their basis vectors in rows and the translation in row 3, and the game writes a product the way of column vectors: `A * B` applies B first, then A
+// (matWorld = parent * local, clip = projection * inverse(basis)). In rows that is row i of B times A, so every name of the operator below hands its
+// operands to Multiply4 swapped. A caller that returns the matrix by value takes the host compiler's convention for a 64-byte result, not retail's
+// hidden first argument; callers that pass the result's address first use the void overload.
+// Multiply4 itself is the plain product, row i of `first` times `second`: apply first, then second.
+static void Multiply4(MATRIX4* out, const MATRIX4* first, const MATRIX4* second) {
     float product[4][4];
     for (int row = 0; row < 4; ++row)
         for (int column = 0; column < 4; ++column) {
-            float sum = left->mat[row][0] * right->mat[0][column];
-            sum = sum + left->mat[row][1] * right->mat[1][column];
-            sum = sum + left->mat[row][2] * right->mat[2][column];
-            sum = sum + left->mat[row][3] * right->mat[3][column];
+            float sum = first->mat[row][0] * second->mat[0][column];
+            sum = sum + first->mat[row][1] * second->mat[1][column];
+            sum = sum + first->mat[row][2] * second->mat[2][column];
+            sum = sum + first->mat[row][3] * second->mat[3][column];
             product[row][column] = sum;
         }
     __builtin_memcpy(out->mat, product, sizeof product);
@@ -267,21 +268,21 @@ static void Multiply4(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) {
 
 MATRIX4 operator*(const MATRIX4& left, const MATRIX4& right) {
     MATRIX4 out;
-    Multiply4(&out, &left, &right);
+    Multiply4(&out, &right, &left);
     return out;
 }
-void __ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
+void __ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, right, left); }
 extern "C" MATRIX4 __ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
 // what the staging calls it in a unit that declares it with C linkage and the result's address first
-extern "C" void __ml__FRC7MATRIX4T0ByAddress(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
+extern "C" void __ml__FRC7MATRIX4T0ByAddress(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, right, left); }
 // The staging gives each unit that declares the function its own name (cADDRESS__ml__FRC7MATRIX4T0), because the units declare it with different
 // argument lists: the result by value, or its address first.
 extern "C" MATRIX4 c15BFD8__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
 extern "C" MATRIX4 c14D8F8__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
 extern "C" MATRIX4 c1A71B0__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
 extern "C" MATRIX4 c1CD098__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
-extern "C" void c1A5EE8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
-extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
+extern "C" void c1A5EE8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, right, left); }
+extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, right, left); }
 
 // UpdateAloXfWorld (0x22FAA0): the world matrix of every transform of an object, matWorld = mat x parent's matWorld (the VU0 microprogram at 0x60 is the
 // same product as operator*), in the order of the pool so a parent that is an earlier entry of it is current. A transform with no parent takes the identity

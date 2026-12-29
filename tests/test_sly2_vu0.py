@@ -235,7 +235,7 @@ EXPECTED = {
     "basis": ["orthonormal 0.0000 first 0.0000"],
     "perpendicular": ["dot 0.0000 length 1.0000"],
     "graph": ["5.0000 5.0000"],
-    "mul4": ["6.0 9.0 12.0 1.0 same 1 pointers 1"],
+    "mul4": ["5.0 7.0 9.0 1.0 same 1 pointers 1"],
     "transposed": ["identity 0.0000 x 0.0000 y 0.0000"],
     "normalize": ["orthonormal 0.0000 first 0.0000", "scaled 0.0000"],
     "bezier": ["start 0.000 0.000 w 1.0 velocity 1.000 0.000", "end 4.000 2.000 velocity 0.000 1.000", "middle 2.250 0.750"],
