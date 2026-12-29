@@ -410,7 +410,15 @@ class XfmPaddingTest(unittest.TestCase):
     def test_a_view_of_an_xfm_derived_from_lo_leaves_a_host_xfm_s_bytes(self):
         for size in ("0x90", "0xE0 - 0x50"):
             text = stage_sly2.widen_xfm_padding("struct TN : LO {\n    u8 unknown_0x50[%s];\n    int first;\n};\n" % size)
-            self.assertIn("u8 unknown_0x50[0x98];", text)
+            self.assertIn("u8 unknown_0x50[0x98] __attribute__((aligned(8)));", text)
+
+    def test_the_bytes_of_an_xfm_s_own_class_follow_it(self):
+        text = stage_sly2.widen_xfm_padding("struct CLUE : LO {\n    u8 unknown_0x50[0xB0];\n};\n")
+        self.assertIn("u8 unknown_0x50[0xB8]", text)
+
+    def test_bytes_that_end_before_an_xfm_does_are_left_alone(self):
+        text = "struct SMALL : LO {\n    u8 unknown_0x50[0x10];\n};\n"
+        self.assertEqual(stage_sly2.widen_xfm_padding(text), text)
 
     def test_other_padding_after_lo_is_left_alone(self):
         text = "struct BRK : LO {\n    u8 unknown_0x50[0x148 - 0x50];\n};\n"
@@ -648,7 +656,7 @@ class ClassOffsetsTest(unittest.TestCase):
             (Path(directory) / "include").mkdir()
             (Path(directory) / "include" / "thing.h").write_text("struct THING {\n%s\n};\n" % members)
             units, _ = stage_sly2.class_offset_units(Path(directory))
-        return re.findall(r"\{(0x[0-9A-F]+), \(int\)offsetof\(THING, (\w+)\)", "".join(units.values()))
+        return re.findall(r"\{(0x[0-9A-F]+), \(int\)__builtin_offsetof\(THING, (\w+)\)", "".join(units.values()))
 
     def test_a_packed_member_has_an_offset(self):
         self.assertEqual(self.offsets_of("    /* 0x0 */ f32 w;\n    /* 0x4 */ ASEG *paseg __attribute__((packed));"), [("0x0", "w"), ("0x4", "paseg")])

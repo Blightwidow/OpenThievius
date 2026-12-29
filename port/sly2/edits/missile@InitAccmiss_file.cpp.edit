@@ -1,0 +1,27 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of missile/InitAccmiss_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0xE0[0x20];
+    s128 field_0x100;
+    s128 field_0x110;
+=======
+    /* 0xE0 */ void *target; /* CAMOBJ's: when set, the camera looks at it instead of along its own orientation */
+    u8 unknown_0xE4[0x18];
+    /* 0x100 */ s128 field_0x100;
+    /* 0x110 */ s128 field_0x110;
+>>>>>>> new
+<<<<<<< old
+struct CAMOBJ : LO {
+=======
+struct CAMOBJ : ACCMISS {
+#ifdef __mips__
+>>>>>>> new
+<<<<<<< old
+    /* 0xE0 */ void *target; /* when set, the camera looks at it instead of along its own orientation */
+    u8 unknown_0xE4[0x3C];
+=======
+    /* 0xE0 */ void *target; /* when set, the camera looks at it instead of along its own orientation */
+    u8 unknown_0xE4[0x3C];
+#endif
+>>>>>>> new

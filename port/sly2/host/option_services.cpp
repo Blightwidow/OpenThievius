@@ -116,7 +116,15 @@ static long TranslateOffset(const ClassOffsets* root, int retail, const void* ke
         const char* name = dladdr(key, &info) && info.dli_sname ? info.dli_sname : "?";
         fprintf(stderr, "sly2: option offset 0x%x names no annotated member of the %s %s\n", retail, label, name);
     }
-    return retail;
+    // Farther from any member than that: moved as the last member before it in the whole class was (retail's own offset is another member's here).
+    const ClassOffsetEntry* last = nullptr;
+    for (const ClassOffsets* cls = root; cls != nullptr; cls = cls->base)
+        for (int index = 0; index < cls->count; ++index)
+            if (cls->entries[index].retail >= 0 && cls->entries[index].retail < retail && (last == nullptr || cls->entries[index].retail > last->retail))
+                last = &cls->entries[index];
+    if (last == nullptr) return retail;
+    const int lastRetailSize = last->size == 8 ? 4 : last->size;
+    return (long)last->host + last->size + (retail - (last->retail + lastRetailSize));
 }
 
 extern "C" long sly2_host_option_offset(void* object, int retail) {

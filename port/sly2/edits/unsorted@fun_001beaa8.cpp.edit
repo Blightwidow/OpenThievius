@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_001beaa8.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct P { u8 unknown_0x0[0xE0]; int count; int items[1]; };
+extern "C" void func_001BEAA8(P *self, int item) {
+=======
+#include "sly2.h"
+#include "rtalo.h"
+extern "C" void func_001BEAA8(RTALO *self, SO *item) {
+>>>>>>> new
+<<<<<<< old
+        self->items[n] = item;
+=======
+        self->apso[n] = item;
+>>>>>>> new

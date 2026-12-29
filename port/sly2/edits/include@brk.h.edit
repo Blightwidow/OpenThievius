@@ -1,0 +1,11 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/brk.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x170 */ int acid[4];           /* AddBrkTouchClass */
+    /* 0x180 */ s32 field_0x180;       /* reader: InitBrk (BRK slot 7) sets 1 */
+=======
+    /* 0x170 */ int acid[4];           /* AddBrkTouchClass */
+    u8 host_pad[0x60]; /* host: InitBrk's object is an SO, whose own fields end past this struct's first ones */
+    /* 0x180 */ s32 field_0x180;       /* reader: InitBrk (BRK slot 7) sets 1 */
+>>>>>>> new
