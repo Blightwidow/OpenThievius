@@ -1,0 +1,25 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of steprun-stream/SetRunBlendU.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "runblend.h"
+struct SVT { u8 pad[0x40]; f32 word; };
+=======
+#include "runblend.h"
+#include "asega.h"
+#include "step.h"
+struct SVT { u8 pad[0x40]; f32 word; };
+>>>>>>> new
+<<<<<<< old
+    char *palo = (char *)prunbl->palo;
+    VectorHolder svt = VectorHolderFromMemory(PsvtRunBlend(prunbl)->word);
+=======
+    /* host: PsvtRunBlend cuts the playing handle it returns to 32 bits, and retail's 0x40 and 0x190 are these members */
+    STEP *pstep = (STEP *)prunbl->palo;
+    VectorHolder svt = VectorHolderFromMemory(((ASEGA *)prunbl->pasegbl->dlAsega.head)->svtLocal);
+>>>>>>> new
+<<<<<<< old
+    *(QW *)(palo + 0x190) = VectorScaleX(VectorScaleX(v, minus.m_q), svt.m_q);
+=======
+    *(QW *)&pstep->velGoal = VectorScaleX(VectorScaleX(v, minus.m_q), svt.m_q);
+>>>>>>> new

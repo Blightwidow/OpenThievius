@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_190c58/SetAttachSubstate.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+static inline void SetAttachTunnel(ATTACH *pattach)
+=======
+
+extern "C" long sly2_host_option_offset(void *object, int retail);
+
+static inline void SetAttachTunnel(ATTACH *pattach)
+>>>>>>> new
+<<<<<<< old
+            TN *ptn = *(TN **)((char *)plo + 0x190);
+=======
+            /* host: the first word of the MEMBER that the pipe keeps there */
+            TN *ptn = *(TN **)((char *)plo + sly2_host_option_offset(plo, 0x190));
+>>>>>>> new

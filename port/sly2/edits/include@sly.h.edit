@@ -7,7 +7,35 @@ Host edits of include/sly.h (sly2-decomp, GPL-3.0-or-later).
 =======
 #include "jt.h"
 #include "carrypart.h"
+#include "recon.h"
 
+>>>>>>> new
+<<<<<<< old
+    void *PvPart1320() { return (char *)this + 0x1320; }
+    void *PvPart1C30() { return (char *)this + 0x1C30; }
+    void *PvPart1FF0() { return (char *)this + 0x1FF0; }
+    u8 unknown_0x1320[0x4];
+    /* 0x1324 */ struct ASEG *field_0x1324;  /* SetJtState (state 1) */
+    u8 unknown_0x1328[0xA8];
+=======
+    void *PvPart1320() { return runA; }
+    void *PvPart1C30() { return runC; }
+    void *PvPart1FF0() { return host_orbit; }
+    union { /* host: a RUNBLEND whole (runblend.h, 0xC0 bytes there), with the members that are read by their own names */
+        u8 runA[0xC0];
+        struct {
+            void *host_runAPalo;
+            /* 0x1324 */ struct ASEG *field_0x1324; /* SetJtState (state 1) */
+        };
+        struct {
+            u8 host_pad_runSlow[36];
+            /* 0x1334 */ void *host_runASlow __attribute__((packed));
+        } __attribute__((packed));
+        struct {
+            u8 host_pad_runSlowFast[100];
+            /* 0x1374 */ void *host_runAFast __attribute__((packed));
+        } __attribute__((packed));
+    } __attribute__((aligned(16)));
 >>>>>>> new
 <<<<<<< old
     /* 0x17D0 */ u8 carry[0x30]; /* the carry state: Carry_SetState */
@@ -48,4 +76,45 @@ Host edits of include/sly.h (sly2-decomp, GPL-3.0-or-later).
             /* 0x1A58 */ SWEEP sweep3;
         };
     };
+>>>>>>> new
+<<<<<<< old
+    /* 0x1C30 */ u8 runC[0x4];    /* PvPart1C30: SetAttachSubstate passes it to ResetRunBlendFootsteps */
+    /* 0x1C34 */ struct ASEG *pasegRunC; /* SetAttachSubstate (attach kind 2, substate 4) */
+    u8 unknown_0x1C38[0xA8];
+=======
+    union { /* host: a RUNBLEND whole (runblend.h, 0xC0 bytes there), with the members that are read by their own names */
+        u8 runC[0xC0];
+        struct {
+            void *host_runCPalo;
+            /* 0x1C34 */ struct ASEG *pasegRunC; /* SetAttachSubstate (attach kind 2, substate 4) */
+        };
+        struct {
+            u8 host_pad_runCSlow[36];
+            /* 0x1C44 */ void *host_runCSlow __attribute__((packed));
+        } __attribute__((packed));
+        struct {
+            u8 host_pad_runCSlowFast[100];
+            /* 0x1C84 */ void *host_runCFast __attribute__((packed));
+        } __attribute__((packed));
+    } __attribute__((aligned(16)));
+>>>>>>> new
+<<<<<<< old
+    /* 0x1D40 */ s32 field_0x1D40; /* UpdateJtBinocInput: at 7 fewer buttons leave the binoculars */
+    u8 unknown_0x1D44[0xCC];
+=======
+    union { /* host: the binoculars' recon view whole (recon.h, 0xD0 bytes there), whose first word is its state */
+        /* 0x1D40 */ s32 field_0x1D40; /* UpdateJtBinocInput: at 7 fewer buttons leave the binoculars */
+        BINOCRECON host_recon;
+    } __attribute__((aligned(16)));
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x1FEC[0x24];
+=======
+    union { /* host: an ORBIT whole (orbit.h), with the two animations the level's options set */
+        /* 0x1FF0 */ u8 host_orbit[0x28];
+        struct { u8 host_pad_orbit[0x18];
+            /* 0x2000 */ void *host_orbit_0x10;
+            /* 0x2004 */ void *host_orbit_0x14; };
+    } __attribute__((aligned(16)));
+    u8 unknown_0x2008[0x8];
 >>>>>>> new

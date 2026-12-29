@@ -1,3 +1,8 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of cnvo-steppipe/bevy_player_p15_binoc_default_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+        precon = (BINOCRECON *)((char *)hud->pbinoc->pjt + 0x1D40);
+=======
+        precon = &((SLY *)hud->pbinoc->pjt)->host_recon;
+>>>>>>> new

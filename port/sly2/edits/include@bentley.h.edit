@@ -2,6 +2,65 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/bentley.h (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+    void *PvBlendState1() { return (char *)this + 0x1320; } /* the run blend InitBentley starts for state 1 (InitRunBlend, 0x73): SetBentleyState resets its footsteps (ResetRunBlendFootsteps) */
+    void *PvBlendState7() { return (char *)this + 0x1600; } /* the same for state 7 */
+=======
+    void *PvBlendState1() { return host_runState1; } /* the run blend InitBentley starts for state 1 (InitRunBlend, 0x73): SetBentleyState resets its footsteps (ResetRunBlendFootsteps) */
+    void *PvBlendState7() { return host_runState7; } /* the same for state 7 */
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x1320[0x4];
+    /* 0x1324 */ struct ASEG *pasegRunState1; /* SetBentleyState (Bentley's own function) applies it in state 1 and reads its length */
+    u8 unknown_0x1328[0xC];
+    /* 0x1334 */ struct ASEG *pasegRunState1First; /* LoadBentleyFromBrx (14) through SetSoProperties and g_asopropertyBentley (key 0x1A0); the
+                                                      same slot of the other run blend as pasegRunState7First */
+    u8 unknown_0x1338[0x3C];
+    /* 0x1374 */ struct ASEG *pasegRunState1Second; /* LoadBentleyFromBrx (key 0x19E); SetBentleyState applies it in state 14, at 1.5 times
+                                                       the speed, when pasegState14 is 0 (two readers) */
+    u8 unknown_0x1378[0x58];
+=======
+    union { /* host: a RUNBLEND whole (runblend.h, 0xC0 bytes there), with the members that are read by their own names */
+        u8 host_runState1[0xC0];
+        struct {
+            void *host_run1Palo;
+            /* 0x1324 */ struct ASEG *pasegRunState1;
+        };
+        struct {
+            u8 host_pad_run1[36];
+            /* 0x1334 */ struct ASEG *pasegRunState1First __attribute__((packed));
+        } __attribute__((packed));
+        struct {
+            u8 host_pad_run1Fast[100];
+            /* 0x1374 */ struct ASEG *pasegRunState1Second __attribute__((packed));
+        } __attribute__((packed));
+    } __attribute__((aligned(16)));
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x1600[0x4];
+    /* 0x1604 */ struct ASEG *pasegRunState7; /* SetBentleyState applies it in state 7 and reads its length */
+    u8 unknown_0x1608[0xC];
+    /* 0x1614 */ struct ASEG *pasegRunState7First; /* LoadBentleyFromBrx (key 0x1E9) */
+    u8 unknown_0x1618[0x3C];
+    /* 0x1654 */ struct ASEG *pasegRunState7Second; /* LoadBentleyFromBrx (key 0x1E8) */
+    u8 unknown_0x1658[0x58];
+=======
+    union { /* host: a RUNBLEND whole (runblend.h, 0xC0 bytes there), with the members that are read by their own names */
+        u8 host_runState7[0xC0];
+        struct {
+            void *host_run7Palo;
+            /* 0x1604 */ struct ASEG *pasegRunState7;
+        };
+        struct {
+            u8 host_pad_run7[36];
+            /* 0x1614 */ struct ASEG *pasegRunState7First __attribute__((packed));
+        } __attribute__((packed));
+        struct {
+            u8 host_pad_run7Fast[100];
+            /* 0x1654 */ struct ASEG *pasegRunState7Second __attribute__((packed));
+        } __attribute__((packed));
+    } __attribute__((aligned(16)));
+>>>>>>> new
+<<<<<<< old
     /* 0x1710 */ LOOKRIG lookrig; /* the look rig (lookrig.h): PostBentleyLoad passes it to InitLookRig; UpdateBentleyAim reads its state;
 =======
     union { /* host: with the twelve animations the level's options set, two an entry (a weight, then its pointer) */
