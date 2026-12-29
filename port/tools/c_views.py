@@ -15,7 +15,8 @@ import collections
 import concurrent.futures
 import os
 import re
-import subprocess
+
+import object_cache
 
 RECORD_LINE = re.compile(r"^\s*(\d+)(?::(\d+)-\d+)? \|( +)(.*?)\s*$")
 STRUCT = re.compile(r"^struct (\w+)(\s+[A-Z]+_BASE)?\s*\{|^([A-Z]+_CLASS)\((\w+)(,[^;{}()]*)\)", re.MULTILINE)  # GOAL_CLASS(name, base, fields)
@@ -65,15 +66,15 @@ def dump_layouts(clang, include, source_directory, header, language):
     source = '#include "sly2.h"\n#include "%s"\n' % header
 
     def dump(option, text):
-        return subprocess.run([clang, "-fsyntax-only", "-w", "-Xclang", option, "-I", str(include), "-I", str(source_directory), *flags, "-"],
-                              input=text, capture_output=True, text=True)
+        return object_cache.output_of_text([clang, "-fsyntax-only", "-w", "-Xclang", option, "-I", str(include), "-I", str(source_directory), *flags, "-"], text)
 
     # Laid out as soon as its body closes, a struct misses the alignment an attribute after the body gives it: that pass only names the structs,
     # and the second lays each out when its size is asked for.
-    names = parse_layouts(dump("-fdump-record-layouts-complete", source).stdout)
+    _, complete = dump("-fdump-record-layouts-complete", source)
+    names = parse_layouts(complete)
     sizes = "".join("typedef char host_size_of_%s[sizeof(struct %s)];\n" % (name, name) for name in sorted(names) if not name.startswith("__"))  # not clang's own
-    done = dump("-fdump-record-layouts", source + sizes)
-    return parse_layouts(done.stdout) if done.returncode == 0 else {}
+    status, layouts = dump("-fdump-record-layouts", source + sizes)
+    return parse_layouts(layouts) if status == 0 else {}
 
 
 def body_end(text, start):

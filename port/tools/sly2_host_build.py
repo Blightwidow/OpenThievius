@@ -121,10 +121,8 @@ def staged_units(staged):
 
 
 def defined_names(objects):
-    """The names each object defines, in the order of `objects` (read in parallel: the whole game has some 5000)."""
-    nm = link_report.nm_executable()
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
-        return list(pool.map(lambda obj: link_report.read_symbols(nm, obj, sys.platform == "darwin")[0], objects))
+    """The names each object defines, in the order of `objects`."""
+    return [defined for defined, _ in link_report.read_symbols_of_all(link_report.nm_executable(), objects, sys.platform == "darwin")]
 
 
 RENAMED = {}  # {object: the names its last compile renamed}: a unit renamed for one reason keeps those names when renamed for another

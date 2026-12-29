@@ -63,6 +63,21 @@ class ObjectCache(unittest.TestCase):
             self.compile()
             self.assertTrue(self.compile())
 
+    def preprocessed_text(self):
+        """(whether the compiler ran, its status and output) for a source given on standard input."""
+        command = ["clang", "-E", "-P", "-I", str(self.root / "include"), "-x", "c", "-"]
+        with mock.patch.object(object_cache.subprocess, "run", wraps=object_cache.subprocess.run) as run:
+            status, output = object_cache.output_of_text(command, '#include "outer.h"\nint value = VALUE;\n')
+        return any("-E" in call.args[0] for call in run.call_args_list), status, output.strip()
+
+    def test_the_output_of_a_text_is_found_again(self):
+        self.assertEqual((self.preprocessed_text(), self.preprocessed_text()), ((True, 0, "int value = 1;"), (False, 0, "int value = 1;")))
+
+    def test_the_output_of_a_text_follows_a_header(self):
+        self.preprocessed_text()
+        (self.root / "include" / "inner.h").write_text("#define VALUE 22\n")
+        self.assertEqual(self.preprocessed_text(), (True, 0, "int value = 22;"))
+
     def test_entries_no_build_uses_are_pruned(self):
         self.compile()
         self.assertEqual((object_cache.prune(self.root / "cache"), object_cache.prune(self.root / "cache", time.time() + 2 * object_cache.KEPT_SECONDS)), (0, 1))

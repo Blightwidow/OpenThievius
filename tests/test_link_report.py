@@ -191,6 +191,20 @@ class ClassifyTest(unittest.TestCase):
             self.assertNotIn(category, link_report.FAKEABLE)
 
 
+@unittest.skipUnless(shutil.which("clang") and link_report.nm_executable(), "needs clang and nm")
+class SymbolsOfAllTest(unittest.TestCase):
+    def test_many_objects_give_the_symbols_of_each(self):
+        with tempfile.TemporaryDirectory() as directory:
+            objects = []
+            for name in ("first", "second", "third"):
+                source = Path(directory) / (name + ".c")
+                source.write_text("void needed_by_%s(void); void %s(void) { needed_by_%s(); }" % (name, name, name))
+                objects.append(source.with_suffix(".o"))
+                subprocess.run(["clang", "-c", str(source), "-o", str(objects[-1])], check=True)
+            symbols = link_report.read_symbols_of_all(link_report.nm_executable(), objects, sys.platform == "darwin")
+        self.assertEqual(symbols, [({name}, {"needed_by_" + name}) for name in ("first", "second", "third")])
+
+
 @unittest.skipUnless(shutil.which("clang") and shutil.which("clang++") and (shutil.which("llvm-nm") or shutil.which("nm")),
                      "needs clang and nm")
 class AnalysisTest(unittest.TestCase):

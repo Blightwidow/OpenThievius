@@ -60,8 +60,12 @@ def closure(unit, include_directories):
     return sorted(found.items())
 
 
+def include_directories_of(command):
+    return [Path(command[index + 1]) for index, word in enumerate(command[:-1]) if word == "-I"]
+
+
 def key_of(command, unit):
-    include_directories = [Path(command[index + 1]) for index, word in enumerate(command[:-1]) if word == "-I"]
+    include_directories = include_directories_of(command)
     files = closure(unit, include_directories)
     if files is None:
         return None
@@ -87,6 +91,33 @@ def run(command, unit, output=None):
             shutil.copyfile(output, temporary)
         os.replace(temporary, entry)  # a build that is stopped leaves no half-written entry
     return done
+
+
+def output_of_text(command, text):
+    """(exit status, standard output) of a compiler `command` that reads the source `text` on its standard input, or the kept ones.
+    The text names its includes in quotes. A failure is kept too: the status and the output are all the caller gets either way."""
+    directory = os.environ.get(ENVIRONMENT)
+    entry = None
+    if directory:
+        include_directories, files = include_directories_of(command), []
+        for quoted, _, _ in INCLUDE.findall(text.encode()):
+            path = next((folder / quoted.decode() for folder in include_directories if (folder / quoted.decode()).is_file()), None)
+            files.append(closure(path, include_directories) if quoted and path else None)
+        if None not in files:
+            key = hashlib.sha256(repr((compiler_version(command[0]), command, text, files)).encode()).hexdigest()
+            entry = Path(directory) / key[:2] / key
+    if entry is not None and entry.exists():
+        os.utime(entry)
+        status, output = entry.read_text().split("\n", 1)
+        return int(status), output
+    done = subprocess.run(command, input=text, capture_output=True, text=True)
+    if entry is not None:
+        entry.parent.mkdir(parents=True, exist_ok=True)
+        handle, temporary = tempfile.mkstemp(dir=entry.parent)
+        with os.fdopen(handle, "w") as kept:
+            kept.write("%d\n%s" % (done.returncode, done.stdout))
+        os.replace(temporary, entry)
+    return done.returncode, done.stdout
 
 
 def prune(directory, now=None):

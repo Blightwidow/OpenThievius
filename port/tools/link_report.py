@@ -226,13 +226,42 @@ def compile_unit(clang, staged, out, unit, target):
     return relative.as_posix(), obj, ""
 
 
-def read_symbols(nm, obj, strip_underscore):
-    output = subprocess.run([nm, "--no-demangle", "-g", str(obj)], capture_output=True, text=True).stdout
+def symbols_of(output, strip_underscore):
     defined, undefined = parse_nm(output)
     if strip_underscore:  # Mach-O puts an underscore before every C symbol
         defined = {symbol[1:] if symbol.startswith("_") else symbol for symbol in defined}
         undefined = {symbol[1:] if symbol.startswith("_") else symbol for symbol in undefined}
     return defined, undefined
+
+
+def read_symbols(nm, obj, strip_underscore):
+    output = subprocess.run([nm, "--no-demangle", "-g", str(obj)], capture_output=True, text=True).stdout
+    return symbols_of(output, strip_underscore)
+
+
+OBJECTS_PER_NM = 100  # starting the program costs more than reading an object
+
+
+def read_symbols_of_all(nm, objects, strip_underscore):
+    """read_symbols of each object, in their order, with one nm for many objects: it heads each one's symbols with `path:`."""
+    objects = [str(obj) for obj in objects]
+    groups = [objects[start:start + OBJECTS_PER_NM] for start in range(0, len(objects), OBJECTS_PER_NM)]
+
+    def read_group(group):
+        if len(group) == 1:
+            return [read_symbols(nm, group[0], strip_underscore)]
+        output = subprocess.run([nm, "--no-demangle", "-g", *group], capture_output=True, text=True).stdout
+        headings, texts = {path + ":" for path in group}, {}
+        lines = []  # what comes before the first heading: nothing
+        for line in output.splitlines():
+            if line in headings:
+                lines = texts.setdefault(line[:-1], [])
+            else:
+                lines.append(line)
+        return [symbols_of("\n".join(texts[path]), strip_underscore) if path in texts else read_symbols(nm, path, strip_underscore) for path in group]
+
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        return [symbols for group in pool.map(read_group, groups) for symbols in group]
 
 
 def load_metadata(source):
@@ -457,13 +486,11 @@ def analyse(source, staged, out, left_out_files, target=TARGET):
     objects = [obj for _, obj, _ in compiled if obj is not None]
     defined, referenced_by = set(), collections.defaultdict(int)
     undefined = set()
-    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
-        strip = target is None and sys.platform == "darwin"
-        for object_defined, object_undefined in pool.map(lambda obj: read_symbols(nm, obj, strip), objects):
-            defined |= object_defined
-            undefined |= object_undefined
-            for symbol in object_undefined:
-                referenced_by[symbol] += 1
+    for object_defined, object_undefined in read_symbols_of_all(nm, objects, target is None and sys.platform == "darwin"):
+        defined |= object_defined
+        undefined |= object_undefined
+        for symbol in object_undefined:
+            referenced_by[symbol] += 1
     mangled_defined = collections.defaultdict(list)
     for symbol in sorted(defined):
         base = mangled_base(symbol)
