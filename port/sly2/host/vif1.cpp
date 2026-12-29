@@ -4,6 +4,7 @@
 #include "vif1.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -35,9 +36,14 @@ uint32_t BitsOf(uint32_t command) {  // of one component; V4-5 packs four in 16 
 
 }  // namespace
 
+// SLY2_TRACE_VIF: 1 traces from the start; a larger number N starts N seconds into the run, since a traced program runs many times slower.
 bool trace_vif() {
-    static const bool trace = std::getenv("SLY2_TRACE_VIF") != nullptr;
-    return trace;
+    static const int seconds = std::getenv("SLY2_TRACE_VIF") != nullptr ? std::atoi(std::getenv("SLY2_TRACE_VIF")) : 0;
+    if (seconds <= 1) return seconds == 1;
+    static const auto start = std::chrono::steady_clock::now();
+    static bool started = false;  // only the device's thread asks
+    if (!started) started = std::chrono::steady_clock::now() - start >= std::chrono::seconds(seconds);
+    return started;
 }
 
 Vif1::Vif1(GifSink sink, void *context) : sink_(sink), context_(context) {
