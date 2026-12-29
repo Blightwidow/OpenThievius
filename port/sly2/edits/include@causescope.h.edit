@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/causescope.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    int arg;
+    CAUSESCOPE(TASK *target, int newCause, int newArg)
+=======
+    __INTPTR_TYPE__ arg;
+    CAUSESCOPE(TASK *target, int newCause, __INTPTR_TYPE__ newArg)
+>>>>>>> new
+<<<<<<< old
+    CAUSESCOPE(JOB *target, int newCause, int newArg)
+=======
+    CAUSESCOPE(JOB *target, int newCause, __INTPTR_TYPE__ newArg)
+>>>>>>> new

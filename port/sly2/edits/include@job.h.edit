@@ -7,6 +7,11 @@ Host edits of include/job.h (sly2-decomp, GPL-3.0-or-later).
     struct TASK *ptaskPrevious; /* host: the other half of the link */
 >>>>>>> new
 <<<<<<< old
+    /* 0xF8 */ s32 causeArg;        /* the same scope's argument */
+=======
+    /* 0xF8 */ __INTPTR_TYPE__ causeArg;        /* the same scope's argument */
+>>>>>>> new
+<<<<<<< old
     /* 0xA8 */ s32 saveVar;             /* reader: PostJobLoad: the save variable it finds with pathVar */
 =======
     /* 0xA8 */ sptr saveVar;            /* reader: PostJobLoad: the save variable it finds with pathVar */
@@ -21,4 +26,9 @@ Host edits of include/job.h (sly2-decomp, GPL-3.0-or-later).
     /* 0xD8 */ struct SAVEPATH pathComplete;     /* SaveJobVariables stores FEndTaskComplete's result */
     /* 0xE0 */ struct SAVEPATH pathTime;         /* PostJobLoad reads tJob through it, SaveJobVariables stores it */
     /* 0xE8 */ struct SAVEPATH pathVar;          /* PostJobLoad finds the job's save variable with it (PvFindSaveVar) */
+>>>>>>> new
+<<<<<<< old
+    /* 0xF4 */ s32 causeArg;            /* readers: ForceTaskState, RequestTaskState (the CAUSESCOPE's job half saves and sets the pair) */
+=======
+    /* 0xF4 */ __INTPTR_TYPE__ causeArg;            /* readers: ForceTaskState, RequestTaskState (the CAUSESCOPE's job half saves and sets the pair) */
 >>>>>>> new

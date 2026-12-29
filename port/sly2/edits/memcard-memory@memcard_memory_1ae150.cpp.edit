@@ -74,6 +74,11 @@ extern "C" char *g_2f6388;
     g_2f6388 = g_apbBackMemoryMark[g_2f639c--];
 >>>>>>> new
 <<<<<<< old
+s32 CStackFrame_Construct(s32 frame) {
+=======
+s32 CStackFrame_Construct(__INTPTR_TYPE__ frame) {
+>>>>>>> new
+<<<<<<< old
 }
 }
 

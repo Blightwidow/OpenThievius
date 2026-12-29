@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_161458/OnJobEvent.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void OnJobEvent(JOB *job, int event, int arg)
+=======
+extern "C" void OnJobEvent(JOB *job, int event, __INTPTR_TYPE__ arg)
+>>>>>>> new

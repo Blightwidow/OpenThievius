@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sensor-geom/SendTaskEvent.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void SendTaskEvent(TASK *task, s32 event, s32 argument) {
+    s32 *args[2];
+    s32 values[2];
+=======
+void SendTaskEvent(TASK *task, s32 event, __INTPTR_TYPE__ argument) {
+    void *args[2];
+    __INTPTR_TYPE__ values[2];
+>>>>>>> new

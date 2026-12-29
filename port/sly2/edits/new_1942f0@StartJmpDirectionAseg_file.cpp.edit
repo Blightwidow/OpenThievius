@@ -28,6 +28,11 @@ extern "C" QW g_2a2dd0;
     /* 0x11C */ float zTop;
 >>>>>>> new
 <<<<<<< old
+float GAdjustJtLandingScore(Jt *self, int landing, float score, float bonus)
+=======
+float GAdjustJtLandingScore(Jt *self, sptr landing, float score, float bonus)
+>>>>>>> new
+<<<<<<< old
                 if (FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vLaunch.q, posAim.q, vAim.q, 0))
 =======
                 if (FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vLaunch.q, posAim.q, vAim.q, 0))

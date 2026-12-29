@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_147f40/LoadBtn.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void LoadBtn(s32 *arg0, s32 arg1) {
+=======
+void LoadBtn(void **arg0, void *arg1) {
+>>>>>>> new

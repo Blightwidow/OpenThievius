@@ -2,6 +2,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of shdanim-sm/GoalStack_Init_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+extern "C" void GoalStack_HandleMessage(GOALSTACK *stack, int msgid, int arg1) {
+=======
+extern "C" void GoalStack_HandleMessage(GOALSTACK *stack, int msgid, __INTPTR_TYPE__ arg1) {
+>>>>>>> new
+<<<<<<< old
 
 /* BASICVPTR under its own name, so PgoalConstruct keeps its symbol */
 =======

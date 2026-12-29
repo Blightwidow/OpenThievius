@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_100008/RefCallRequestTaskState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void RequestTaskState(TASK *task, int request, int causeArg);
+=======
+extern "C" void RequestTaskState(TASK *task, int request, __INTPTR_TYPE__ causeArg);
+>>>>>>> new

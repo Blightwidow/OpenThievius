@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_161458/ApplyTaskStateRequests.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void RequestTaskState(struct TASK *task, int request, int causeArg);
+=======
+void RequestTaskState(struct TASK *task, int request, __INTPTR_TYPE__ causeArg);
+>>>>>>> new
+<<<<<<< old
+                RequestTaskState(ptask, prequest->state, (s32)ploContext);
+=======
+                RequestTaskState(ptask, prequest->state, (__INTPTR_TYPE__)ploContext);
+>>>>>>> new
