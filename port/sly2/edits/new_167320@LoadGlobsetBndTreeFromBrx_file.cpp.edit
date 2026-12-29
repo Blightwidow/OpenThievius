@@ -411,3 +411,8 @@ extern "C" s32 g_2deb50;
 
 void FrameCopy__static_initialization_and_destruction_0(s32 initialize, s32 priority) {
 >>>>>>> new
+<<<<<<< old
+struct Src { u8 *pbMax; u8 *pbBase; u8 *pbCnt; u8 *pbCur; };
+=======
+struct Src { void *hostVtable; u8 *pbMax; u8 *pbBase; u8 *pbCnt; u8 *pbCur; };
+>>>>>>> new

@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of po-screen/fun_00211528.cpp (sly2-decomp, GPL-3.0-or-later).
+The packet and the tag before it are one object, B_004421A0, which func_00211A80 sends to VU1. Retail names the packet
+B_004421B0 and writes the tag 0x10 bytes before it; two host objects do not lie next to each other.
+
+<<<<<<< old
+extern char B_004421B0[];
+=======
+extern char B_004421A0[]; /* host: the tag, then the packet */
+>>>>>>> new
+<<<<<<< old
+    char *pb = B_004421B0;
+=======
+    char *pb = B_004421A0 + 0x10;
+>>>>>>> new
