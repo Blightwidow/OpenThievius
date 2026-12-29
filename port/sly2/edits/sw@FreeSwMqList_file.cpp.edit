@@ -2,6 +2,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of sw/FreeSwMqList_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+        pxpd = pxp->axpd;
+        SO **ppso = &pxpd->pso;
+=======
+>>>>>>> new
+<<<<<<< old
+            SO *pso = *ppso;
+=======
+            SO *pso = pxp->axpd[ixpd].pso; /* host: retail steps a pointer to it by its side's 0x40 bytes */
+>>>>>>> new
+<<<<<<< old
+            ppso += 0x10;
+=======
+>>>>>>> new
+<<<<<<< old
 extern "C" void PxpAdd(SW *psw, GEOM *pgeomA, GEOM *pgeomB, QW pos, QW normal, float gScale, int kind, int nUser, int arg8, XP **ppxpHead);
 =======
 extern "C" void PxpAdd(SW *psw, GEOM *pgeomA, GEOM *pgeomB, QW pos, QW normal, float gScale, int kind, sptr nUser, sptr arg8, XP **ppxpHead);

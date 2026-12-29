@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_204250/RemoveStepBaseXp.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+void RemoveStepBaseXp(struct STEPVIEW *pstep, struct SO *psoDiscarded) {
+    struct SOVIEW *psoSurface;
+=======
+
+/* host: the sides of the contact (XP in xp.h, which is C++ only) */
+struct XPDVIEW { void *pgeom; void *pxf; struct SO *psoRoot; struct SO *pso; QW pos; QW posConv; QW vel; };
+struct XPVIEW { struct XPDVIEW axpd[2]; };
+
+void RemoveStepBaseXp(struct STEPVIEW *pstep, struct SO *psoDiscarded) {
+    struct XPVIEW *psoSurface;
+>>>>>>> new
+<<<<<<< old
+    psoSurface = (struct SOVIEW *)pstep->psoSurface;
+    if ((psoSurface != 0) && (psoSurface->field_0x48 == psoDiscarded)) {
+=======
+    psoSurface = (struct XPVIEW *)pstep->psoSurface;
+    if ((psoSurface != 0) && (psoSurface->axpd[1].psoRoot == psoDiscarded)) {
+>>>>>>> new

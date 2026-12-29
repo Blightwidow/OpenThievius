@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rodata/new_144b58_2a4e58.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+// data-ok: retail's bytes at 0X2A4E58
+extern const unsigned int g_2a4e58 = 0x3dcccccd;
+
+// data-ok: retail's bytes at 0X2A4E5C
+extern const unsigned int g_2a4e5c = 0x3f800000;
+=======
+/* host: a range (LM), read as one */
+extern const float g_2a4e58[2] = {0.1f, 1.0f};
+>>>>>>> new

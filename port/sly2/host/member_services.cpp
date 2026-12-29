@@ -71,9 +71,10 @@ void Slot4(MEMBER *self, void *joint, f32 *param, void *position, f32 *heading) 
     const Target target = Resolve(self, 4);
     reinterpret_cast<void (*)(void *, void *, f32 *, void *, f32 *)>(target.function)(target.self, joint, param, position, heading);
 }
-void Slot5(MEMBER *self) {
+// a point of the target and the normal there: EmitTargetSparkles
+void Slot5(MEMBER *self, f32 param, void *position, void *normal) {
     const Target target = Resolve(self, 5);
-    reinterpret_cast<void (*)(void *)>(target.function)(target.self);
+    reinterpret_cast<void (*)(void *, f32, void *, void *)>(target.function)(target.self, param, position, normal);
 }
 void *Slot6(MEMBER *self) {
     const Target target = Resolve(self, 6);

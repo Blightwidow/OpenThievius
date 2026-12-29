@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of joy-jt/UpdateJtBalance.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "vectorops.h"
+float GModPositive(float value, float modulus);
+=======
+#include "vectorops.h"
+#include "xp.h"
+float GModPositive(float value, float modulus);
+>>>>>>> new
+<<<<<<< old
+            plo = ((SURFACEBASE *)self->psoSurface)->plo;
+=======
+            plo = ((XP *)self->psoSurface)->axpd[1].pso; /* host: the contact, by its own type */
+>>>>>>> new

@@ -1,0 +1,51 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rodata/blip-light.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+// data-ok: retail's bytes at 0X2A2DA0
+extern const unsigned int g_2a2da0 = 0x3f800000;
+
+// data-ok: retail's bytes at 0X2A2DA4
+extern const unsigned int g_2a2da4 = 0;
+
+// data-ok: retail's bytes at 0X2A2DA8
+extern const unsigned int g_2a2da8 = 0;
+
+// data-ok: retail's bytes at 0X2A2DAC
+extern const unsigned int g_2a2dac = 0;
+=======
+/* host: the X axis. Every reader takes it as a vector; the split makes four words of it, which a host links apart from each other */
+extern const unsigned int g_2a2da0[4] __attribute__((aligned(16))) = {0x3f800000, 0, 0, 0};
+>>>>>>> new
+<<<<<<< old
+// data-ok: retail's bytes at 0X2A2DC0
+extern const unsigned int g_2a2dc0 = 0;
+=======
+/* host: the Z axis, a vector as well */
+extern const unsigned int g_2a2dc0[4] __attribute__((aligned(16))) = {0, 0, 0x3f800000, 0};
+>>>>>>> new
+<<<<<<< old
+// data-ok: retail's bytes at 0X2A2DC4
+extern const unsigned int g_2a2dc4 = 0;
+
+// data-ok: retail's bytes at 0X2A2DC8
+extern const unsigned int g_2a2dc8 = 0x3f800000;
+
+// data-ok: retail's bytes at 0X2A2DCC
+extern const unsigned int g_2a2dcc = 0;
+
+// data-ok: retail's bytes at 0X2A2DD0
+extern const unsigned int g_2a2dd0 = 0;
+
+// data-ok: retail's bytes at 0X2A2DD4
+extern const unsigned int g_2a2dd4 = 0;
+
+// data-ok: retail's bytes at 0X2A2DD8
+extern const unsigned int g_2a2dd8 = 0;
+
+// data-ok: retail's bytes at 0X2A2DDC
+extern const unsigned int g_2a2ddc = 0;
+=======
+/* host: the zero vector */
+extern const unsigned int g_2a2dd0[4] __attribute__((aligned(16))) = {0, 0, 0, 0};
+>>>>>>> new

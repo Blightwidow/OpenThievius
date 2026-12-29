@@ -7,6 +7,28 @@ Host edits of stepguard-jsg/AddJsgContext_file.cpp (sly2-decomp, GPL-3.0-or-late
         CFramePtr_Assign(&((BASIC *)node)->pframe, 0);
 >>>>>>> new
 <<<<<<< old
+        LO *psw = pseqnode->psw;
+        int grf = psw->grfSw;
+        if ((grf ^ 1) & 1)
+            *(int *)(sptr)grf |= 0x100;
+=======
+        LO *psw = pseqnode->psw;
+        sptr grf = psw->grfSw; /* host: a pointer when bit 0 is clear */
+        if ((grf ^ 1) & 1)
+            *(int *)grf |= 0x100;
+>>>>>>> new
+<<<<<<< old
+        LO *psw = pseqnode->psw;
+        int grf = psw->grfSw;
+        if ((grf ^ 1) & 1)
+            *(int *)(sptr)grf &= ~0x100;
+=======
+        LO *psw = pseqnode->psw;
+        sptr grf = psw->grfSw; /* host: a pointer when bit 0 is clear */
+        if ((grf ^ 1) & 1)
+            *(int *)grf &= ~0x100;
+>>>>>>> new
+<<<<<<< old
         /* 0x2A words from the node is aploAttach */
         LO **pplo = (LO **)(iattach * sizeof(LO *) + (u32)pseqnode);
         pplo += 0x2A;
