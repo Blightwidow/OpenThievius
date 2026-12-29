@@ -7,9 +7,49 @@ extern QW g_2a2dd0;
 extern "C" QW g_2a2dd0;
 >>>>>>> new
 <<<<<<< old
+
+/* a glide target: an object of the list at g_sw_dlHbsk */
+=======
+
+/* host: the two target lists' elements at the offsets of their classes, HBSK (hbsk.h) and this unit's CNVO */
+struct HOSTGLIDETARGET : SO {
+    MEMBER member;
+    HOSTGLIDETARGET *pglideNext;
+    void *pglidePrevious;
+    s32 fDisabled;
+};
+struct HOSTLANDTARGET : XFM {
+    HOSTLANDTARGET *plandNext;
+    void *plandPrevious;
+    f32 radiusLand;
+};
+
+/* a glide target: an object of the list at g_sw_dlHbsk */
+>>>>>>> new
+<<<<<<< old
+        for (GLIDETARGET *pglide = g_sw_dlHbsk; pglide; pglide = pglide->pglideNext) {
+=======
+        for (HOSTGLIDETARGET *pglide = (HOSTGLIDETARGET *)g_sw.dlHbsk.head; pglide; pglide = pglide->pglideNext) {
+>>>>>>> new
+<<<<<<< old
+            if (LaneZInGeneralRegister(pos) + pglide->dzTop < posJt.v.z)
+=======
+            if (LaneZInGeneralRegister(pos) + pglide->member.field_0x8 < posJt.v.z)
+>>>>>>> new
+<<<<<<< old
+            pglideBest = pglide;
+=======
+            pglideBest = (GLIDETARGET *)(void *)pglide;
+>>>>>>> new
+<<<<<<< old
         for (LANDTARGET *pland = (LANDTARGET *)g_sw_dlCnvo; pland; pland = pland->plandNext) {
 =======
-        for (LANDTARGET *pland = (LANDTARGET *)((DL *)&g_sw_dlCnvo)->pvFirst; pland; pland = pland->plandNext) {
+        for (HOSTLANDTARGET *pland = (HOSTLANDTARGET *)g_sw.dlCnvo.head; pland; pland = pland->plandNext) {
+>>>>>>> new
+<<<<<<< old
+            plandBest = pland;
+=======
+            plandBest = (LANDTARGET *)(void *)pland;
 >>>>>>> new
 <<<<<<< old
     u8 unknown_0x0[0x108];
