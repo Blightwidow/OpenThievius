@@ -1256,10 +1256,6 @@ TYPED_EDITS["tn-screen/LoadGadgetObjFromBrx.c"] = TYPED_EDITS.get("tn-screen/Loa
     (r"    u8 unknown_0x0\[0xE8\];\n    struct GADGETPHYS \*pphys;", "    u8 unknown_0x0[__builtin_offsetof(struct SOVIEW, pphys)];\n    struct GADGETPHYS *pphys;", 1),
     (r'#include "types\.h"\n', '#include "types.h"\n#include "soview.h"\n', 1),
 ]
-# The step hull clone has a host version (host/geom_services.cpp): the draft keeps retail's 32-bit views of the step and its geoms.
-TYPED_EDITS["new_203790/CloneStepHullGeom.cpp"] = TYPED_EDITS.get("new_203790/CloneStepHullGeom.cpp", []) + [
-    (r'extern "C" void CloneStepHullGeom\(STEP \*pstep, GEOM \*pgeomSource\)', 'extern "C" void CloneStepHullGeomRetailLayout(STEP *pstep, GEOM *pgeomSource)', 1),
-]
 # The cloth's vertex set copy is a mesh block, 0x30 bytes on the host (CloneGeom reads its edge words).
 TYPED_EDITS["so-sm/CloneCloth.cpp"] = TYPED_EDITS.get("so-sm/CloneCloth.cpp", []) + [
     (r"struct VECSET \{ s32 count; QW \*avec; u8 unknown_0x8\[0x10\]; \};", "struct VECSET { s32 count; QW *avec; u8 unknown_0x10[0x20]; };", 1),

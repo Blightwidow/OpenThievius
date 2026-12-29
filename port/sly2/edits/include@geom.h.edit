@@ -1,0 +1,39 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/geom.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        /* 0x10 */ struct GEOMLVO *plvo; /* the low word: EnsureSogeomLvo allocates it, UpdateStepPhys and SetStepHullPart write through it */
+=======
+>>>>>>> new
+<<<<<<< old
+#endif
+    u8 unknown_0x64[0x4];
+=======
+#endif
+    struct GEOMLVO *plvo;           /* host: retail keeps this pointer in the low word of grf, where a wide one would cover the damage and the bits */
+    u8 unknown_0x64[0x4];
+>>>>>>> new
+<<<<<<< old
+        /* 0x68 */ u8 field_0x68[0x10]; /* CloneCloth hands both blocks to CloneBspc as the tree (0x68) and its planes (0x90); CSo_LoadFromBrx passes 0x68 to ReadBspc */
+=======
+        /* 0x68 */ u8 field_0x68[0x18]; /* CloneCloth hands both blocks to CloneBspc as the tree (0x68) and its planes (0x90); CSo_LoadFromBrx passes 0x68 to ReadBspc */
+>>>>>>> new
+<<<<<<< old
+        /* 0x78 */ u8 field_0x78[0x18]; /* UpdateGeomShapeWorld passes both blocks to TransformGeom with the XF's world matrix */
+=======
+        /* 0x78 */ u8 field_0x78[0x30]; /* UpdateGeomShapeWorld passes both blocks to TransformGeom with the XF's world matrix */
+>>>>>>> new
+<<<<<<< old
+        /* 0x90 */ u8 field_0x90[0x18];
+=======
+        /* 0x90 */ u8 field_0x90[0x30];
+>>>>>>> new
+<<<<<<< old
+    /* 0x68 */ u8 field_0x68[0x10];
+    /* 0x78 */ u8 field_0x78[0x18];
+    /* 0x90 */ u8 field_0x90[0x18];
+=======
+    /* 0x68 */ u8 field_0x68[0x18];
+    /* 0x78 */ u8 field_0x78[0x30];
+    /* 0x90 */ u8 field_0x90[0x30];
+>>>>>>> new

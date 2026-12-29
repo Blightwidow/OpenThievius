@@ -90,7 +90,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("_ZN4VIFS16AddVifUnpackRefsE3UPKiPviPPS1_", "_ZN11VIFS_22701016AddVifUnpackRefsE3UPKiPviPPS1_"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
-                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "by_value_services", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "step_hull_services", "so_services", "jt_services", "step_services", "emitmesh_services", "bitmap_upload_services", "aseg_services", "member_services")
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "by_value_services", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "so_services", "jt_services", "step_services", "emitmesh_services", "bitmap_upload_services", "aseg_services", "member_services")
 
 
 # the load request's read buffer and the two buffers retail names inside it (stream_services.cpp)
