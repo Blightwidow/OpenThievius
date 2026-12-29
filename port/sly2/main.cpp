@@ -3,11 +3,13 @@
 // (renamed sly2_game_main by the staging) on a guest thread until it returns or dies.
 //
 //     sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm]
+//          [--screenshots DIRECTORY]
 //
 // --disc (or SLY2_DISC) is the retail disc image the game's loader reads; --show (or SLY2_SHOW) opens a visible window and plays
 // the sound (SLY2_SPEAKERS plays it without a window); SLY2_AUDIO_FILE names a WAV file that gets the sound while the program
 // runs; --seconds stops the program after N seconds (the default is to run until the game ends); --screenshot writes the last
 // frame that drew anything (a binary PPM) each second (the program may die of a crash, which skips the end).
+// --screenshots keeps such a picture of every second, DIRECTORY/NNNN.ppm (the directory exists), to follow a scene in one run.
 // --card (or SLY2_CARD) puts a memory card in the first slot, kept in that directory; --input (or SLY2_INPUT) holds the controller as
 // a script says (host/input_script.h).
 // tools/build_sly2.py builds this file with every staged unit of sly2-decomp (it puts the double-buffer data aliases of
@@ -92,16 +94,18 @@ int main(int argument_count, char **arguments) {
     const char *card = getenv("SLY2_CARD");
     const char *input = getenv("SLY2_INPUT");
     const char *screenshot = nullptr;
+    const char *screenshots = nullptr;
     for (int index = 1; index < argument_count; index++) {
         if (!strcmp(arguments[index], "--disc") && index + 1 < argument_count) disc = arguments[++index];
         else if (!strcmp(arguments[index], "--show")) show = true;
         else if (!strcmp(arguments[index], "--threads")) threads = true;
         else if (!strcmp(arguments[index], "--calls") && index + 1 < argument_count) calls = arguments[++index];
         else if (!strcmp(arguments[index], "--screenshot") && index + 1 < argument_count) screenshot = arguments[++index];
+        else if (!strcmp(arguments[index], "--screenshots") && index + 1 < argument_count) screenshots = arguments[++index];
         else if (!strcmp(arguments[index], "--card") && index + 1 < argument_count) card = arguments[++index];
         else if (!strcmp(arguments[index], "--input") && index + 1 < argument_count) input = arguments[++index];
         else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
-        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--threads] [--calls FILE]%s%lld\n", "", 0); return 2; }
+        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--screenshots DIRECTORY] [--threads] [--calls FILE]%s%lld\n", "", 0); return 2; }
     }
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
@@ -152,7 +156,7 @@ int main(int argument_count, char **arguments) {
         window->present([&] {
             sly2_host_call_trace_frame();
             if (after_draw) after_draw();
-            if (!screenshot || window->last_draws() == 0) return;
+            if ((!screenshot && !screenshots) || window->last_draws() == 0) return;
             std::lock_guard<std::mutex> lock(g_frame_mutex);
             window->read_frame(g_last_frame, g_last_frame_width, g_last_frame_height);
         });
@@ -171,8 +175,14 @@ int main(int argument_count, char **arguments) {
     while (!g_game_returned &&
            (seconds == 0 || std::chrono::steady_clock::now() - started < std::chrono::seconds(seconds))) {
         driver.pump(std::chrono::milliseconds(50));
-        if (screenshot && std::chrono::steady_clock::now() - last_written > std::chrono::seconds(1)) {
-            write_screenshot(screenshot);
+        if ((screenshot || screenshots) && std::chrono::steady_clock::now() - last_written > std::chrono::seconds(1)) {
+            if (screenshot) write_screenshot(screenshot);
+            if (screenshots) {
+                char path[1024];
+                snprintf(path, sizeof path, "%s/%04lld.ppm", screenshots,
+                         static_cast<long long>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count()));
+                write_screenshot(path);
+            }
             last_written = std::chrono::steady_clock::now();
         }
     }
