@@ -28,6 +28,7 @@ NAMED_VIEWS = {
     ("po-screen/JobBlot_AddRequiredJob.cpp", "Blot"): "JOBBLOT",
     ("screen-font/SetBlotTransform.cpp", "BLOTTRANSFORM"): "BLOT",
     ("sw-button/UpdateSwHudBlots.cpp", "BLOTMOVIE"): "BLOT",
+    ("sound/SetAmbPan.c", "AMB_PAN"): "AMB",
 }
 WORD_TYPES = "int|unsigned|unsigned int|s32|u32"
 
