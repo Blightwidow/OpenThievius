@@ -32,6 +32,9 @@ public:
     // One register write, as an A+D pair carries it.
     void write_register(std::uint8_t address, std::uint64_t value);
 
+    // Primitives are gathered to be drawn together: this draws the ones gathered so far (read() and peek() do it themselves).
+    void draw_queued() { flush(); }
+
     // A rectangle of a buffer (its base in 256-byte blocks, its width in 64 pixels) as RGBA bytes, top row first, alpha 255.
     void read(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y, int width, int height, std::uint8_t* rgba);
     // A pixel as the memory holds it, for tests: its raw bits in the format's size.

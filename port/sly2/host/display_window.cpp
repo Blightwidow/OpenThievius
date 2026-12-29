@@ -18,7 +18,7 @@
 #include "renderer/gl.h"
 #include "renderer/renderer.h"
 #include "renderer/texture_pool.h"
-#include "software_gs.h"
+#include "gs_thread.h"
 
 namespace sly2::host {
 
@@ -31,7 +31,7 @@ struct DisplayWindow::Impl {
     std::vector<std::uint8_t> queued;
     std::vector<std::uint8_t> last;
     bool repeat = false;
-    std::unique_ptr<SoftwareGs> software;  // under `mutex`
+    std::unique_ptr<GsThread> software;
     std::uint64_t primitives_shown = 0;
     unsigned picture = 0, picture_frame = 0;  // the software GS's picture, as a texture and a frame to copy it from
     std::vector<std::uint8_t> pixels;
@@ -53,14 +53,13 @@ struct DisplayWindow::Impl {
         int lines = static_cast<int>((bits(display, 44, 11) + 1) / (bits(display, 27, 2) + 1));
         if ((sly2_host_mmio_read64(kSmode2) & 3) == 3) lines /= 2;  // interlaced, each field the whole buffer
         if (columns < 16 || columns > 2048 || lines < 16 || lines > 2048) return;
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            draws = vertices = static_cast<std::size_t>(software->primitives() - primitives_shown);
-            primitives_shown = software->primitives();
+        software->with([&](SoftwareGs& gs) {
+            draws = vertices = static_cast<std::size_t>(gs.primitives() - primitives_shown);
+            primitives_shown = gs.primitives();
             pixels.resize(static_cast<std::size_t>(columns) * static_cast<std::size_t>(lines) * 4);
-            software->read(bits(buffer, 0, 9) * 32, bits(buffer, 9, 6), static_cast<std::uint8_t>(bits(buffer, 15, 5)), static_cast<int>(bits(buffer, 32, 11)),
+            gs.read(bits(buffer, 0, 9) * 32, bits(buffer, 9, 6), static_cast<std::uint8_t>(bits(buffer, 15, 5)), static_cast<int>(bits(buffer, 32, 11)),
                            static_cast<int>(bits(buffer, 43, 11)), columns, lines, pixels.data());
-        }
+        });
         if (picture == 0) {
             glGenTextures(1, &picture);
             glGenFramebuffers(1, &picture_frame);
@@ -140,7 +139,7 @@ std::unique_ptr<DisplayWindow> DisplayWindow::open(const DisplayWindowConfig& co
         "sly2-direct", openrac::renderer::Bucket::Hud,
         openrac::renderer::DirectConfig{config.picture_width, config.picture_height, 0}, openrac::renderer::DirectRenderer::Input::Gif);
     if (!impl.direct->init(state, error)) return nullptr;
-    if (config.software) impl.software = std::make_unique<SoftwareGs>();
+    if (config.software) impl.software = std::make_unique<GsThread>();
     return display;
 }
 
@@ -155,16 +154,20 @@ void DisplayWindow::connect() {
     sly2_host_gs_set_renderer(
         [](void* context, const void* data, size_t bytes, const char*) {
             auto* impl = static_cast<Impl*>(context);
-            std::lock_guard<std::mutex> lock(impl->mutex);
             const auto* begin = static_cast<const std::uint8_t*>(data);
             dump_packets(data, bytes);
             if (impl->software) return impl->software->gif(data, bytes);
+            std::lock_guard<std::mutex> lock(impl->mutex);
             impl->queued.insert(impl->queued.end(), begin, begin + bytes);
         },
         m_impl.get());
+    if (m_impl->software) sly2_host_gs_set_finish([](void* context) { static_cast<GsThread*>(context)->finish(); }, m_impl->software.get());
 }
 
-void DisplayWindow::disconnect() { sly2_host_gs_set_renderer(nullptr, nullptr); }
+void DisplayWindow::disconnect() {
+    sly2_host_gs_set_finish(nullptr, nullptr);
+    sly2_host_gs_set_renderer(nullptr, nullptr);
+}
 
 // SLY2_TRACE_DRAWS set in the environment: what each draw of a frame is, in order, to find what covers a picture or why a draw does not show.
 static void trace_draws(const openrac::renderer::GifInterpreter& interpreter, bool accepted) {

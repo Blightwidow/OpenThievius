@@ -184,12 +184,13 @@ void write_gs_register(uint32_t address, uint64_t value) {
         g_trace_xyz_primitive_counts != nullptr) {
         ++(*g_trace_xyz_primitive_counts)[effective_primitive()];
     }
-    const char* xyz_trace_origin = std::getenv("OPENRAC_TRACE_GS_XYZ_ORIGIN");
-    const bool xyz_origin_matches = xyz_trace_origin == nullptr ||
-        std::strncmp(g_gif_input_origin, xyz_trace_origin,
-                     std::strlen(xyz_trace_origin)) == 0;
-    if ((address == 0x04u || address == 0x05u) && xyz_origin_matches &&
-        std::getenv("OPENRAC_TRACE_GS_XYZ") != nullptr) {
+    // Read once: this runs for every register the game writes.
+    static const char* const xyz_trace_origin = std::getenv("OPENRAC_TRACE_GS_XYZ_ORIGIN");
+    static const bool trace_xyz = std::getenv("OPENRAC_TRACE_GS_XYZ") != nullptr;
+    if (trace_xyz && (address == 0x04u || address == 0x05u) &&
+        (xyz_trace_origin == nullptr ||
+         std::strncmp(g_gif_input_origin, xyz_trace_origin,
+                      std::strlen(xyz_trace_origin)) == 0)) {
         static std::atomic<uint32_t> xyz_trace_count{0};
         if (xyz_trace_count.fetch_add(1, std::memory_order_relaxed) < 64u) {
             std::fprintf(stderr,
@@ -241,7 +242,8 @@ void begin_tag(uint64_t low, uint64_t high) {
     const uint32_t encoded_register_count = static_cast<uint32_t>((low >> 60) & 0xFu);
     g_parser.register_count = encoded_register_count == 0 ? 16u : encoded_register_count;
     g_parser.register_index = 0;
-    if (std::getenv("OPENRAC_GIF_TRACE") != nullptr && g_gif_trace_count < 512u) {
+    static const bool trace_tags = std::getenv("OPENRAC_GIF_TRACE") != nullptr;
+    if (trace_tags && g_gif_trace_count < 512u) {
         std::fprintf(stderr,
                      "[gif trace] tag=%u origin=%s format=%u loops=%u nreg=%u eop=%u pre=%u low=%#018llx high=%#018llx\n",
                      g_gif_trace_count, g_gif_input_origin, g_parser.format, g_parser.loops,
@@ -281,7 +283,8 @@ void write_gif_register(uint32_t sequence_index, uint64_t value, uint64_t meta) 
         (g_parser.tag_registers >> ((sequence_index % g_parser.register_count) * 4u)) & 0xFu);
     if (descriptor == 0xEu) {
         const uint32_t address = static_cast<uint32_t>(meta & 0xFFu);
-        if (std::getenv("OPENRAC_TRACE_GS_REGISTERS") != nullptr &&
+        static const bool trace_registers = std::getenv("OPENRAC_TRACE_GS_REGISTERS") != nullptr;
+        if (trace_registers &&
             (address == 0x06u || address == 0x07u || address == 0x40u) &&
             g_gs_register_trace_count < 256u) {
             std::fprintf(stderr,
@@ -321,7 +324,8 @@ void write_gif_register(uint32_t sequence_index, uint64_t value, uint64_t meta) 
 namespace {
 void gif_stream_write(const void* source, size_t size, const char* origin) {
     if (source == nullptr || size < 16u) return;
-    if (std::getenv("OPENRAC_TRACE_GIF_APPEND") != nullptr) {
+    static const bool trace_append = std::getenv("OPENRAC_TRACE_GIF_APPEND") != nullptr;
+    if (trace_append) {
         static std::atomic<uint32_t> append_trace_count{0};
         const uint32_t index = append_trace_count.fetch_add(1, std::memory_order_relaxed);
         if (index < 256u) {
@@ -338,7 +342,7 @@ void gif_stream_write(const void* source, size_t size, const char* origin) {
         openrac_native_renderer_append_gif_stream(source, size, origin);
     const auto* bytes = static_cast<const uint8_t*>(source);
     std::lock_guard lock(g_parser_mutex);
-    const bool trace_xyz_summary =
+    static const bool trace_xyz_summary =
         std::getenv("OPENRAC_TRACE_GS_XYZ_SUMMARY") != nullptr;
     std::array<uint64_t, 8> xyz_primitive_counts{};
     g_trace_xyz_primitive_counts = trace_xyz_summary ? &xyz_primitive_counts : nullptr;

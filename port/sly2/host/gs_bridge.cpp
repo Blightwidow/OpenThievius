@@ -23,6 +23,8 @@ void openrac_native_renderer_append_gif_stream(const void* data, size_t bytes, c
 namespace {
 Sly2GsRenderer g_renderer = nullptr;
 void* g_renderer_context = nullptr;
+void (*g_finish)(void* context) = nullptr;
+void* g_finish_context = nullptr;
 std::atomic<uint64_t> g_quadwords{0};
 
 // GS FINISH: a write of the FINISH register (0x61, through A+D) sets CSR bit 1 and, when IMR leaves it unmasked, raises the GS interrupt
@@ -56,6 +58,7 @@ void RaiseFinishNow() {
 void RaiseVif1Interrupt() { sly2_host_deliver_intc(5); }
 
 void RaisePendingFinishes(void*) {
+    if (g_finish_pending.load() > 0 && g_finish != nullptr) g_finish(g_finish_context);
     while (g_finish_pending.load() > 0) {
         --g_finish_pending;
         RaiseFinishNow();
@@ -129,6 +132,11 @@ void sly2_host_gs_disconnect(void) {
 void sly2_host_gs_set_renderer(Sly2GsRenderer renderer, void* context) {
     g_renderer = renderer;
     g_renderer_context = context;
+}
+
+void sly2_host_gs_set_finish(void (*finish)(void* context), void* context) {
+    g_finish = finish;
+    g_finish_context = context;
 }
 
 uint64_t sly2_host_gs_quadwords(void) { return g_quadwords.load(); }

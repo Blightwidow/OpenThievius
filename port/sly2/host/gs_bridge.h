@@ -23,6 +23,8 @@ typedef void (*Sly2GsRenderer)(void *context, const void *data, size_t bytes, co
 void sly2_host_gs_connect(void);                                  /* the GIF channel feeds the parser; call once the register block exists */
 void sly2_host_gs_disconnect(void);
 void sly2_host_gs_set_renderer(Sly2GsRenderer renderer, void *context);
+/* a renderer that draws later: called before a FINISH reaches the game, to return once what came before it is drawn */
+void sly2_host_gs_set_finish(void (*finish)(void *context), void *context);
 uint64_t sly2_host_gs_quadwords(void);                            /* quadwords handed to the parser since connect */
 
 #ifdef __cplusplus

@@ -63,7 +63,7 @@ def available():
 COMPILE_HOST = ("clang++", "-std=c++20", "-w", *link_report.FLOATING_POINT)
 TABLES = ("DMACHANNEL *g_apdmachanRegisters[",)  # the DMA channels' register blocks, as staging wrote it into the SDK's data file
 HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("vif1", HOST), ("vu1", HOST), ("trap", HOST),
-                ("gs_bridge", HOST), ("display_window", HOST), ("software_gs", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
+                ("gs_bridge", HOST), ("display_window", HOST), ("software_gs", HOST), ("gs_thread", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
 
 
 # The game's draw environments are not separate objects: retail's data places them inside the double buffer's record (g_dbuff,
@@ -504,12 +504,14 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     (build / "program.cpp").write_text(program_source)
     include = ["-I", str(staged / "include"), "-I", str(HOST), "-I", str(HOST / "include"), "-I", str(RUNTIME / "include"),
                "-I", str(ROOT / "port" / "common"), "-I", str(ROOT / "port"), "-I", str(shaders), *sdl3_flags()[0]]
-    jobs = [[*COMPILE_HOST, "-c", *include, str(build / "program.cpp"), "-o", str(build / "program.o")],
-            [*COMPILE_HOST, "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
+    jobs = [[*COMPILE_HOST, "-O1", "-c", *include, str(build / "program.cpp"), "-o", str(build / "program.o")],
+            [*COMPILE_HOST, "-O1", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
     names = ["aliases.o", "program.o", "shaders.o"]
     for name, path in host_modules:
-        optimize = ["-O2"] if name in ("vif1", "vu1", "software_gs", "sound_mixer") else []  # unoptimized they do not keep up with the frames
-        jobs.append([*COMPILE_HOST, *optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
+        # Unoptimized, the first ones do not keep up with the frames. The others are optimized too: of a template that several files use
+        # the linker keeps one copy, which can be the slowest.
+        optimize = "-O2" if name in ("vif1", "vu1", "software_gs", "gs_bridge", "gs_stream", "gs_thread", "sound_mixer") else "-O1"
+        jobs.append([*COMPILE_HOST, optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
     for source_file in RENDERER_SOURCES:
         out = source_file.replace("/", "_") + ".o"
