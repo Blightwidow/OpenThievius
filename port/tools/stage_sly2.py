@@ -860,7 +860,7 @@ extern "C" CRef RefSetArgArrayFromList(CRef *list, int otyp, int unused, int *pc
     # The heading reaches the rotation in the float argument register it arrived in; the call names the axis only.
     "ac-rog/SetSlotSoSmp_file.cpp": [
         (r"ROWS3 LoadRotateMatrixRad\(QW\);", "ROWS3 LoadRotateMatrixRad(QW, float);", 1),
-        (r"LoadRotateMatrixRad\(g_2a2dc0\);", "LoadRotateMatrixRad(g_2a2dc0, radians);", 1),
+        (r"LoadRotateMatrixRad\(g_2a2dc0\);", "LoadRotateMatrixRad(g_2a2dc0, radHeading);", 1),
     ],
     "new_1569b8/SpawnSwHitFx_file.cpp": [
         (r"void CloneXfm\(HITFXSENSOR \*\);", "void CloneXfm(HITFXSENSOR *, HITFXSENSOR *);", 1),

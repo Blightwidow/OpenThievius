@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/GetMurrayCarryPose.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        *(QW *)&eul = DecomposeRotateMatrixEuler((const MATRIX3Q &)InvertMatrix4Affine(matGrip * matInv * matParent));
+=======
+        MATRIX4 matAngular = InvertMatrix4Affine(matGrip * matInv * matParent);
+        *(QW *)&eul = DecomposeRotateMatrixEuler((const MATRIX3Q &)matAngular);
+>>>>>>> new

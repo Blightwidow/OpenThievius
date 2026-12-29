@@ -12,3 +12,8 @@ extern "C" void *memset(void *, int, unsigned int);
 #endif
 
 >>>>>>> new
+<<<<<<< old
+    /* 0x00 */ s32 oid;
+=======
+    /* 0x00 */ sptr oid; /* host: InsertTargetCandidate stores the object itself */
+>>>>>>> new

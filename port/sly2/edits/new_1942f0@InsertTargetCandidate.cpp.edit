@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1942f0/InsertTargetCandidate.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    tgt.oid = (s32)plo;
+=======
+    tgt.oid = (sptr)plo;
+>>>>>>> new

@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/mpeg_memcard_1b4438.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    char renderNodeStack[0x410];
+=======
+    sptr renderNodeStack[0x101]; /* host: a count and 0x100 pointers */
+>>>>>>> new

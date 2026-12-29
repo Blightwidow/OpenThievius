@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sensor-geom/SetTaskState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        TASK **aptask = (TASK **)PvAllocStackClear(g_sw.ctask << 2);
+=======
+        TASK **aptask = (TASK **)PvAllocStackClear(g_sw.ctask * sizeof(TASK *));
+>>>>>>> new

@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bomb/fun_0013aeb0.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        QueueSwCallback(&g_sw, pbomb, PMF_ARG(D_002A4B10, D_002A4B10.value), (int)pxpBest->axpd[1 - fNotSelf].pso);
+=======
+        QueueSwCallback(&g_sw, pbomb, PMF_ARG(D_002A4B10, D_002A4B10.value), (sptr)pxpBest->axpd[1 - fNotSelf].pso);
+>>>>>>> new

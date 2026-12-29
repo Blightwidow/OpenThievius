@@ -1,0 +1,28 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/goalpatrol.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "goalpost.h"
+
+=======
+#include "goalpost.h"
+#ifdef __cplusplus
+#include "lo.h"
+#endif
+
+>>>>>>> new
+<<<<<<< old
+/* a path (the object PostLoLoad is run on by PostPathLoad): its node array at 0x58 */
+struct PATH {
+    u8 unknown_0x0[0x50];
+    /* 0x50 */ s32 field_0x50;         /* GoalPatrol_InodeChooseTarget: 1 turns the distance along the curve around */
+=======
+/* a path (the object PostLoLoad is run on by PostPathLoad): its node array at 0x58 */
+#ifdef __cplusplus
+struct PATH : LO {
+#else
+struct PATH {
+    u8 unknown_0x0[0x50];
+#endif
+    /* 0x50 */ s32 field_0x50;         /* GoalPatrol_InodeChooseTarget: 1 turns the distance along the curve around */
+>>>>>>> new

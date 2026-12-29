@@ -322,16 +322,24 @@ extern "C" void CloneGlobset(GLOBSET *globset, SO *parent, SO *base) {
 // here are the host's own types; a glob's entry keeps nothing of its bound yet (retail stores the bound's address in the entry's last word, which the
 // host uses for the glob's geometry), and a skinned glob's shared data (retail's entry word at 0x10) is not carried over.
 namespace {
+// one entry of a node as RenderGlobsetTree reads it (RTE in the unit InitRenderNodeStack_file): the word after the sphere is the draw distance and
+// the entry's bits
 struct HostBound {
     float position[3];
     float radius;
-    float limit;
-    signed char kind;
-    unsigned char count;
-    unsigned char index;
-    unsigned char flag;
-    unsigned short subglob;
-    void *shared;
+    union {
+        float limit;
+        struct {
+            unsigned long long low : 32;
+            signed long long kind : 4;
+            signed long long passes : 8;
+            signed long long recordKind : 6;
+            unsigned long long hidden : 1;
+            unsigned long long glob : 13;
+        } bits;
+    };
+    void *child;
+    void *next;
 };
 struct HostBoundNode {
     HostBound bound[4];
@@ -349,25 +357,25 @@ extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *globset, void *stream) {
         HostBoundNode *node = &nodes[nodeIndex];
         for (unsigned slot = 0; slot < 4; ++slot) {
             HostBound *bound = &node->bound[slot];
-            bound->kind = static_cast<signed char>(ReadBufferedS8(stream));
-            if (bound->kind == -1) {
-                for (; slot < 4; ++slot) node->bound[slot].kind = -1;
+            bound->bits.kind = ReadBufferedS8(stream);
+            if (bound->bits.kind == -1) {
+                for (; slot < 4; ++slot) node->bound[slot].bits.kind = -1;
                 break;
             }
             ReadBufferedVector3(stream, bound->position);
             bound->radius = ReadBufferedFloat(stream);
             bound->limit = ReadBufferedFloat(stream);
-            bound->count = static_cast<unsigned char>(ReadBufferedU8(stream));
+            bound->bits.passes = ReadBufferedU8(stream);
             if (bound->limit > 1e10f) bound->limit = 1e10f;
-            if (bound->kind == 0) {
+            if (bound->bits.kind == 0) {
                 const int subglob = ReadBufferedS16(stream);
                 const GLOBENTRY *entry = &globset->aglobi[subglob];
-                if (entry->grf & 0x1000) bound->kind = 3;
-                bound->index = static_cast<unsigned char>(globset->aglob[subglob].c0);
-                bound->flag = (entry->grf >> 11) & 1;
-                bound->subglob = static_cast<unsigned short>(subglob);
-            } else if (bound->kind == 1) {
-                bound->shared = &nodes[ReadBufferedS16(stream)];
+                if (entry->grf & 0x1000) bound->bits.kind = 3;
+                bound->bits.recordKind = globset->aglob[subglob].c0;
+                bound->bits.hidden = (entry->grf >> 11) & 1;
+                bound->bits.glob = subglob;
+            } else if (bound->bits.kind == 1) {
+                bound->child = &nodes[ReadBufferedS16(stream)];
             }
         }
     }

@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of memcard/StartBackgroundJob.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    struct F { THREADPARAM param; } f;
+=======
+    THREADPARAM param;
+>>>>>>> new

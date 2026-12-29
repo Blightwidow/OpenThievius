@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of break-mat/InitBrk_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" int CpartCollectAlo(SO *, int (*)(void *, void *), void *, void *);
+=======
+extern "C" int CpartCollectAlo(SO *, int (*)(void *, GEOM *), void *, GEOM **);
+>>>>>>> new
+<<<<<<< old
+    void **apart = (void **)PvAllocStack(pwater->cgeom << 2);
+=======
+    GEOM **apart = (GEOM **)PvAllocStack(pwater->cgeom * sizeof(GEOM *));
+>>>>>>> new
+<<<<<<< old
+    GEOM **apart = (GEOM **)PvAllocStack(pwater->cgeom << 2);
+=======
+    GEOM **apart = (GEOM **)PvAllocStack(pwater->cgeom * sizeof(GEOM *));
+>>>>>>> new

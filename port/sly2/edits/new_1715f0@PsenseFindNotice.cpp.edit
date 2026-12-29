@@ -1,3 +1,29 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of new_1715f0/PsenseFindNotice.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+void bevy_camera_follow_push_out(void *, QW, QW, void *, void *, int *, int *);
+=======
+void bevy_camera_follow_push_out(void *, QW, QW, void *, void *, int *, void *);
+>>>>>>> new
+<<<<<<< old
+        if ((unsigned)ptarget < (unsigned)pguard)
+=======
+        if ((uptr)ptarget < (uptr)pguard)
+>>>>>>> new
+<<<<<<< old
+            int count, list;
+=======
+            int count;
+            SO **list;
+>>>>>>> new
+<<<<<<< old
+            void *phit = PsoHitTestLineObjects__FiP6VECTORT1iPP2SOP3LSG(0, posFrom.q, posTo.q, count, (SO **)list, &lsg);
+=======
+            void *phit = PsoHitTestLineObjects__FiP6VECTORT1iPP2SOP3LSG(0, posFrom.q, posTo.q, count, list, &lsg);
+>>>>>>> new
+<<<<<<< old
+            pguard->HandleSpliceEvent(0x18, 0, 1, (int)&parg, (int)&ref);
+=======
+            pguard->HandleSpliceEvent(0x18, 0, 1, (sptr)&parg, (sptr)&ref);
+>>>>>>> new

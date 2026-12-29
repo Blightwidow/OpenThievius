@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of ub-light/ub_light_1a2358.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    prequest->cb = pwater->cgeom << 2;
+=======
+    prequest->cb = pwater->cgeom * sizeof(GEOM *);
+>>>>>>> new

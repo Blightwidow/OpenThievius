@@ -2,9 +2,88 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of new_167320/LoadGlobsetBndTreeFromBrx_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+// Globsets: loading from the stream, binding, drawing and cloning, and the packet builders that follow them.
+#include "nodeheaps.h"
+=======
+// Globsets: loading from the stream, binding, drawing and cloning, and the packet builders that follow them.
+#include "ee.h"
+#include "nodeheaps.h"
+>>>>>>> new
+<<<<<<< old
 extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *pglobset, BufferedStream *pbis)
 =======
 static void LoadGlobsetBndTreeFromBrxRetailLayout(GLOBSET *pglobset, BufferedStream *pbis)
+>>>>>>> new
+<<<<<<< old
+            pentry->pqwPacket = ptag;
+=======
+            pentry->pqwPacket = (u32 *)EE_PHYSICAL((uptr)ptag);
+>>>>>>> new
+<<<<<<< old
+    while (((u32)pwCur & 0xF) != cbAlign) {
+=======
+    while (((uptr)pwCur & 0xF) != cbAlign) {
+>>>>>>> new
+<<<<<<< old
+            AddTag(&g_2dea28, pro->cqwLight | DMATAG_REFS, (s32)pro->pwLight);
+=======
+            AddTag(&g_2dea28, pro->cqwLight | DMATAG_REFS, (s32)DMA_ADDRESS(pro->pwLight));
+>>>>>>> new
+<<<<<<< old
+            AddTag(&g_2dea28, pro->cqwShadow | DMATAG_REFS, (s32)pro->pwShadowStart);
+=======
+            AddTag(&g_2dea28, pro->cqwShadow | DMATAG_REFS, (s32)DMA_ADDRESS(pro->pwShadowStart));
+>>>>>>> new
+<<<<<<< old
+        if (pglobi->grf & GLOBE_FIXED_ZSORT)
+            pentry->zSort = pglob->f4;
+        else
+            StoreLaneXWordMoved((u32 *)&pentry->zSort, DotProduct(dpos, dpos));
+        pentry->pqwPacket = ptagFirst;
+        pentry->nExtra = (s32)pglobi->pvDma;
+    }
+}
+
+MATRIX4 operator*(const MATRIX4 &matrixLeft, const MATRIX4 &matrixRight);
+=======
+        if (pglobi->grf & GLOBE_FIXED_ZSORT)
+            pentry->zSort = pglob->f4;
+        else
+            StoreLaneXWordMoved((u32 *)&pentry->zSort, DotProduct(dpos, dpos));
+        pentry->pqwPacket = (u32 *)EE_PHYSICAL((uptr)ptagFirst);
+        pentry->nExtra = (s32)EE_PHYSICAL(pglobi->pvDma);
+    }
+}
+
+MATRIX4 operator*(const MATRIX4 &matrixLeft, const MATRIX4 &matrixRight);
+>>>>>>> new
+<<<<<<< old
+            AddTag(&g_2dea28, plightlist->cqwBlocks | DMATAG_REFS, (s32)plightlist->pstart);
+=======
+            AddTag(&g_2dea28, plightlist->cqwBlocks | DMATAG_REFS, (s32)DMA_ADDRESS(plightlist->pstart));
+>>>>>>> new
+<<<<<<< old
+        if (pglobi->grf & GLOBE_FIXED_ZSORT)
+            pentry->zSort = pglob->f4;
+        else
+            StoreLaneXWordMoved((u32 *)&pentry->zSort, DotProduct(dpos, dpos));
+        pentry->pqwPacket = ptagFirst;
+        pentry->nExtra = (s32)pglobi->pvDma;
+    }
+}
+
+struct MAT;
+=======
+        if (pglobi->grf & GLOBE_FIXED_ZSORT)
+            pentry->zSort = pglob->f4;
+        else
+            StoreLaneXWordMoved((u32 *)&pentry->zSort, DotProduct(dpos, dpos));
+        pentry->pqwPacket = (u32 *)EE_PHYSICAL((uptr)ptagFirst);
+        pentry->nExtra = (s32)EE_PHYSICAL(pglobi->pvDma);
+    }
+}
+
+struct MAT;
 >>>>>>> new
 <<<<<<< old
 extern "C" void LoadGlobDuplicatesFromBrx(void *pglobset, GLOBREC *pglob, GLOBINFO *pglobi, SUBGLOB *psubglob, int cinstance, int csubglob, int acsm, int aasm, BufferedStream *pbis) {
@@ -86,6 +165,11 @@ static inline void *PvAllocSwClearIn(ALLOCREQ *preq, int cb)
     SKINDESC *pdescOut;
     void *qwTo;
     int iweight = 0;
+>>>>>>> new
+<<<<<<< old
+struct SLENT { s32 field_0x0; void *pvTarget; s32 field_0x8; SAA *psaa; s32 sle; };
+=======
+struct SLENT { s32 field_0x0; void *pvTarget; s32 field_0x8; SAA *psaa; void *sle; }; /* host: SAAUNPACK's layout */
 >>>>>>> new
 <<<<<<< old
 extern "C" {

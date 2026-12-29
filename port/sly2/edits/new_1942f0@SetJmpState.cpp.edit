@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1942f0/SetJmpState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void SetJtOverrideTn(JT *pjt, int n);
+=======
+void SetJtOverrideTn(JT *pjt, struct TN *ptnNew);
+>>>>>>> new
