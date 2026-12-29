@@ -1,0 +1,31 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_100008/NewFade.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include <new> /* host: placement new */
+=======
+>>>>>>> new
+<<<<<<< old
+#include "lohost.h"
+=======
+>>>>>>> new
+<<<<<<< old
+/* On a host the compiler lays the class out (the vptr first, 8-byte pointers) and emits its vtable, so the object the game builds (vtable pointer at 0xC, 0x70 bytes)
+   is built as the real class: a FADE whose methods call the functions that the table g_vtableFade holds (include/lohost.h). */
+struct FADEHOST : FADE {
+    LOHOST_SLOTS_FADE
+};
+=======
+/* As every other factory of the host build: the vptr is made from retail's table, which also names the class to the option loader. */
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+    void *storage = __builtin_new(sizeof(FADEHOST));
+    __builtin_memset(storage, 0, sizeof(FADEHOST));
+    return (NEWBASIC *)new (storage) FADEHOST;
+=======
+    void *storage = __builtin_new(sizeof(FADE));
+    __builtin_memset(storage, 0, sizeof(FADE));
+    sly2_host_set_vptr_sized(storage, (void *const *)g_vtableFade, 100);
+    return (NEWBASIC *)storage;
+>>>>>>> new

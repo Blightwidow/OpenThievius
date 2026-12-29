@@ -122,7 +122,13 @@ static long TranslateOffset(const ClassOffsets* root, int retail, const void* ke
 extern "C" long sly2_host_option_offset(void* object, int retail) {
     void* const* table = sly2_host_retail_table(object);
     // The world has no vtable to name its class by: its options (the fog, the lights, ...) are laid out by SW's annotations.
-    if (table == nullptr) return object == (void*)g_sw && &g_offsets_SW != nullptr ? TranslateOffset(&g_offsets_SW, retail, object, "world") : retail;
+    if (object == (void*)g_sw && &g_offsets_SW != nullptr) return TranslateOffset(&g_offsets_SW, retail, object, "world");
+    if (table == nullptr) {  // an object made without sly2_host_set_vptr_sized: its options would land in other members
+        static bool said = false;
+        if (!said) fprintf(stderr, "sly2: option offset 0x%x is for an object whose class is not known\n", retail);
+        said = true;
+        return retail;
+    }
     for (const ClassMapEntry* map = g_host_class_offsets; map->table != nullptr; ++map)
         if (map->table == table) return TranslateOffset(map->offsets, retail, table, "class of table");
     return retail;
