@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/fbfont.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x40];
+=======
+    u8 unknown_0x0[0x80]; /* host: a character is 0x80 bytes (LoadMovieCharacter) */
+>>>>>>> new

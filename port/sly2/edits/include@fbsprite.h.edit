@@ -22,6 +22,11 @@ Host edits of include/fbsprite.h (sly2-decomp, GPL-3.0-or-later).
 #endif
 >>>>>>> new
 <<<<<<< old
+#define MOVIE_CHARACTER_BYTES 0x40   /* from one character of a dictionary to the next */
+=======
+#define MOVIE_CHARACTER_BYTES 0x80   /* from one character of a dictionary to the next */
+>>>>>>> new
+<<<<<<< old
     u8 unknown_0x0[0x84];
     /* 0x84 */ struct SPRITE *asprite;
     u8 unknown_0x88[0x6C];

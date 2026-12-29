@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of font-break/DrawMovieTextCharacter.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            g_adyntext[index].pfnFormat(str, g_adyntext[index].arg, pchar->field_0x8);
+=======
+            g_adyntext[index].pfnFormat(str, g_adyntext[index].arg, pchar->blot);
+>>>>>>> new

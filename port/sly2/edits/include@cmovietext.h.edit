@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/cmovietext.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        s32 field_0x8;           /* DrawMovieTextCharacter hands it to the text's formatter */
+=======
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0xC[0x8];
+=======
+    s32 unknown_0x10; /* host: the owner is a pointer, the character's own data starts at 0x10 */
+>>>>>>> new

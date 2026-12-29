@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of po-screen/BindTextBlotString.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "sw.h"
+extern "C" {
+=======
+#include "sw.h"
+#include "blot.h"
+extern "C" {
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x0[0xCC];
+=======
+    u8 unknown_0x0[__builtin_offsetof(BLOT, alabel)]; /* host: where the host's BLOT has its list */
+>>>>>>> new

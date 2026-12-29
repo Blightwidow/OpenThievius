@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/dyntext.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+struct DYNTEXT {
+=======
+
+struct BLOT;
+
+struct DYNTEXT {
+>>>>>>> new
+<<<<<<< old
+    /* 0x4 */ void (*pfnFormat)(char *, s32, s32); /* writes the text: the buffer, arg, the text character's word at 0x8 */
+=======
+    /* 0x4 */ void (*pfnFormat)(char *, s32, struct BLOT *); /* writes the text: the buffer, arg, the text character's word at 0x8 */
+>>>>>>> new

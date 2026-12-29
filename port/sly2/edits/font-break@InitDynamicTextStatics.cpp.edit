@@ -14,3 +14,8 @@ extern "C" void sly2_host_set_vptr(void *, void *const *);
 =======
         sly2_host_set_vptr(&g_arenaBlotMovie, (void *const *)g_vtableSwArena);
 >>>>>>> new
+<<<<<<< old
+        last.pfnFormat = (void (*)(char *, s32, s32))func_00210EB0;
+=======
+        last.pfnFormat = (void (*)(char *, s32, struct BLOT *))func_00210EB0;
+>>>>>>> new

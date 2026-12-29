@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of screen-font/InitMovieText.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 *font = ((MOVIEFONTSET *)g_sw.pfont)->characters;
+=======
+    u8 *font = (u8 *)((BLOT *)g_sw.pfont)->achar;
+>>>>>>> new
+<<<<<<< old
+    movieText->markupFont = (MOVIEFONT *)(((MOVIEFONTSET *)g_sw.pfont)->characters + MOVIE_CHARACTER_BYTES);
+=======
+    movieText->markupFont = (MOVIEFONT *)((u8 *)((BLOT *)g_sw.pfont)->achar + MOVIE_CHARACTER_BYTES);
+>>>>>>> new
