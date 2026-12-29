@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/targetlist.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct BASE190 { u8 unknown_0x0[0x190]; };
+struct BASEE0 { u8 unknown_0x0[0xE0]; };
+struct BASE130 { u8 unknown_0x0[0x130]; };
+=======
+/* host: where the member (a TARGET) is in ATTACHCRV, PIPE and CRV13; in ATTACHPT, ATTACHCYL and ATTACHFLAT; and in ATTACHZONE
+   (Sw_Construct checks the three). They are objects with a vtable, and say so: the host's compiler puts a base that has one before a
+   base that has none, whatever their order */
+struct BASE190 { virtual void host_slot(); u8 unknown_0x0[504]; };
+struct BASEE0 { virtual void host_slot(); u8 unknown_0x0[296]; };
+struct BASE130 { virtual void host_slot(); u8 unknown_0x0[376]; };
+>>>>>>> new

@@ -68,6 +68,16 @@ struct HOSTLANDTARGET : XFM {
     /* 0x11C */ float zTop;
 >>>>>>> new
 <<<<<<< old
+struct LOE0 : LO { char pad0[0xE0 - sizeof(LO)]; };
+=======
+struct LOE0 : LO { char pad0[sizeof(BASEE0) - sizeof(LO)]; };
+>>>>>>> new
+<<<<<<< old
+struct LO190 : LO { char pad0[0x190 - sizeof(LO)]; };
+=======
+struct LO190 : LO { char pad0[sizeof(BASE190) - sizeof(LO)]; };
+>>>>>>> new
+<<<<<<< old
 float GAdjustJtLandingScore(Jt *self, int landing, float score, float bonus)
 =======
 float GAdjustJtLandingScore(Jt *self, sptr landing, float score, float bonus)

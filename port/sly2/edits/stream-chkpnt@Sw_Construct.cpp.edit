@@ -29,6 +29,17 @@ extern "C" const int sly2_host_obstaclegroup_link;
 #include "diranim.h"
 #include "ro.h"
 extern "C" const int sly2_host_xfmobject_link, sly2_host_cnvo_link, sly2_host_xfref_size;
+/* BuildJtTargetList and the jump code walk these lists as TGTOBJA, TGTOBJB and TGTOBJC (targetlist.h) */
+#define SLY2_SAME_TARGET(cls, base, view) \
+    typedef char cls##_target_check[__builtin_offsetof(cls, member) == sizeof(base) && \
+        __builtin_offsetof(cls, dle) == __builtin_offsetof(view, dleTarget) ? 1 : -1]
+SLY2_SAME_TARGET(ATTACHCRV, BASE190, TGTOBJA);
+SLY2_SAME_TARGET(PIPE, BASE190, TGTOBJA);
+SLY2_SAME_TARGET(CRV13, BASE190, TGTOBJA);
+SLY2_SAME_TARGET(ATTACHPT, BASEE0, TGTOBJB);
+SLY2_SAME_TARGET(ATTACHCYL, BASEE0, TGTOBJB);
+SLY2_SAME_TARGET(ATTACHFLAT, BASEE0, TGTOBJB);
+SLY2_SAME_TARGET(ATTACHZONE, BASE130, TGTOBJC);
 /* Sw_Construct sets SW's vtable pointer by hand, as a constructor would. */
 >>>>>>> new
 <<<<<<< old

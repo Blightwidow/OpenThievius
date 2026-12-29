@@ -2,6 +2,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/sw.h (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+struct TGTDEF {
+    /* 0x00 */ u8 unknown_0x0[0x8];
+=======
+struct TGTDEF { /* host: the same record as MEMBER (pzo_hide.h), so its first word is a pointer here too */
+    /* 0x00 */ __INTPTR_TYPE__ field_0x0;
+    u8 unknown_0x4[0x4];
+>>>>>>> new
+<<<<<<< old
 extern "C" void *memset(void *, int, unsigned int); /* as sly2.h declares it: UploadSwClut has a VECTOR of its own and cannot take that header */
 =======
 

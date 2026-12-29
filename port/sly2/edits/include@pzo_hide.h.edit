@@ -14,6 +14,7 @@ struct ATTACHCRV {
 #ifdef __cplusplus
 #include "crv.h"
 struct ATTACHCRV : CRV {
+    u8 unknown_0x180[0x10]; /* as in PIPE and CRV13: BuildJtTargetList takes all three as TGTOBJA */
     MEMBER member;
     union { struct BYTES8 kept; struct DLE dle; };
     s32 field_0x1BC;
