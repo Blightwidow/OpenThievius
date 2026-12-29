@@ -15,6 +15,19 @@ Host edits of light-stepguard/light_stepguard_1a53e0.cpp (sly2-decomp, GPL-3.0-o
     CopyAb__FPvT0Ui((char *)plo + kLoEnd, (char *)ploBase + kLoEnd, pcls->cb * 2 - kLoEnd);
 >>>>>>> new
 <<<<<<< old
+    LOFREEZE *view = (LOFREEZE *)plo;
+    if (freezeMode == view->freezeMode) return;
+    view->freezeMode = freezeMode;
+    if (view->psoParent != 0) return;
+    if (view->top & 1) ReinsertSwRoot_1A6CA8(g_sw_1A6CA8, view->proot);
+=======
+    /* host: bits 52 to 55 of the class's own grfo; the view's offsets are retail's */
+    if (freezeMode == LO_ACTIVE_KIND(plo->grfo)) return;
+    plo->grfo = (plo->grfo & ~(0xFUL << 52)) | ((u64)(freezeMode & 0xF) << 52);
+    if (plo->psoParent != 0) return;
+    if (plo->grfo & LO_GRFO_IN_HIERARCHY) ReinsertSwRoot_1A6CA8(g_sw_1A6CA8, plo->proot);
+>>>>>>> new
+<<<<<<< old
 extern "C" MATRIX4 InvertMatrix4Affine_1A71B0(MATRIX4 *);
 =======
 extern "C" MATRIX4 InvertMatrix4AffineByValue(MATRIX4 *);
