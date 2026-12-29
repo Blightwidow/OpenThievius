@@ -30,7 +30,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("VarbClone", "func_0012B0E8"),
            # the source file of the cut-camera binding at 0x107888 defines it under another name (RefAddJsgEvent17); the option table uses the manifest's
            ("RefCallCutCamera", "RefAddJsgEvent17"),
-           # the streamed glob loader calls the instance loader by a name of its own; the host defines it (glob_services.cpp)
+           # the streamed glob loader calls the instance loader by a name of its own
            ("func_001699E8_16CAA0", "LoadGlobDuplicatesFromBrx"),
            ("LoadGlobDuplicatesFromBrx_16CAA0", "LoadGlobDuplicatesFromBrx"), ("LoadGlobDuplicatesFromBrx_16A000", "LoadGlobDuplicatesFromBrx"),
            # names src/MANIFEST.tsv gives a function whose source defines it under another
@@ -90,7 +90,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("_ZN4VIFS16AddVifUnpackRefsE3UPKiPviPPS1_", "_ZN11VIFS_22701016AddVifUnpackRefsE3UPKiPviPPS1_"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services", "disc_data",
-                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "by_value_services", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "so_services", "jt_services", "step_services", "emitmesh_services", "bitmap_upload_services", "aseg_services", "member_services")
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "by_value_services", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "so_services", "jt_services", "step_services", "emitmesh_services", "aseg_services", "member_services")
 
 
 # the load request's read buffer and the two buffers retail names inside it (stream_services.cpp)

@@ -21,9 +21,7 @@ extern "C" const int sly2_host_saaunpack_link; /* host: the offset of SAAUNPACK:
 >>>>>>> new
 <<<<<<< old
 struct SAAUNPACK { int cb; void *psrc; int pdst; SAA *owner; SAAUNPACK *next; };
-
 =======
-struct SAAUNPACK { int cb; void *psrc; int pdst; SAA *owner; SAAUNPACK *next; };
+struct SAAUNPACK { int cb; void *psrc; void *pdst; SAA *owner; SAAUNPACK *next; };
 extern "C" const int sly2_host_saaunpack_link = (int)__builtin_offsetof(SAAUNPACK, next);
-
 >>>>>>> new

@@ -22,10 +22,8 @@ void StaticInitClock(void);
    answer natively on a host and nothing runs on an IOP, so there is nothing to reset or load. */
 void StartupIop(void);
 
-/* Handlers of hardware nothing raises on a host: the VIF1 DMA interrupt (cause 5: it clears the VIF1 stall and
-   returns -1, so no later handler runs), the MPEG output queue's write into the IPU's DMA channel, and the SIF command
+/* Handlers of hardware nothing raises on a host: the MPEG output queue's write into the IPU's DMA channel, and the SIF command
    callback. The renderer, a host MPEG decoder and the IOP replacement stand in for them, so they do nothing. */
-int Vif1InterruptHandler(int cause);
 void CbWrite__15CQueueOutputIpuiPv(void *queue, unsigned size, void *source);
 void func_00242E48(void *command);
 

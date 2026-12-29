@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of break/InitFragile_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+/* the part of FRAGILE SetFragileNodeCenters reads */
+struct SO_21C5F8 { u8 unknown_0x0[0xBC]; GLOBREC *aglob; u8 unknown_0xC0[4]; SUBGLOB *centers; u8 unknown_0xC8[0x14]; FRAGMENTNODE *first; };
+=======
+/* the part of FRAGILE SetFragileNodeCenters reads: SO's own members on a host */
+struct SO_21C5F8 : SO {};
+>>>>>>> new
+<<<<<<< old
+    for (FRAGMENTNODE *pnode = so->first; pnode != 0; pnode = pnode->next) {
+        int index = (int)(pnode->pglob - so->aglob);
+        SUBGLOB *entry = (SUBGLOB *)(index * sizeof(SUBGLOB) + (uptr)so->centers);
+=======
+    for (FRAGMENTNODE *pnode = so->pfragmentFirst; pnode != 0; pnode = pnode->next) {
+        int index = (int)(pnode->pglob - so->globset.aglob);
+        SUBGLOB *entry = (SUBGLOB *)(index * sizeof(SUBGLOB) + (uptr)so->globset.asubglob);
+>>>>>>> new

@@ -1299,11 +1299,6 @@ TYPED_EDITS["blip/ApplySpawnRecordLook.cpp"] = TYPED_EDITS.get("blip/ApplySpawnR
 TYPED_EDITS["suv-end/PemitboxEnsureSuv.cpp"] = TYPED_EDITS.get("suv-end/PemitboxEnsureSuv.cpp", []) + [
     (r"int PemitboxEnsureSuv\(", "sptr PemitboxEnsureSuv(", 1),
 ]
-# The bitmap upload builds GS packets (GIFS/VIFS/DMAS records at retail's layouts) for the console's GS: a host draws from the bitmaps itself
-# (host/gs_services.cpp), so the staged draft is renamed out of the way.
-TYPED_EDITS["gs/PqwVifsBitmapUpload__Fi.cpp"] = TYPED_EDITS.get("gs/PqwVifsBitmapUpload__Fi.cpp", []) + [
-    (r"extern \"C\" int PqwVifsBitmapUpload__Fi\(GSB \*gsb, int group\)", "extern \"C\" int PqwVifsBitmapUploadRetailLayout(GSB *gsb, int group)", 1),
-]
 # Units with entries of the constructor list: every one has to compile, or the program stops before the game's main. Each edit below is a pointer
 # retail holds in 32 bits, or a signature a whole-file unit declares two ways.
 for _file, _edits in {

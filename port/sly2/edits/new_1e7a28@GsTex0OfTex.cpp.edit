@@ -1,0 +1,26 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1e7a28/GsTex0OfTex.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+/* a palette record's and a bitmap record's parts of the GS's TEX0 register */
+struct CLUTTEX0 { u8 unknown_0x0[0x18]; u64 tex0; };
+struct BMPTEX0 { u8 unknown_0x0[0x20]; u64 tex0; };
+=======
+#include "types.h"
+#include "bmp.h"
+/* a palette record's and a bitmap record's parts of the GS's TEX0 register */
+/* host: the registers stand behind pointers, so the records' own members name them */
+>>>>>>> new
+<<<<<<< old
+    u64 tex0 = ((BMPTEX0 **)ptex->abmp)[iframe]->tex0;
+    CLUTTEX0 *pclut = ((CLUTTEX0 **)ptex->apal)[iframe * CpalShd(ptex->owner) + ipalette];
+=======
+    u64 tex0 = ptex->abmp[iframe]->tex0;
+    CLUT *pclut = ptex->apal[iframe * CpalShd(ptex->owner) + ipalette];
+>>>>>>> new
+<<<<<<< old
+        tex0 |= pclut->tex0;
+=======
+        tex0 |= pclut->tex2;
+>>>>>>> new

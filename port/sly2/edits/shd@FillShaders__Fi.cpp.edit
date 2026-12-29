@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of shd/FillShaders__Fi.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    int w[12];
+=======
+    long long w[8]; /* host: as large as gifs.h's GIFS */
+>>>>>>> new
+<<<<<<< old
+void GIFS_AddPrimTag(GIFS *, int, int, int, int, int);
+=======
+void GIFS_AddPrimTag(GIFS *, long, int, long, unsigned long, unsigned);
+>>>>>>> new

@@ -15,6 +15,66 @@ extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *pglobset, BufferedStream *pbi
 static void LoadGlobsetBndTreeFromBrxRetailLayout(GLOBSET *pglobset, BufferedStream *pbis)
 >>>>>>> new
 <<<<<<< old
+struct SLE { int cvtx; u32 apos; u32 aptr[4]; SLE *next; };
+=======
+struct SLE { int cvtx; uptr apos; uptr aptr[4]; SLE *next; };
+>>>>>>> new
+<<<<<<< old
+    int palo;
+=======
+    sptr palo;
+>>>>>>> new
+<<<<<<< old
+    int field_0xC;
+=======
+    void *field_0xC; /* host: a pointer, AttachPartToOscillator sets it */
+>>>>>>> new
+<<<<<<< old
+    int field_0x94[2];
+=======
+    void *psleLast; /* host: with psleFirst the list's SL (sl.h) */
+    sptr ibSle;
+>>>>>>> new
+<<<<<<< old
+/* packs two rows of RGBA quadwords into 16-bit pixels, both with row A's alpha bit, and copies the alpha bytes */
+void ReadbackRelitColors(char *data)
+=======
+/* packs two rows of RGBA quadwords into 16-bit pixels, both with row A's alpha bit, and copies the alpha bytes */
+extern "C" void *sly2_host_dma_pointer(u32 address); /* host: the batch names its results by DMA address */
+
+void ReadbackRelitColors(char *data)
+>>>>>>> new
+<<<<<<< old
+    Pixel5551 *pixelA = (Pixel5551 *)(pheader->ibPixelA + base);
+    Pixel5551 *pixelB = (Pixel5551 *)(pheader->ibPixelB + base);
+    u8 *alphaA = (u8 *)(pheader->ibAlphaA + base);
+    u8 *alphaB = (u8 *)(pheader->ibAlphaB + base);
+=======
+    Pixel5551 *pixelA = (Pixel5551 *)sly2_host_dma_pointer(pheader->ibPixelA + base);
+    Pixel5551 *pixelB = (Pixel5551 *)sly2_host_dma_pointer(pheader->ibPixelB + base);
+    u8 *alphaA = (u8 *)sly2_host_dma_pointer(pheader->ibAlphaA + base);
+    u8 *alphaB = (u8 *)sly2_host_dma_pointer(pheader->ibAlphaB + base);
+>>>>>>> new
+<<<<<<< old
+void iFlushCache(int which);
+=======
+extern "C" void iFlushCache(int which);
+>>>>>>> new
+<<<<<<< old
+
+extern "C" s32 Vif1InterruptHandler(void)
+=======
+
+extern "C" char *sly2_host_vu1_memory(void);
+
+extern "C" s32 Vif1InterruptHandler(void)
+>>>>>>> new
+<<<<<<< old
+    ReadbackRelitColors((char *)(VU1_DATA_MEMORY + 0x320));
+=======
+    ReadbackRelitColors(sly2_host_vu1_memory() + 0x320);
+>>>>>>> new
+<<<<<<< old
             pentry->pqwPacket = ptag;
 =======
             pentry->pqwPacket = (u32 *)EE_PHYSICAL((uptr)ptag);
@@ -86,9 +146,161 @@ struct MAT;
 struct MAT;
 >>>>>>> new
 <<<<<<< old
+extern "C" void LoadGlobDuplicateFromBrx_1699E8(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int, int, BufferedStream *);
+=======
+extern "C" void LoadGlobDuplicateFromBrx_1699E8(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int *, void *, BufferedStream *);
+>>>>>>> new
+<<<<<<< old
 extern "C" void LoadGlobDuplicatesFromBrx(void *pglobset, GLOBREC *pglob, GLOBINFO *pglobi, SUBGLOB *psubglob, int cinstance, int csubglob, int acsm, int aasm, BufferedStream *pbis) {
 =======
-static void func_001699E8RetailLayout(void *pglobset, GLOBREC *pglob, GLOBINFO *pglobi, SUBGLOB *psubglob, int cinstance, int csubglob, int acsm, int aasm, BufferedStream *pbis) {
+extern "C" void LoadGlobDuplicatesFromBrx(void *pglobset, GLOBREC *pglob, GLOBINFO *pglobi, SUBGLOB *psubglob, int cinstance, int csubglob, int *acsm, void *aasm, BufferedStream *pbis) {
+>>>>>>> new
+<<<<<<< old
+struct GLOBI { u8 unknown_0x0[0x10]; char *pvDma; int field_0x14; };
+=======
+struct GLOBI { u8 unknown_0x0[0x20]; char *pvDma; int field_0x14; };
+_Static_assert(__builtin_offsetof(GLOBI, pvDma) == __builtin_offsetof(GLOBENTRY, pvDma), "GLOBI is laid out as GLOBENTRY");
+>>>>>>> new
+<<<<<<< old
+    void *pvDmaBatch;
+=======
+    u32 pvDmaBatch; /* host: the address the DMA takes, GLOBREC::field_0x8 */
+>>>>>>> new
+<<<<<<< old
+    u32 dma;
+};
+
+/* GLOBENTRY (globset.h) with grf as the loader writes it */
+=======
+    u32 dma;
+};
+_Static_assert(sizeof(GLOBRECBITS) == sizeof(GLOBREC), "GLOBRECBITS is laid out as GLOBREC");
+
+/* GLOBENTRY (globset.h) with grf as the loader writes it */
+>>>>>>> new
+<<<<<<< old
+    char pad8[4];
+=======
+    void *pmat;
+>>>>>>> new
+<<<<<<< old
+    u32 pvDma;
+=======
+    void *pvDma;
+>>>>>>> new
+<<<<<<< old
+    MAT *psaa;
+};
+
+/* the parts of a SUBMESH a glob with saved sub-meshes keeps */
+struct SAVEDSUBMESH { int cvtx; int grf; u32 ast; u32 apos; u32 auvl; u32 argbaLight; u32 argbaNormal; int field_0x1C; };
+=======
+    MAT *psaa;
+};
+_Static_assert(__builtin_offsetof(GLOBENTRYBITS, pvDma) == __builtin_offsetof(GLOBENTRY, pvDma)
+    && __builtin_offsetof(GLOBENTRYBITS, psaa) == __builtin_offsetof(GLOBENTRY, psaa), "GLOBENTRYBITS is laid out as GLOBENTRY");
+
+/* the parts of a SUBMESH a glob with saved sub-meshes keeps */
+struct SAVEDSUBMESH { int cvtx; int grf; uptr ast; uptr apos; uptr auvl; uptr argbaLight; uptr argbaNormal; sptr field_0x1C; };
+>>>>>>> new
+<<<<<<< old
+extern "C" void RelocateUnpackEntries_16A000(int, int, u32, u32, u32);
+=======
+extern "C" void RelocateUnpackEntries_16A000(int, int, u32, uptr, uptr);
+>>>>>>> new
+<<<<<<< old
+static inline void RelocateQw(u32 *pqw, u32 cb, u32 from, u32 to)
+=======
+static inline void RelocateQw(uptr *pqw, u32 cb, uptr from, uptr to)
+>>>>>>> new
+<<<<<<< old
+static inline u32 QwRelocated(u32 cb, u32 from, u32 to, u32 qw)
+=======
+static inline uptr QwRelocated(u32 cb, uptr from, uptr to, uptr qw)
+>>>>>>> new
+<<<<<<< old
+        plink->palo = *(int *)pglobset;
+=======
+        plink->palo = (sptr)pglobset->palo;
+>>>>>>> new
+<<<<<<< old
+        InitSl((SL *)&plink->psleFirst, 0x18);
+=======
+        InitSl((SL *)&plink->psleFirst, (int)__builtin_offsetof(SLE, next));
+>>>>>>> new
+<<<<<<< old
+                psle->apos = (u32)psm->apos;
+=======
+                psle->apos = (uptr)psm->apos;
+>>>>>>> new
+<<<<<<< old
+                            pbatch[5] = (int)(psm->apixel + ivtxBatch);
+                            pbatch[6] = (int)(psm->apixel2 + ivtxBatch);
+=======
+                            pbatch[5] = (int)DMA_ADDRESS(psm->apixel + ivtxBatch); /* host: ReadbackRelitColors turns them back into pointers */
+                            pbatch[6] = (int)DMA_ADDRESS(psm->apixel2 + ivtxBatch);
+>>>>>>> new
+<<<<<<< old
+                                pbatch[8] = (int)(psm->aalpha + ivtxBatch);
+=======
+                                pbatch[8] = (int)DMA_ADDRESS(psm->aalpha + ivtxBatch);
+>>>>>>> new
+<<<<<<< old
+                            pbatch[9] = (int)(psm->aalpha2 + ivtxBatch);
+=======
+                            pbatch[9] = (int)DMA_ADDRESS(psm->aalpha2 + ivtxBatch);
+>>>>>>> new
+<<<<<<< old
+    u32 qwFrom;
+    u32 qwTo;
+=======
+    uptr qwFrom;
+    uptr qwTo;
+>>>>>>> new
+<<<<<<< old
+        pglobi->pvDma = qwTo;
+=======
+        pglobi->pvDma = (void *)qwTo;
+>>>>>>> new
+<<<<<<< old
+            pglobi->psaa->cqwDetach = cqwDetach;
+            pglobi->psaa->qwTo = qwTo;
+=======
+            ((SAA *)pglobi->psaa)->cqwDma = cqwDetach;
+            ((SAA *)pglobi->psaa)->pvDma = (void *)qwTo;
+>>>>>>> new
+<<<<<<< old
+        CopyGlobDmaChain_16A000(pglob, pglobi, (u32)(vifsRefs.pbCur - vifsRefs.pbBase) >> 4, (u32)vifsRefs.pbBase, cqwDetach, qwTo, qwFrom);
+=======
+        CopyGlobDmaChain_16A000(pglob, pglobi, (u32)(vifsRefs.pbCur - vifsRefs.pbBase) >> 4, (uptr)vifsRefs.pbBase, cqwDetach, (u32)DMA_ADDRESS(qwTo), (u32)DMA_ADDRESS(qwFrom));
+>>>>>>> new
+<<<<<<< old
+            pglob->pvDmaBatch = PvAllocSwCopyReq(pload->cqwBatch << 4, vifsBatch.pbBase);
+=======
+            pglob->pvDmaBatch = (u32)EE_PHYSICAL(PvAllocSwCopyReq(pload->cqwBatch << 4, vifsBatch.pbBase));
+>>>>>>> new
+<<<<<<< old
+                psavedsubmesh->apos = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (u32)psm->apos);
+                psavedsubmesh->ast = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (u32)psm->ast);
+                psavedsubmesh->auvl = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (u32)psm->auvl);
+                psavedsubmesh->argbaLight = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (u32)psm->argbaLight);
+                psavedsubmesh->argbaNormal = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (u32)psm->argbaNormal);
+=======
+                psavedsubmesh->apos = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (uptr)psm->apos);
+                psavedsubmesh->ast = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (uptr)psm->ast);
+                psavedsubmesh->auvl = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (uptr)psm->auvl);
+                psavedsubmesh->argbaLight = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (uptr)psm->argbaLight);
+                psavedsubmesh->argbaNormal = QwRelocated(cqwDetach << 4, qwFrom, qwTo, (uptr)psm->argbaNormal);
+>>>>>>> new
+<<<<<<< old
+        req.cb = 0xC;
+=======
+        req.cb = sizeof(COLORMAP);
+>>>>>>> new
+<<<<<<< old
+        req.cb = cset * 8;
+=======
+        req.cb = cset * sizeof(COLORSET);
 >>>>>>> new
 <<<<<<< old
     char vifs[0x30];
@@ -135,6 +347,16 @@ extern "C" void LoadGlobDuplicatesFromBrx(void *, GLOBREC *, GLOBINFO *, SUBGLOB
 struct Src { int pbMax; int pbBase; int pbCnt; int pbCur; };
 =======
 struct Src { u8 *pbMax; u8 *pbBase; u8 *pbCnt; u8 *pbCur; };
+>>>>>>> new
+<<<<<<< old
+extern "C" s32 g_apbitmapUpload[];
+=======
+extern "C" void *g_apbitmapUpload[];
+>>>>>>> new
+<<<<<<< old
+        AddDmaCallTag_16E298(dmas, g_apbitmapUpload[iupload]);
+=======
+        AddDmaCallTag_16E298(dmas, (sptr)g_apbitmapUpload[iupload]);
 >>>>>>> new
 <<<<<<< old
 extern "C" void AddDmaRet__4DMAS(DMAS *);

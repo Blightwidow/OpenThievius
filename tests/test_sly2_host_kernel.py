@@ -360,7 +360,6 @@ int main(int argc, char **argv) {
         printf("calls %d, ticks written %d, start at or before ticks %d\n", init_clock_calls, ticks != 0, start <= ticks);
         printf("untouched byte %02x, byte after the ticks %02x\n", g_2dded0[0x44], g_2dded0[0x58]);
     } else if (!strcmp(scenario, "hardware_handlers_do_nothing")) {
-        printf("vif1 %d\n", Vif1InterruptHandler(5));
         CbWrite__15CQueueOutputIpuiPv(0, 4096, 0);
         func_00242E48(0);
         Say("returned");
@@ -424,7 +423,7 @@ SCENARIOS = {
     "static_init_clock": ["InitClock called with the clock 1: rate 1.0 copy 1.0 factors 1.0 1.0",
                           "calls 1, ticks written 1, start at or before ticks 1",
                           "untouched byte aa, byte after the ticks aa"],
-    "hardware_handlers_do_nothing": ["vif1 -1", "returned"],
+    "hardware_handlers_do_nothing": ["returned"],
     "exit": ["leaving"],
     "clock": ["monotonic 1", "memory 33554432"],
 }

@@ -1,0 +1,32 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so-wr/so_wr_22b720.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#define WRBG_NEXT_OFFSET 0xA0 // WRBG::pwrbgNext, the link of WR::list
+=======
+#define WRBG_NEXT_OFFSET 0xC0 // WRBG::pwrbgNext, the link of WR::list
+>>>>>>> new
+<<<<<<< old
+struct OSCILLATORPART { u8 unknown_0x0[0xC]; void *owner; };
+=======
+struct OSCILLATORPART { u8 unknown_0x0[0x18]; void *owner; };
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x8[0x28];
+=======
+    u8 unknown_0x8[0x30]; /* host: LoadGlobFromBrx's GLOBLINK, with pointers */
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x94[0xC];
+    /* 0xA0 */ WRBG *pwrbgNext;
+};
+
+extern "C" MATRIX4 InvertMatrix4Affine(const MATRIX4 *);
+=======
+    u8 unknown_0x94[0x18];
+    /* 0xA0 */ WRBG *pwrbgNext;
+};
+_Static_assert(__builtin_offsetof(WRBG, pwrbgNext) == WRBG_NEXT_OFFSET, "the link of WR::list");
+
+extern "C" MATRIX4 InvertMatrix4Affine(const MATRIX4 *);
+>>>>>>> new

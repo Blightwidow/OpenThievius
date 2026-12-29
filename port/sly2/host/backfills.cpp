@@ -114,7 +114,6 @@ void InvertMatrix4Affine(float* inverse, const float* matrix) {
 void expl__static_initialization_and_destruction_0_thunk(void) {}
 void InitStaticBitmapB_thunk(void) {}
 
-int Vif1InterruptHandler(int) { return -1; }
 void CbWrite__15CQueueOutputIpuiPv(void*, unsigned, void*) {}
 void func_00242E48(void*) {}
 

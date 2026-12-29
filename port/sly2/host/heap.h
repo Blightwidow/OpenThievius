@@ -15,7 +15,9 @@
 extern "C" {
 #endif
 
-#define SLY2_HOST_HEAP_SIZE 0x01C00000u /* 28 MiB: the console's 32 MiB less the image and what retail keeps below the heap */
+/* 64 MiB: retail has 28 (the console's 32 less the image and what lies below the heap) and fills them, a host's records are up to twice as large
+   and the allocator does not check */
+#define SLY2_HOST_HEAP_SIZE 0x04000000u
 #define SLY2_HOST_HEAP_SAVED_TOPS 64
 
 void *sly2_host_heap_begin(void); /* the block, made (zero-filled, 16-byte aligned) and registered on first use */

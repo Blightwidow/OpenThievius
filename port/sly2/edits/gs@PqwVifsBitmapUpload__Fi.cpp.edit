@@ -2,7 +2,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of gs/PqwVifsBitmapUpload__Fi.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+void DMAS_DetachCopyPermanent(VIFS *, int, int, int *);
+=======
+void DMAS_DetachCopyPermanent(DMAS *dmas, int *quadwordCount, void **quadwords, void **copy);
+>>>>>>> new
+<<<<<<< old
 extern "C" int PqwVifsBitmapUpload__Fi(ZPR *zpr, int group)
 =======
-extern "C" int PqwVifsBitmapUploadRetailLayout(ZPR *zpr, int group)
+extern "C" void *PqwVifsBitmapUpload__Fi(ZPR *zpr, int group)
+>>>>>>> new
+<<<<<<< old
+    int result = 0;
+=======
+    void *result = 0;
+>>>>>>> new
+<<<<<<< old
+    int packetAddress = result;
+=======
+    void *packetAddress = result;
 >>>>>>> new

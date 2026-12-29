@@ -121,7 +121,7 @@ int main(int, char **argv) {
 """
 
 EXPECTED = {
-    "init": ["cursors at the ends 1 1, free 1", "heap is 29360128 bytes, 16-aligned 1"],
+    "init": ["cursors at the ends 1 1, free 1", "heap is 67108864 bytes, 16-aligned 1"],
     "software": ["first inside 1 aligned 1 at start 1", "second aligned to 64 1 after the first 1, third after second 1",
                  "nothing: 0, free shrank 1", "after FreeSw the same place 1", "clear: same place 1 zeroed 1", "copy: 12345678",
                  "new: inside 1 aligned 1"],
