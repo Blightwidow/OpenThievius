@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of smartguard-ac/PauseMenu_Show.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void CGc_PushScreen();
+=======
+void CGc_PushScreen(void *);
+>>>>>>> new
+<<<<<<< old
+void PauseMenu_Show(void) {
+    CGc_PushScreen();
+=======
+void PauseMenu_Show(void *pmenu) {
+    CGc_PushScreen(pmenu);
+>>>>>>> new

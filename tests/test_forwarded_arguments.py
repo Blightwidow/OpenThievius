@@ -38,6 +38,12 @@ class ForwardedArgumentsTest(unittest.TestCase):
         self.assertIn("void RemoveTarget(sptr arg0)", text)
         self.assertIn("void Remove(sptr);", text)
 
+    def test_a_quadword_is_handed_on_like_an_address(self):
+        text = complete('extern "C" {\nvoid TranslateStep(JT *pjt);\n\nvoid TranslateJt(JT *pjt) {\n    TranslateStep(pjt);\n    pjt->state = 0;\n}\n}\n',
+                        ('extern "C" void TranslateStep(STEP *pstep, QW pos)\n{\n}\n',))
+        self.assertIn("void TranslateJt(JT *pjt, QW hostArgument1)", text)
+        self.assertIn("TranslateStep(pjt, hostArgument1);", text)
+
     def assert_untouched(self, text, **options):
         self.assertEqual(complete(text, **options), text)
 

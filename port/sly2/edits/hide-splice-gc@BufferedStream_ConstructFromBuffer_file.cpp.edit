@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hide-splice-gc/BufferedStream_ConstructFromBuffer_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    new (pstream) BufferedFileStream;
+=======
+    new (pstream) BufferedFileStream();
+>>>>>>> new
+<<<<<<< old
+void BufferedFileStream_Close();
+=======
+void BufferedFileStream_Close(BufferedFileStream *stream);
+>>>>>>> new
+<<<<<<< old
+    BufferedFileStream_Close();
+=======
+    BufferedFileStream_Close(stream);
+>>>>>>> new

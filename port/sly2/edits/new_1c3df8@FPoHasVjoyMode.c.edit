@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c3df8/FPoHasVjoyMode.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 GetPoVjoyMode();                                /* extern */
+=======
+s32 GetPoVjoyMode(void *ppo);
+>>>>>>> new
+<<<<<<< old
+s32 FPoHasVjoyMode(void) {
+    return ~GetPoVjoyMode() != 0;
+=======
+s32 FPoHasVjoyMode(void *ppo) {
+    return ~GetPoVjoyMode(ppo) != 0;
+>>>>>>> new

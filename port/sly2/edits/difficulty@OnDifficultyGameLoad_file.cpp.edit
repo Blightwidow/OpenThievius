@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of difficulty/OnDifficultyGameLoad_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+f32 GetSuck_154D88();                                      /* extern */
+=======
+f32 GetSuck_154D88(DIFFICULTY *);                                      /* extern */
+>>>>>>> new
+<<<<<<< old
+    ChangeSuck__FfP10DIFFICULTY_154D88(difficulty, GetSuck_154D88() + fparg0);
+=======
+    ChangeSuck__FfP10DIFFICULTY_154D88(difficulty, GetSuck_154D88(difficulty) + fparg0);
+>>>>>>> new

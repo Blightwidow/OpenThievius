@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of smartguard-ac/PauseMenu_Hide.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void CGc_PopScreen();
+=======
+void CGc_PopScreen(void *);
+>>>>>>> new
+<<<<<<< old
+    CGc_PopScreen();
+=======
+    CGc_PopScreen(pmenu);
+>>>>>>> new

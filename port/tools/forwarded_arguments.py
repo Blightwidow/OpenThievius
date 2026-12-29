@@ -6,7 +6,8 @@ Retail's wrappers call the function below them first, with the argument register
 with fewer arguments than the callee takes (`void f(XFM *pxfm, void *pbis) { LoadXfmBaseFromBrx(); ... }`, or even `f(OBSTACLE *)` around a
 loader of two). A host passes only what is written. This pass finds the calls that can mean nothing else and completes them:
 
-* the callee is defined with more parameters than this source declares, all the missing ones pointers or integers;
+* the callee is defined with more parameters than this source declares, all the missing ones pointers, integers or quadwords (`QW`,
+  which the console passes in one general register);
 * the call is the first one of its function, and what it does pass is the function's own first parameters, in order: the registers of the
   missing arguments still hold the function's parameters;
 * a parameter the function itself does not declare is added to it (functions with C linkage only: it changes no name), as the callee has it;
@@ -27,6 +28,7 @@ INTEGERS = {"int", "s32", "u32", "unsigned", "unsigned int", "long", "s64", "u64
 # a source without the shared headers has none of their type names
 PLAIN = {"s32": "int", "u32": "unsigned int", "unsigned": "unsigned int", "s64": "long long", "u64": "unsigned long long", "sptr": "__INTPTR_TYPE__",
          "uptr": "__UINTPTR_TYPE__", "s16": "short", "u16": "unsigned short", "s8": "signed char", "u8": "unsigned char", "OID": "int"}
+QUADWORD = "QW"  # types.h's vector: 128 bits in a general register on the console
 KEYWORDS = {"return", "else", "typedef", "new", "delete", "goto", "case"}
 
 
@@ -49,13 +51,15 @@ def split_parameter(parameter):
 
 
 def host_type(parameter):
-    """The type a missing argument of this parameter is passed as: `void *`, the integer's own, or None when it does not travel in an integer register."""
+    """The type a missing argument of this parameter is passed as: `void *`, the integer's own, or None when it does not travel in a general register."""
     kind, _ = split_parameter(parameter)
     if "*" in kind or "[" in parameter:
         return "void *"
     if "&" in kind:
         return None
     kind = kind.replace("const ", "").strip()
+    if kind == QUADWORD:
+        return kind
     return PLAIN.get(kind, kind) if kind in INTEGERS else None
 
 

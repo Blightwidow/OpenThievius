@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so-po/DiscardSoXpsWith.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void WakeSo(void);
+=======
+extern "C" void WakeSo(SO *);
+>>>>>>> new
+<<<<<<< old
+        WakeSo();
+=======
+        WakeSo(a);
+>>>>>>> new

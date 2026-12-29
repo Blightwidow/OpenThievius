@@ -7,6 +7,16 @@ Host edits of dzg-emitter/InitEmitb_file.cpp (sly2-decomp, GPL-3.0-or-later).
     InitDl__FP2DLi(&emitter->dlSrc, (int)__builtin_offsetof(EMITTER, dleSrc));
 >>>>>>> new
 <<<<<<< old
+extern "C" void PauseEmitterIndefinite__FP7EMITTER_15A240();
+=======
+extern "C" void PauseEmitterIndefinite__FP7EMITTER_15A240(EMITTER *);
+>>>>>>> new
+<<<<<<< old
+            PauseEmitterIndefinite__FP7EMITTER_15A240();
+=======
+            PauseEmitterIndefinite__FP7EMITTER_15A240(emitter);
+>>>>>>> new
+<<<<<<< old
     u8 unknown_0x0[0x14];
 =======
     /* host: rip.h's fields up to the start time, pointers as wide as here */
