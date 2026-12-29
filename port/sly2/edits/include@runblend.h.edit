@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/runblend.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x04 */ ASEG *paseg;
+    u8 unknown_0x8[0x8];
+=======
+    /* 0x04 */ ASEG *paseg __attribute__((packed)); /* host: a wide pointer in the 8 bytes that retail gives it and an unused word, so the entry keeps its size */
+    u8 unknown_0xC[0x4];
+>>>>>>> new

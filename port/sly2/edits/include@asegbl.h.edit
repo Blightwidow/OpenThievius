@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/asegbl.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x4 */ ASEG *paseg;
+=======
+    /* 0x4 */ ASEG *paseg __attribute__((packed)); /* host: the pointer takes the unused word after it too, so 12-byte entries keep their stride */
+>>>>>>> new

@@ -2,6 +2,7 @@
 """Tests for port/tools/stage_sly2.py. The staging tests need no sister checkout."""
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -639,6 +640,21 @@ class TypedEditsTableTest(unittest.TestCase):
         table = source[source.index("TYPED_EDITS = {"):source.index("def apply_typed_edits")]
         keys = re.findall(r'^    "([^"]+)": \[', table, re.MULTILINE)
         self.assertEqual([key for key in set(keys) if keys.count(key) > 1], [])
+
+
+class ClassOffsetsTest(unittest.TestCase):
+    def offsets_of(self, members):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "include").mkdir()
+            (Path(directory) / "include" / "thing.h").write_text("struct THING {\n%s\n};\n" % members)
+            units, _ = stage_sly2.class_offset_units(Path(directory))
+        return re.findall(r"\{(0x[0-9A-F]+), \(int\)offsetof\(THING, (\w+)\)", "".join(units.values()))
+
+    def test_a_packed_member_has_an_offset(self):
+        self.assertEqual(self.offsets_of("    /* 0x0 */ f32 w;\n    /* 0x4 */ ASEG *paseg __attribute__((packed));"), [("0x0", "w"), ("0x4", "paseg")])
+
+    def test_a_method_has_none(self):
+        self.assertEqual(self.offsets_of("    /* 0x0 */ f32 w;\n    /* 0x4 */ virtual void Method(int first);"), [("0x0", "w")])
 
 
 if __name__ == "__main__":

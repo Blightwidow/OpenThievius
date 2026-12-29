@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/jtpipe.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct PIPEBLENDENTRY { float weight; ASEG *paseg; s32 field_0x8; float speed; };
+=======
+struct PIPEBLENDENTRY { float weight; ASEG *paseg __attribute__((packed)); float speed; }; /* host: the pointer takes field_0x8, unused, too: 0x10 bytes still */
+>>>>>>> new

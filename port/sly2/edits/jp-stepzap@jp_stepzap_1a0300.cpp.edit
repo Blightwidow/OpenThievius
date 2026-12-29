@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jp-stepzap/jp_stepzap_1a0300.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct ENT { int u0; ASEG *paseg; int u8; int uc; QW vel; };
+=======
+struct ENT { int u0; ASEG *paseg __attribute__((packed)); int uc; QW vel; };
+>>>>>>> new

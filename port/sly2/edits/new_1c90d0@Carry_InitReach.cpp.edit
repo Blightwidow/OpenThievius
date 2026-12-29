@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c90d0/Carry_InitReach.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            EnsureAsegBlendDynamic(pcarry->pjt, 0x14, 2, &pcarry->ablend[0], 0, 0, 0, &pcarry->pasegbl);
+=======
+            EnsureAsegBlendDynamic(pcarry->pjt, sizeof(CARRYBLEND), 2, &pcarry->ablend[0], 0, 0, 0, &pcarry->pasegbl);
+>>>>>>> new

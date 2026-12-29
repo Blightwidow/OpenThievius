@@ -8,7 +8,7 @@ Host edits of mpeg-memcard/InitMurray.cpp (sly2-decomp, GPL-3.0-or-later).
 #include "murray.h"
 #include "runblend.h"
 /* the offsets murray.h spells out for a host run blend */
-typedef char check_host_RUNBLEND[(sizeof(RUNBLEND) == 0xE0 && __builtin_offsetof(RUNBLEND, abl[0].paseg) == 40
-    && __builtin_offsetof(RUNBLEND, abl[1].paseg) == 120) ? 1 : -1];
+typedef char check_host_RUNBLEND[(sizeof(RUNBLEND) == 0xC0 && __builtin_offsetof(RUNBLEND, abl[0].paseg) == 36
+    && __builtin_offsetof(RUNBLEND, abl[1].paseg) == 100) ? 1 : -1];
 /* JT's fields 0x10A8 to 0x10B4, addressed from the first */
 >>>>>>> new

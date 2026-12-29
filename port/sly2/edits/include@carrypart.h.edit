@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/carrypart.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x4 */ struct ASEG *paseg;
+    u8 unknown_0x8[0x4];
+=======
+    /* 0x4 */ struct ASEG *paseg __attribute__((packed)); /* host: takes the unused word after it too, as ASEGBLENTRY does */
+>>>>>>> new

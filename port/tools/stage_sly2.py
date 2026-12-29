@@ -2411,7 +2411,8 @@ def option_table_unit(text):
 # (option_services.cpp, sly2_host_option_offset).
 CLASS_OFFSETS_FILE = "data/host_class_offsets.cpp"
 CLASS_OFFSET_STRUCT = re.compile(r"^struct (\w+)(?:\s*:\s*(?:public\s+)?(\w+))?\s*\{", re.MULTILINE)
-CLASS_OFFSET_MEMBER = re.compile(r"^\s+/\*\s*(0x[0-9A-Fa-f]+)\s*\*/\s+[A-Za-z_][\w \*&:<>,]*?[\s\*&](\w+)(?:\[[^\]]*\])*\s*;", re.MULTILINE)
+CLASS_OFFSET_MEMBER = re.compile(r"^\s+/\*\s*(0x[0-9A-Fa-f]+)\s*\*/\s+[A-Za-z_][\w \*&:<>,]*?[\s\*&](?!packed\b)(\w+)(?:\[[^\]]*\])*(?:\s*__attribute__\(\([^()]*(?:\([^()]*\))?\)\))?\s*;",
+                                 re.MULTILINE)
 CLASS_OFFSET_TABLE = re.compile(r"^void \*(%s)\[(\d+)\] = \{(.*)\};" % VTABLE_NAME, re.MULTILINE)
 CLASS_OFFSET_SLOTS = (7, 14, 15)
 
@@ -2600,7 +2601,7 @@ def class_offset_units(staged_root):
                     elif character == "}" and blocks_open:
                         blocks_open.pop()
             for member in CLASS_OFFSET_MEMBER.finditer("\n".join(top_level)):
-                if member.group(2) in seen or "(" in member.group(0):
+                if member.group(2) in seen or "(" in member.group(0).split("__attribute__")[0]:  # a function
                     continue
                 seen.add(member.group(2))
                 members.append((int(member.group(1), 16), member.group(2)))
