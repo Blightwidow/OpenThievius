@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/laser.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x190[0x8];         /* NLaserIgnoreIntersection reads an oid and a class filter here (one reader, not a method: its own view) */
+=======
+    /* 0x190 */ LO *host_ploBeam;     /* host: LASERBEAMLOS of game_stepguard_1dedb0.cpp reads both, by retail's place there */
+    /* 0x194 */ LO *host_ploBeamCore;
+>>>>>>> new

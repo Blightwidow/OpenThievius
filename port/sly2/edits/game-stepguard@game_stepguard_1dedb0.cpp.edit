@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of game-stepguard/game_stepguard_1dedb0.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    LASERBEAMLOS *plos = (LASERBEAMLOS *)laser;
+=======
+    struct { LO *ploBeam; LO *ploBeamCore; } los = {laser->host_ploBeam, laser->host_ploBeamCore}, *plos = &los; /* host: the class's own members */
+>>>>>>> new

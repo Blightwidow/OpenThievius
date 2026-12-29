@@ -7,6 +7,11 @@ Host edits of include/guardscriptbeh.h (sly2-decomp, GPL-3.0-or-later).
     /* 0x4 */ __INTPTR_TYPE__ context;
 >>>>>>> new
 <<<<<<< old
+    struct STEPGUARD *pguard; /* the guard: ExitGuardScriptBeh removes sgs 0x21 from it, InitGuardScriptBeh adds it */
+=======
+    /* 0x10 */ struct STEPGUARD *pguard; /* the guard: ExitGuardScriptBeh removes sgs 0x21 from it, InitGuardScriptBeh adds it */
+>>>>>>> new
+<<<<<<< old
     /* 0x34 */ s32 context;            /* SetGuardScript: the script, or the resume state's */
 =======
     /* 0x34 */ __INTPTR_TYPE__ context;            /* SetGuardScript: the script, or the resume state's */
