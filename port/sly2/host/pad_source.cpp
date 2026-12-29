@@ -27,6 +27,9 @@ int read_pad(void*, int port, int slot, std::uint8_t buffer[32]) {
     }
     const openrac::platform::Pad pad = snapshot(port, slot);
     pad.write_read_buffer(std::span<std::uint8_t, openrac::platform::kPadBufferSize>(buffer, openrac::platform::kPadBufferSize));
+    // The controller sends select, the sticks, start and the directions first. Sly 2 puts that byte high (its cross is 0x0040 and its
+    // directions are 0xF000); the shared buffer has the two the other way round, as the Sly 1 port reads them.
+    std::swap(buffer[2], buffer[3]);
     return pad.connected ? 1 : 0;
 }
 

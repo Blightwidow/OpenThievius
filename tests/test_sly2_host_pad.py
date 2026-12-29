@@ -131,7 +131,7 @@ SCENARIOS = {
         "init 1", "open 1", "state without a source 0", "state 6", "mode 7, extended 7, game accepts 1", "main mode 1",
         "request state 0", "actuators 2, game accepts 1", "align 1", "press mode supported 1, entered 1",
     ],
-    "read": ["bytes 32 status 00 mode 79", "held 4100", "left x 20, right y e0", "pressure cross ff l2 80",
+    "read": ["bytes 32 status 00 mode 79", "held 0041", "left x 20, right y e0", "pressure cross ff l2 80",
              "beyond the buffer 00"],
     "disconnected": ["state 0 read 0 mode 0"],
     "no_other_pad": ["open 0 state 63 read 0", "slot 1 open 0"],
