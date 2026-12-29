@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so-po/SetSoRender.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u32 grf;
+=======
+    __UINTPTR_TYPE__ grf; /* host: as wide as the pointer it shares its place with */
+>>>>>>> new

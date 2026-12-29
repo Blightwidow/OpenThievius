@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/ReleaseAloSmKinds.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "alo.h"
+#include "sma.h"
+=======
+#include "alo.h"
+#include "step.h"
+#include "sma.h"
+>>>>>>> new
+<<<<<<< old
+    int *refs = alo->arefSmKind;
+=======
+    int *refs = ((STEP *)alo)->host_arefSmKind; /* host: ALO places it over other members of the step */
+>>>>>>> new

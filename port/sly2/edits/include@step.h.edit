@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/step.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x2A0[0x20];
+=======
+    /* 0x2A0 */ s32 host_arefSmKind[6]; /* host: ALO::arefSmKind (alo.h), which only steps are asked for */
+    u8 unknown_0x2B8[0x8];
+>>>>>>> new
