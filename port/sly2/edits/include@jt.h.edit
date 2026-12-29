@@ -1,3 +1,8 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/jt.h (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+    void *PvZap() { return (char *)this + 0xDF0; }       /* InitJtZap's part */
+=======
+    void *PvZap() { return &pjtZap; }       /* InitJtZap's part */
+>>>>>>> new

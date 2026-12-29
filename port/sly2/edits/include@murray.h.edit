@@ -2,8 +2,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/murray.h (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+    void *PvCarry() { return (char *)this + 0x1910; } /* Murray's carry part, CarryThrow_Init's second one (JT::PvCarry is the first, at 0x11B0): InitMurray, PostMurrayLoad, GetMurrayCpdefi, HandleMurrayMessage, UpdateMurrayActive and NMurrayIgnoreIntersection pass its address */
     u8 runBlendA[0xB0]; /* reader: InitMurray (7) starts a run blend part here (InitRunBlend); SetMurrayCarryState passes it to ResetRunBlendFootsteps */
 =======
+    void *PvCarry() { return &pjtCarryThrowMurray; } /* Murray's carry part, CarryThrow_Init's second one (JT::PvCarry is the first, at 0x11B0): InitMurray, PostMurrayLoad, GetMurrayCpdefi, HandleMurrayMessage, UpdateMurrayActive and NMurrayIgnoreIntersection pass its address */
     union { /* a RUNBLEND (runblend.h): a host's is 0xC0 bytes, and the level's options set its two runs' animations */
         u8 runBlendA[0xC0];
         struct {

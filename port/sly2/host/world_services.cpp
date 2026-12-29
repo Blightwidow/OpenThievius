@@ -38,6 +38,7 @@ void Refuse(const char* message) {
 namespace {
 
 constexpr int kChainMax = 64;
+constexpr unsigned kKindChildren = 2;
 constexpr unsigned kKindParents = 3;
 constexpr unsigned kKindSubtree = 1;
 constexpr unsigned kKindNearest = 4;
@@ -61,7 +62,7 @@ struct Chain {
 }  // namespace
 
 // kinds: 5 every object of the class, 3 the owner's parents, 1 the owner and what hangs below it, 4 the objects below the nearest of the owner's
-// parents they hang from (or all of them when none does); the rest (2, the owner's children) has no host code yet.
+// parents they hang from (or all of them when none does), 2 the owner's own children (the owner is an SO).
 extern "C" int CploFindSwObjectsByClass(void* world, unsigned flags, int cid, void* owner, int max, LO** found) {
     if (cid == -1) return 0;
     const unsigned kind = flags & kKindMask;
@@ -107,8 +108,13 @@ extern "C" int CploFindSwObjectsByClass(void* world, unsigned flags, int cid, vo
                 }
             }
         }
+    } else if (kind == kKindChildren) {  // here the flag ends the walk at ploChildEnd
+        const SO* parent = static_cast<const SO*>(static_cast<LO*>(owner));
+        const LO* end = (flags & kOnlyFlagged) != 0 ? parent->ploChildEnd : nullptr;
+        for (LO* object = static_cast<LO*>(parent->dlChild.head); object != end; object = object->ploNext)
+            if (FIsBasicDerivedFrom(object, cid) != 0) add(object);
     } else {
-        Refuse("sly2: CploFindSwObjectsByClass: the owner's children (kind 2) have no host code\n");
+        Refuse("sly2: CploFindSwObjectsByClass: a kind of search retail does not have\n");
     }
     if ((flags & kKeepCounting) == 0 && max < count) count = max;
     return count;
