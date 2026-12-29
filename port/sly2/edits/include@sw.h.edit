@@ -25,3 +25,8 @@ extern "C" void *memset(void *, int, unsigned int);
 =======
     /* 0x00 */ sptr oid; /* host: InsertTargetCandidate stores the object itself */
 >>>>>>> new
+<<<<<<< old
+    /* 0x402C */ s32 field_0x402C; /* ExplodeGadgetBurst passes it to PhitfxSpawn (a hit effect id/def) */
+=======
+    /* 0x402C */ struct HITFXDEF *field_0x402C; /* ExplodeGadgetBurst passes it to PhitfxSpawn (a hit effect id/def) */
+>>>>>>> new

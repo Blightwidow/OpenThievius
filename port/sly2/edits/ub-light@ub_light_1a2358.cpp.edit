@@ -2,6 +2,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of ub-light/ub_light_1a2358.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+    virtual int Target(int);
+=======
+    virtual int Target(void *);
+>>>>>>> new
+<<<<<<< old
+extern "C" int func_001A2358(TARGETHOLDEE **holder, int passthrough)
+=======
+extern "C" int func_001A2358(TARGETHOLDEE **holder, void *passthrough)
+>>>>>>> new
+<<<<<<< old
     prequest->cb = pwater->cgeom << 2;
 =======
     prequest->cb = pwater->cgeom * sizeof(GEOM *);

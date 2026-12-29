@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bomb-crusher/DetonateBomb.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+HITFX *PhitfxSpawn(int, QW, void *);
+=======
+struct HITFXDEF;
+HITFX *PhitfxSpawn(HITFXDEF *, QW, void *);
+>>>>>>> new
