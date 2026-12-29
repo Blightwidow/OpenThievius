@@ -14,3 +14,8 @@ Host edits of font-break/CMovieText_DrawGlyphs.cpp (sly2-decomp, GPL-3.0-or-late
 =======
     pentry->pqwPacket = (u32 *)EE_PHYSICAL((uptr)packetStart);
 >>>>>>> new
+<<<<<<< old
+    int packetStart = (int)(sptr)g_2dea28.pwCur;
+=======
+    uptr packetStart = (uptr)g_2dea28.pwCur;
+>>>>>>> new
