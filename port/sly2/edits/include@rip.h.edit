@@ -6,3 +6,8 @@ Host edits of include/rip.h (sly2-decomp, GPL-3.0-or-later).
 =======
     /* 0x0C */ struct DLE dle; /* host: the link in the group's list */
 >>>>>>> new
+<<<<<<< old
+    virtual void Slot1(QW pos, float scale, int field); /*  1: a RIPPLE's start: TouchDroplet passes a position, a scale and 0 */
+=======
+    virtual void Slot1(QW pos, float scale, struct SO *field); /*  1: a RIPPLE's start: TouchDroplet passes a position, a scale and 0 */
+>>>>>>> new

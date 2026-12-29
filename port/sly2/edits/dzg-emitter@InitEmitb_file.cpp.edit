@@ -7,6 +7,52 @@ Host edits of dzg-emitter/InitEmitb_file.cpp (sly2-decomp, GPL-3.0-or-later).
     InitDl__FP2DLi(&emitter->dlSrc, (int)__builtin_offsetof(EMITTER, dleSrc));
 >>>>>>> new
 <<<<<<< old
+    u8 unknown_0x0[0x14];
+=======
+    /* host: rip.h's fields up to the start time, pointers as wide as here */
+    s32 kind;
+    s32 cref;
+    struct RIPG *pripg;
+    struct DLE dle;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x70[0x90 - 0x70];
+=======
+    QW pos;
+    QW posPrev;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0xD0[0xEC - 0xD0];
+=======
+>>>>>>> new
+<<<<<<< old
+    virtual void Init(QW pos, float scale, int target);
+    virtual void ApplyRecord(EMITB *record);
+};
+
+extern SW g_sw_15B1B0;
+=======
+    virtual void Init(QW pos, float scale, struct SO *target);
+    virtual void ApplyRecord(EMITB *record);
+};
+#define SAME_PLACE(own, shared) \
+    _Static_assert(__builtin_offsetof(SPAWNEDRIP, own) == __builtin_offsetof(RIP, shared), "SPAWNEDRIP is laid out as RIP")
+SAME_PLACE(start, tStart);
+SAME_PLACE(palo, palo);
+SAME_PLACE(opacityCurve, field_0x30);
+SAME_PLACE(rotation, rotation);
+SAME_PLACE(velocity, velocity);
+SAME_PLACE(velocityStep, acceleration);
+#undef SAME_PLACE
+
+extern SW g_sw_15B1B0;
+>>>>>>> new
+<<<<<<< old
+        effect->Init(*(QW *)&positions[index], GRandInRange(record->params.gMin, record->params.gMax), record->pinfo->field_0x10);
+=======
+        effect->Init(*(QW *)&positions[index], GRandInRange(record->params.gMin, record->params.gMax), (struct SO *)record->pinfo->field_0x10);
+>>>>>>> new
+<<<<<<< old
 s32 GetOrCreateSoundParams(EXPLS *spawner) {
 =======
 void *GetOrCreateSoundParams(EXPLS *spawner) {

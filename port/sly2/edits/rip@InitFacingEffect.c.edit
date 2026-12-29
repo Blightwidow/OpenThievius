@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rip/InitFacingEffect.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+/* the RIP's size curve, RIP::radius in C++, as the quadword copied here */
+struct RIPSIZECURVE {
+    u8 unknown_0x0[0x20];
+    QW sizeCurve;
+};
+
+=======
+>>>>>>> new
+<<<<<<< old
+    ((struct RIPSIZECURVE *)effect)->sizeCurve = D_002C1FA0;
+=======
+    /* host: the size curve, RIP::radius in C++, does not start on a quadword here */
+    __builtin_memcpy((char *)effect + __builtin_offsetof(struct RIP, field_0x20), &D_002C1FA0, sizeof(D_002C1FA0));
+>>>>>>> new
