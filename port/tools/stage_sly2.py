@@ -557,8 +557,8 @@ TYPED_EDITS = {
     # The emitters store their vtable at retail's offset 0xC (`((AMBVPTR *)pamb)->vptr = g_vtableAmb;`): on a host that lands in the middle of the object's
     # own fields, and the vptr, first in the host object, stays whatever the allocator held. The host vtable is built from retail's table (vtable_services.h).
     "new_1fbf20/InitStreamAmb.cpp": [
-        (r"\(\(AMBVPTR \*\)(\w+)\)->vptr = (\w+);", r"sly2_host_set_vptr(\1, (void *const *)\2);", 1),
-        (r"\A", 'extern "C" void sly2_host_set_vptr(void *, void *const *);\n', 1),
+        (r"\(\(AMBVPTR \*\)(\w+)\)->vptr = (\w+);", r"sly2_host_set_vptr_sized(\1, (void *const *)\2, 36);", 1),
+        (r"\A", 'extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);\n', 1),
     ],
     "sound/InitAmbBase.cpp": [
         (r"\(\(AMBVPTR \*\)(\w+)\)->vptr = (\w+);", r"sly2_host_set_vptr(\1, (void *const *)\2);", 1),

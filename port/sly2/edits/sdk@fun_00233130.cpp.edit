@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sdk/fun_00233130.cpp (sly2-decomp, GPL-3.0-or-later).
+The callback, its argument and the data are pointers. The words the sound module gets are the three numbers and then the data itself: the
+command's size counts the data, and a host pointer means nothing to whoever reads the command.
+
+<<<<<<< old
+extern "C" {
+int snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, int, int);
+void snd_SendIOPCommand68(int a0, int a1, int a2, int a3, int a4, int a5) {
+    int buf[4];
+=======
+#include "types.h"
+extern "C" {
+void *memcpy(void *, const void *, __SIZE_TYPE__);
+int snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int, int, char *, void (*)(int, u64), u64);
+void snd_SendIOPCommand68(int a0, int a1, int a2, const void *a3, void (*a4)(int, u64), u64 a5) {
+    int buf[3 + (a2 + 3) / 4];
+>>>>>>> new
+<<<<<<< old
+    buf[3] = a3;
+=======
+    memcpy(&buf[3], a3, a2);
+>>>>>>> new

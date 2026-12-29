@@ -78,12 +78,15 @@ extern "C" { alignas(16) unsigned char g_dbuff[0x1000]; }   // the double buffer
 #endif
 #define SLY2_DATA_ALIAS(name, target, offset) \
     __asm__(".globl " SLY2_SYMBOL(name) "\n.set " SLY2_SYMBOL(name) ", " SLY2_SYMBOL(target) "+" #offset)
+SLY2_DATA_ALIAS(D_002DEB80, g_dbuff, 0);      // the record itself, as the pause menu's picture options name it
 SLY2_DATA_ALIAS(B_002DEBD0, g_dbuff, 0x50);   // the first draw environment's GIF tag
 SLY2_DATA_ALIAS(B_002DEBE0, g_dbuff, 0x60);   // and the environment itself
+SLY2_DATA_ALIAS(B_002DEBF0, g_dbuff, 0x70);   // its second register, the depth buffer
 SLY2_DATA_ALIAS(B_002DECC0, g_dbuff, 0x140);  // the second's GIF tag
 SLY2_DATA_ALIAS(g_2decd0, g_dbuff, 0x150);    // and the environment
+SLY2_DATA_ALIAS(g_2dece0, g_dbuff, 0x160);    // its depth buffer
 """
-GS_DATA_ALIAS_NAMES = {"g_dbuff", "B_002DEBD0", "B_002DEBE0", "B_002DECC0", "g_2decd0"}
+GS_DATA_ALIAS_NAMES = {"g_dbuff", "D_002DEB80", "B_002DEBD0", "B_002DEBE0", "B_002DEBF0", "B_002DECC0", "g_2decd0", "g_2dece0"}
 
 HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "g_critsectBackMemory", "g_apbBackMemoryMark"} | GS_DATA_ALIAS_NAMES  # heap.cpp; the aliases
 
@@ -328,6 +331,70 @@ def place_world_aliases(stubs_path, pairs, world_size):
     return placed
 
 
+# Globals that retail names by address although they lie inside another global object: {object: (header, type, {name: member})}. The code
+# uses both names of the same memory, so a placeholder of its own cuts the name off from the object. The menus advanced by a clock
+# (0x2DDF10) that stood at 0 beside the game's clock, whose dtReal it is. Offsets are the host compiler's, measured by a probe.
+MEMBER_NAMES = {
+    "g_2dded0": ("clock.h", "CLOCK", {"g_2dded4": "dt", "B_FLT_002DDEE0": "field_0x10", "B_FLT_002DDEEC": "arate[1]", "g_2ddf10": "dtReal",
+                                      "g_2ddf18": "tickStart"}),
+    "g_cm": ("cm.h", "CM", {"g_2ddf54": "field_0x14", "g_2ddfa0": "mat", "D_002DE18C": "rgbaFog", "B_002DE220": "field_0x2E0", "B_002DE240": "fCut",
+                            "g_pcplcyActive": "acpr[0].pcplcy", "B_002DE2E0": "cpman", "B_002DE390": "cplook", "g_2de3b8": "cplook.field_0x28",
+                            "g_k30cam": "k30cam", "g_2de514": "k30cam.field_0xB4"}),
+    "g_2dea28": ("vifs.h", "VIFS", {"g_2dea34": "pbCur"}),
+    "g_jobmgr": ("jobmgr.h", "JOBMGR", {"B_002DEB40": "oidJob", "B_002DEB44": "oidTask", "B_002DEB48": "oidRestart"}),
+    "g_joy": ("joy.h", "JOY", {"B_FLT_002E0C20": "dtIdle", "B_002E0CB4": "grfbtnLatest", "B_002E0CBC": "grfbtnHeld", "B_002E0CCC": "rumble"}),
+    "g_save": ("memcard.h", "SAVE", {"B_002F633C": "mc"}),
+    "g_pausemenu": ("pausemenu.h", "PAUSEMENU", {"B_003DA0B8": "state"}),
+    "g_hudlabel": ("hudlabel.h", "HUDLABEL", {"B_003DA0D8": "label"}),
+    "g_sndsystem": ("sndsystem.h", "SNDSYSTEM", {"B_003DD050": "field_0x10", "g_dlAmbActive": "dl", "B_003DD0E4": "field_0xA4",
+                                                 "g_uEffectsVolumeOption": "grid[1][0]", "g_uMusicVolumeOption": "grid[1][1]"}),
+    "g_subtitle": ("subtitle.h", "SUBTITLE", {"B_004435F4": "color", "B_004435F8": "grf"}),
+}
+
+
+def member_offsets(staged, build, names):
+    """({object: its host size}, {name: its host offset in the object}) of MEMBER_NAMES' objects in `names`. One probe a header: they clash."""
+    def probe(container):
+        header, structure, members = MEMBER_NAMES[container]
+        source = build / ("probe_%s.cpp" % container)
+        source.write_text('#include "%s"\n#include <stdio.h>\nint main() {\n    printf("size %%ld\\n", (long)sizeof(%s));\n' % (header, structure)
+                          + "".join('    printf("%s %%ld\\n", (long)__builtin_offsetof(%s, %s));\n' % (name, structure, member)
+                                    for name, member in members.items()) + "}\n")
+        done = subprocess.run(["clang++", "-w", "-std=gnu++98", "-I", str(staged / "include"), "-I", str(staged / "src"), str(source), "-c", "-o",
+                               str(source.with_suffix(".o"))], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr[:2000]
+        done = subprocess.run(["clang++", "-Wl,-undefined,dynamic_lookup" if sys.platform == "darwin" else "-Wl,--unresolved-symbols=ignore-all",
+                               str(source.with_suffix(".o")), "-o", str(source.with_suffix(""))], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr[:2000]
+        done = subprocess.run([str(source.with_suffix(""))], capture_output=True, text=True)
+        return container, {name: int(offset) for name, offset in (line.split() for line in done.stdout.splitlines())}
+
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        measured = dict(pool.map(probe, [container for container in MEMBER_NAMES if container in names]))
+    sizes = {container: offsets.pop("size") for container, offsets in measured.items()}
+    return sizes, measured
+
+
+def place_member_names(stubs_path, staged, build):
+    """Make the placeholders MEMBER_NAMES lists names of their place in their object, when the object is a placeholder too (an alias at an
+    offset has to be defined with its object). Returns the names placed."""
+    lines = Path(stubs_path).read_text().splitlines()
+    stand_ins = {match[1]: index for index, line in enumerate(lines) if (match := re.match(r"unsigned char (\w+)\[", line))}
+    sizes, offsets = member_offsets(staged, build, stand_ins)
+    label = "_" if sys.platform == "darwin" else ""
+    placed = []
+    for container, size in sizes.items():
+        declared = int(re.search(r"\[(\w+)\]", lines[stand_ins[container]])[1], 0)
+        if declared < size:
+            lines[stand_ins[container]] = "unsigned char %s[0x%X] __attribute__((aligned(16)));" % (container, size)
+        for name, offset in offsets[container].items():
+            if name in stand_ins:
+                lines[stand_ins[name]] = '__asm__(".globl %s%s\\n.set %s%s, %s%s+%d");' % (label, name, label, name, label, container, offset)
+                placed.append(name)
+    Path(stubs_path).write_text("\n".join(lines) + "\n")
+    return placed
+
+
 def unit_errors(clang, staged, unit, messages=None):
     """The offsets in a staged unit of the compile errors it holds itself, and whether it compiles at all. `messages` gets the error lines."""
     language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
@@ -479,6 +546,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
         size_stand_ins(build / "stubs.c", addresses)
         if sys.platform == "darwin":
             place_world_aliases(build / "stubs.c", sw_pairs, sw_size)
+        place_member_names(build / "stubs.c", staged, build)
         if ("disc_data", HOST) in host_modules:
             texts = [path.read_text(errors="replace") for path in staged.rglob("*") if path.suffix in (".c", ".cpp", ".h")]
             disc_data.write_table(build / "stubs.c", texts, lambda name: retail_address(name, addresses), addresses.values())
