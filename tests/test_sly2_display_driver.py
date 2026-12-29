@@ -36,7 +36,7 @@ PROGRAM = r"""
 #include "mmio.h"
 
 extern "C" {
-extern char B_002DEB80[], B_002DFB4C[], B_002DFB40[], g_2dedb0[], B_002DFB58[], D_002BE594[];
+extern char g_dbuff[], g_idSemaVBlank[], g_critsectGsSwap[], g_2dedb0[], g_fVBlankWaiting[], D_002BE594[];
 int NewSema(int initial, int maximum);
 }
 int VBlankS_Interrupt(int);       // C++ linkage in the game's file
@@ -51,10 +51,10 @@ int main(int, char **argv) {
     sly2_host_adopt_main_thread(SLY2_HOST_DEFAULT_MAIN_PRIORITY);
     // what StartupGs does before the first frame: the display environments (retail's sceGsSetDefDBuff fills them), the semaphore the
     // vertical blank signals, the handler
-    *(uint64_t *)(B_002DEB80 + 0x10) = 0x0000000000000000ull;   // environment 0: DISPFB at framebuffer page 0
-    *(uint64_t *)(B_002DEB80 + 0x28 + 0x10) = 0x0000000000000070ull;  // environment 1: another page
-    InitCritSect((CRITSECT *)B_002DFB40);
-    *(int *)B_002DFB4C = NewSema(0, 1);
+    *(uint64_t *)(g_dbuff + 0x10) = 0x0000000000000000ull;   // environment 0: DISPFB at framebuffer page 0
+    *(uint64_t *)(g_dbuff + 0x28 + 0x10) = 0x0000000000000070ull;  // environment 1: another page
+    InitCritSect((CRITSECT *)g_critsectGsSwap);
+    *(int *)g_idSemaVBlank = NewSema(0, 1);
     AddIntcHandler(2, VBlankS_Interrupt, 0);
     EnableIntc(2);
 

@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bsp/CloneBspc_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+{
+    float distance;
+=======
+{
+    if ((u32)(sptr)pbspMax == 0x7FFFFFFFu)
+        pbspMax = (BSP *)~(uptr)0; /* host: no end */
+    float distance;
+>>>>>>> new
+<<<<<<< old
+{
+    if (cpos == 0)
+=======
+{
+    if ((u32)(sptr)pbspMax == 0x7FFFFFFFu)
+        pbspMax = (BSP *)~(uptr)0; /* host: no end */
+    if (cpos == 0)
+>>>>>>> new

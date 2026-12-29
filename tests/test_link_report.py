@@ -37,6 +37,10 @@ class SymbolNamesTest(unittest.TestCase):
         methods = link_report.gcc2_methods({"_Z31FSpooling__18CBinaryAsyncStreamP18CBinaryAsyncStream"})
         self.assertEqual(methods[("FSpooling", "CBinaryAsyncStream")], ["_Z31FSpooling__18CBinaryAsyncStreamP18CBinaryAsyncStream"])
 
+    def test_a_global_the_decompilation_named_is_data_not_a_function(self):
+        for symbol in ("g_slotheapPair", "g_2f6380", "D_FLT_002BDA10", "RO_STR_002A8910"):
+            self.assertIsNotNone(link_report.DATA_SYMBOL.match(symbol), symbol)
+
     def test_a_read_only_table_named_ro_aliases_the_definition_at_its_address(self):
         defined = {"D_002A3868", "D_002A38A8", "other"}
         self.assertEqual(link_report.same_address_data("RO_002A3868", defined), "D_002A3868")

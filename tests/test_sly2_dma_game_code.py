@@ -2,7 +2,7 @@
 """The game's own DMA buffer builder (DMAS), built from the staged decompilation, feeding the host GIF channel.
 
 Needs a sly2-decomp checkout (OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-decomp) and clang. The game builds a chain with its own
-AddDmaCnt, AddDmaRefs, AddDmaCall and AddDmaEnd, starts it with its own func_00241728, and the host's GIF channel walks the
+AddDmaCnt, AddDmaRefs, AddDmaCall and AddDmaEnd, starts it with its own _SendDmaChain, and the host's GIF channel walks the
 tags the game wrote and hands the sink the quadwords they name: the pointers the game puts in a tag are the synthetic addresses
 of port/sly2/host/dma_address.cpp.
 """
@@ -23,7 +23,7 @@ import link_report  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
-UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c", "sdk/fun_00241830.c"]
+UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/_SendDmaChain.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c", "sdk/StopDmaChannel.c"]
 
 PROGRAM = r"""
 #include <new>
@@ -40,13 +40,13 @@ PROGRAM = r"""
 extern "C" {
 // what the decompilation does not carry yet or another subsystem provides
 char D_002CE488[64];
-int g_2de59c, g_2de598, g_2de594, g_2de5a0, B_002DE590;
+int g_2de59c, g_2de598, g_2de594, g_2de5a0, g_pdmachanVif0;
 void func_00236960(const char *) {}
 void *PvAllocCopyImpl(void *, int, void *, int) { return nullptr; }
 void *CreateSlotheapSwAlign(void *, int, int, int) { return nullptr; }
 char g_2dd590[64];
-int B_002DD2E0, B_002DD2E4, B_002DD2E8, B_002DD2EC, B_002DD2F0, B_002DD2F4;     // the slotheap statics of the same file
-int B_004520A8, B_004520D0, B_004520F8, B_00452120, B_00452148, B_00452170;
+int g_cinitSlotheapPair, g_cinitSlotheapVarb, g_cinitSlotheapFrame, g_cinitSlotheapProc, g_cinitSlotheapSidebag, g_cinitSlotheapMethod;     // the slotheap statics of the same file
+int g_slotheapPair, g_slotheapVarb, g_slotheapFrame, g_slotheapProc, g_slotheapSidebag, g_slotheapMethod;
 void CopyQuadwords_157660(void *destination, void *source, int quadwords) { memcpy(destination, source, quadwords * 16); }
 int sceDmaReset(int) { return 0; }
 int sceGsResetPath() { return 0; }
@@ -63,7 +63,7 @@ void AddDmaCallTag(void *, void *);
 void AddDmaRet__4DMAS(void *);
 void AddDmaEndTag(void *);
 void DetachPacketBuffer(void *, unsigned *, void **);
-void func_00241728(void *channel, void *tag);
+void _SendDmaChain(void *channel, void *tag);
 }
 
 static std::vector<std::vector<uint64_t>> g_runs;
@@ -109,7 +109,7 @@ int main(int, char **argv) {
     void *first = nullptr;
     DetachPacketBuffer(g_dmas, &count, &first);
     volatile uint32_t *gif = static_cast<volatile uint32_t *>(sceDmaGetChan(2));
-    func_00241728(const_cast<uint32_t *>(gif), first);
+    _SendDmaChain(const_cast<uint32_t *>(gif), first);
     for (int attempt = 0; attempt < 2000 && (*gif & 0x100); attempt++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     sly2_host_mmio_stop();
     for (auto &run : g_runs) { for (uint64_t word : run) printf("%llx ", (unsigned long long)word); printf("| "); }
@@ -127,7 +127,7 @@ EXPECTED = {
 def channel_table_unit(staged):
     """A unit of just the table of the DMA channels' register blocks, as staging wrote it into the SDK's data file."""
     for path in sorted((staged / "src" / "data").glob("*.cpp")):
-        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *D_002C6710[")]
+        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *g_apdmachanRegisters[")]
         if lines:
             return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
     return None

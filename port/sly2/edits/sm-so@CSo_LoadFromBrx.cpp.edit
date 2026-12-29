@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sm-so/CSo_LoadFromBrx.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    req.cb = (cgeom + cgeomExtra) * sizeof(GEOM);
+=======
+    /* host: one record more than the count says: a class adds a hull or a rider record after the load (CloneStepHullGeom, Swarm_PostLoad)
+       and the retail extra-count slot says 0 for the classes whose tables the host dispatches to the default */
+    req.cb = (cgeom + cgeomExtra + 1) * (int)sizeof(GEOM);
+>>>>>>> new

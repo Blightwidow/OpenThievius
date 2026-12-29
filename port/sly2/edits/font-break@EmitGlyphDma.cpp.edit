@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of font-break/EmitGlyphDma.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "shapecharacter.h"
+extern "C" {
+=======
+#include "shapecharacter.h"
+#include "ee.h"
+extern "C" {
+>>>>>>> new
+<<<<<<< old
+    AddVifTag(&g_2dea28, ((s64)pcharacter->call << 32) | VIF_CODE_DIRECT);
+=======
+    AddVifTag(&g_2dea28, ((s64)DMA_ADDRESS(pcharacter->call) << 32) | VIF_CODE_DIRECT);
+>>>>>>> new

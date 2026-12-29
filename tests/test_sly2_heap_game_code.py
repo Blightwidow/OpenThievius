@@ -22,7 +22,7 @@ import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
 UNITS = ["memcard-memory/memcard_memory_1ae150.cpp", "rwm/NewSema_file.cpp"]
-HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"}  # port/sly2/host/heap.cpp
+HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "g_critsectBackMemory", "g_apbBackMemoryMark"}  # port/sly2/host/heap.cpp
 
 PROGRAM = r"""
 #include <stdint.h>

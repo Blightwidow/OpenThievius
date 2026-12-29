@@ -8,9 +8,9 @@
 // What it does here: reads the glob's record from the stream exactly as retail does (so the stream stays aligned for what follows), keeps what the
 // renderer will need as host data (HostGlob: per submesh the vertex count, the shader index and the flags, per subglob the position, texture
 // coordinate, normal and colour arrays, the weights and the index and bit arrays), sets the flags of the glob's records that other code reads, and
-// loads the instances that follow the glob (func_001699E8, below, which every kind's loader ends with).
+// loads the instances that follow the glob (LoadGlobDuplicatesFromBrx, below, which every kind's loader ends with).
 // It builds no packet chain, so the fields the chain fills (the detached block's quadword counts, the object list, the saved submesh list and the
-// cache registration of func_001EC740) are left as they are.
+// cache registration of RelocateUnpackEntries) are left as they are.
 
 #include <cstddef>
 #include <cstring>
@@ -33,10 +33,10 @@ void ReadBufferedQuadratic(void *, void *);
 void ReadBufferedRange(void *, void *);
 int FIsBasicDerivedFrom(void *, int);
 void FilterColorRgba8_1ed278(void *);
-extern int B_003DA790;
+extern int g_cslent;
 }
 struct RGBA5551;
-void FilterColorRgba5551_1ed1a8(RGBA5551 *);   // matched C++ in the decompilation
+extern "C" void FilterColorRgba5551_1ed1a8(RGBA5551 *);   // matched C++ in the decompilation
 
 #include "sly2.h"
 #include "glob.h"
@@ -45,7 +45,7 @@ void FilterColorRgba5551_1ed1a8(RGBA5551 *);   // matched C++ in the decompilati
 #include "so.h"
 #include "alloc.h"
 
-extern "C" SW B_003DD490;
+extern "C" SW g_sw;
 extern "C" void *AllocateZeroedFrontMemory(ALLOCREQ *request);
 extern "C" void *PvAllocSwImpl__Fi(ALLOCREQ *request);
 extern "C" void *PvAllocSwCopyImpl__FiPv(ALLOCREQ *request, void *source);
@@ -90,7 +90,7 @@ struct HostGlob {
 // retail's B_003E12D0, the word at 0x3E40 of the world (SW::field_0x3E40, whose one reader is this function)
 unsigned sceneWord() {
     unsigned word;
-    std::memcpy(&word, &B_003DD490.field_0x3E40, sizeof word);
+    std::memcpy(&word, &g_sw.field_0x3E40, sizeof word);
     return word;
 }
 
@@ -121,8 +121,8 @@ void ReadWeights(void *stream, GLOBREC *glob, GLOBENTRY *entry) {
     request.cbAlign = 0x10;
     entry->aweight = static_cast<GLOBWEIGHT *>(AllocateZeroedFrontMemory(&request));
     for (int slot = 0; slot < glob->cweight; ++slot) {
-        entry->aweight[slot].field_0x0 = ReadBufferedS32(stream);
-        entry->aweight[slot].field_0x8 = ReadBufferedS16(stream);
+        entry->aweight[slot].oid = ReadBufferedS32(stream);
+        entry->aweight[slot].ref = ReadBufferedS16(stream);
     }
 }
 
@@ -163,12 +163,12 @@ extern "C" const void *sly2_host_glob_data(const void *globInfo) {
     return found == registry().end() ? nullptr : found->second.get();
 }
 
-// func_001699E8 (0x1699E8) and the function it loops, func_00169AC8: the instances of a glob, which follow it in the globset's arrays. Each repeats the
+// LoadGlobDuplicatesFromBrx (0x1699E8) and the function it loops, LoadGlobDuplicateFromBrx: the instances of a glob, which follow it in the globset's arrays. Each repeats the
 // glob's record, entry and bound with a transform, a matrix, an oid and a visibility of its own. Retail also gives an instance its own copy of the
 // packet chain, with the matrix (when flag 0x1000 puts it there) and the colours of the instance's vertex map; the loaders whose chains these are
 // (LoadGlobFromBrx) build none on a host, so the matrix is always the entry's own and the map is only read. The last three arguments before the
 // stream describe those colours' places in the chain.
-extern "C" void func_001699E8(GLOBSET *globset, GLOBREC *glob, GLOBENTRY *entry, SUBGLOB *bound, int instanceCount, int, int *, void *, void *stream) {
+extern "C" void LoadGlobDuplicatesFromBrx(GLOBSET *globset, GLOBREC *glob, GLOBENTRY *entry, SUBGLOB *bound, int instanceCount, int, int *, void *, void *stream) {
     for (int instance = 1; instance <= instanceCount; ++instance) {
         GLOBENTRY *own = &entry[instance];
         ReadBufferedS8(stream);
@@ -197,7 +197,7 @@ extern "C" void LoadGlobFromBrx(GLOBSET *globset, GLOBREC *glob, GLOBENTRY *info
     ReadBufferedS16(stream);  // the material's index in the globset's table (the host keeps no material objects yet)
     if (glob->grf & 1) info->grf |= 0x100;
     if (glob->grf & 2) info->grf |= 0x200;
-    info->grf = (info->grf & 0xFFC01FFF) | ((static_cast<unsigned>(B_003DA790) & 0x1FF) << 13);
+    info->grf = (info->grf & 0xFFC01FFF) | ((static_cast<unsigned>(g_cslent) & 0x1FF) << 13);
     if (!(glob->grf & 1) && FIsBasicDerivedFrom(globset->palo, 0x31) && !(glob->grf & 4) && static_cast<unsigned char>(glob->c0 - 7) >= 2 &&
         glob->f4 == 3.402823466e+38f && sceneWord() == 0)
         info->grf |= 0x1000;
@@ -256,9 +256,9 @@ extern "C" void LoadGlobFromBrx(GLOBSET *globset, GLOBREC *glob, GLOBENTRY *info
         ReadArray(stream, bitBytes / 4, subglob.vertexBits);
     }
 
-    func_001699E8(globset, glob, info, bound, instanceCount, 0, nullptr, nullptr, stream);
+    LoadGlobDuplicatesFromBrx(globset, glob, info, bound, instanceCount, 0, nullptr, nullptr, stream);
 
-    if (data.hasMap) globset->field_0x4C = B_003DD490.frame;  // retail: B_003E11EC, the world's frame counter (SW::frame)
+    if (data.hasMap) globset->field_0x4C = g_sw.frame;  // retail: B_003E11EC, the world's frame counter (SW::frame)
     (void)parameters;
 }
 
@@ -290,7 +290,7 @@ extern "C" void LoadGlobIndexedFromBrx(GLOBSET *globset, GLOBREC *glob, GLOBENTR
         ReadBytes(stream, vertexCount, pass.positionIndices);
         ReadArray(stream, ((vertexCount + 31) / 32 * 4) / 4, pass.vertexBits);
     }
-    func_001699E8(globset, glob, info, bound, instanceCount, 0, nullptr, nullptr, stream);
+    LoadGlobDuplicatesFromBrx(globset, glob, info, bound, instanceCount, 0, nullptr, nullptr, stream);
     (void)parameters;
 }
 

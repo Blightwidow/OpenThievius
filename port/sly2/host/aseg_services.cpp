@@ -21,7 +21,7 @@ void LoadOptionsFromBrx__FPvP14BufferedStream(void *object, void *stream);
 }
 
 // defined with C++ linkage by the decompiled sources
-void *PacrNew(int kind);
+extern "C" void *PacrNew(int kind);
 void *PacpNew__F4ACVK(int kind);
 
 namespace {
@@ -73,6 +73,6 @@ extern "C" void CAseg_LoadFromBrx(ASEG *aseg, void *stream) {
     }
     LoadAsegEventsFromBrx(aseg, stream, 0, &aseg->cevent, &aseg->aevent);
     LoadAsegEventsFromBrx(aseg, stream, 1, &aseg->iea, &aseg->paea);
-    LoadAsegEventsFromBrx(aseg, stream, 0, &aseg->cevtRetract, &aseg->aevtRetract);
+    LoadAsegEventsFromBrx(aseg, stream, 0, &aseg->ceaRetract, &aseg->aeaRetract);
     LoadOptionsFromBrx__FPvP14BufferedStream(aseg, stream);
 }

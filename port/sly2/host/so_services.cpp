@@ -28,10 +28,10 @@
 #include <stdio.h>
 
 extern "C" {
-SO *func_001F2798(SO *object);
+SO *PsoFindMergeRoot(SO *object);
 void *PxfFromRef(int id, SO *parent, ALO *object);
 void RecalcSwOxfFilterForObject(void *world, SO *object);
-extern SW B_003DD490;
+extern SW g_sw;
 
 void *PxfFromAloRef(struct ALO *object, int id) {
     return PxfFromRef(id, object->psoParent, object);
@@ -43,10 +43,10 @@ void FUN_0012a860(ALO *object, int id) {
 
 void EnsureSoOxa(struct SO *object) {
     if (object->poxa != nullptr) return;
-    SO *root = func_001F2798(object);
+    SO *root = PsoFindMergeRoot(object);
     if (root->poxa == nullptr) {
         root->poxa = root->PoxaAlloc();
-        RecalcSwOxfFilterForObject(&B_003DD490, root);
+        RecalcSwOxfFilterForObject(&g_sw, root);
     }
     object->poxa = root->poxa;
 }
@@ -55,8 +55,8 @@ void EnsureSoOxa(struct SO *object) {
 // The sink for the objects of a clone (LoadSwObjectsFromBrx's CCloneSink, retail slot 1 0x13FA30). The decompiled source reads it through a
 // retail-layout view (words at 4 and 8, where a host object has its table pointer); this one is the class itself, with the same two fields.
 extern "C" {
-void func_001A58D0(LO *object, int first, int second);
-void func_0013F990(LO *object, int layer);
+void AttachLo(LO *object, int first, int second);
+void SetLoLayer(LO *object, int layer);
 }
 
 class CCloneSink : public CPloSink {
@@ -70,13 +70,13 @@ public:
 void CCloneSink::Append(int count, LO **objects) {
     for (int index = 0; index < count; ++index) {
         LO *object = objects[index];
-        func_001A58D0(object, 0, 0);
-        func_0013F990(object, grf);
+        AttachLo(object, 0, 0);
+        SetLoLayer(object, grf);
         if (cloneid != -1) object->SetCloneId(cloneid, 1);
     }
 }
 
-// func_00148300 (0x148300): whether a root object (one with no parent) is in the world's active set. Its type (bits 52 to 55 of grfo) says: 0 inside
+// UpdateSwLoActive (0x148300): whether a root object (one with no parent) is in the world's active set. Its type (bits 52 to 55 of grfo) says: 0 inside
 // the radius of the camera's focus, 1 always, 2 never, 3 inside the radius of the focus object's position, and the others leave it unset (here: not
 // active). An object counts for the focus test only when its zone byte shares a bit with the camera's zone mask. When the answer differs from whether
 // the object's root entry is in the world's active list, the entry is added and slot 23 runs, or slot 22 runs and the entry is removed. Retail does the
@@ -87,7 +87,7 @@ QW PosLoWorld(LO *object);
 int FFindDlEntry(DL *list, void *entry);
 void AppendDlEntry(DL *list, void *entry);
 void RemoveDlEntry(DL *list, void *entry);
-extern CM B_002DDF40;
+extern CM g_cm;
 
 static void LanesOf(QW quad, float lanes[4]) { __builtin_memcpy(lanes, &quad, sizeof(lanes[0]) * 4); }
 
@@ -102,16 +102,16 @@ static bool WithinRadius(LO *object, const float center[4]) {
     return squared < object->radius * object->radius;
 }
 
-void func_00148300(SW *world, LO *object) {
+void UpdateSwLoActive(SW *world, LO *object) {
     if (world->pploPostLoadBegin != nullptr) return; // retail reads the word at 0x3E0E70: objects still queued for PostLoad
     float cameraPosition[4];
-    LanesOf(*reinterpret_cast<QW *>(&B_002DDF40.mat.row[3]), cameraPosition);
+    LanesOf(*reinterpret_cast<QW *>(&g_cm.mat.row[3]), cameraPosition);
     float focusPosition[4];
     LO *focusBase = static_cast<LO *>(PpoSwFocusBase(world));
     if (focusBase != nullptr) LanesOf(PosLoWorld(focusBase), focusPosition);
     else __builtin_memcpy(focusPosition, cameraPosition, sizeof(focusPosition));
 
-    const bool zoneShared = (B_002DDF40.field_0x14 & object->grfoBytes.grfzon) != 0;
+    const bool zoneShared = (g_cm.field_0x14 & object->grfoBytes.grfzon) != 0;
     bool active = false;
     switch ((object->grfo << 8) >> 60) {
     case 0: active = zoneShared && WithinRadius(object, cameraPosition); break;
@@ -136,23 +136,22 @@ void func_00148300(SW *world, LO *object) {
 // slot by retail's vtable layout. This is the same walk on the shared SCOPE, SW and LO.
 extern "C" {
 int IsetFromCloneId(int cloneId);
-void *PcnodeFindOrAddClonePath(void *pcnode, int count, int *cloneIds);
 
 void LO_SetCloneId(LO *object, int cloneId, int flag) {
     enum { kMaxDepth = 16 };
     int path[kMaxDepth];
     int first = kMaxDepth;
     SCOPE *node = object->pscope;
-    while (node != nullptr && node->field_0x0 != -1) {
-        path[--first] = node->field_0x0;
+    while (node != nullptr && node->cloneid != -1) {
+        path[--first] = node->cloneid;
         node = node->pscopeParent;
     }
     path[--first] = cloneId;
-    SCOPE *newPath = static_cast<SCOPE *>(PcnodeFindOrAddClonePath(B_003DD490.pscopeDefault, kMaxDepth - first, &path[first]));
-    for (node = object->pscope; node != nullptr && node->field_0x0 != -1 && node->plo == object; node = node->pscopeParent) node->plo = nullptr;
+    SCOPE *newPath = static_cast<SCOPE *>(PcnodeFindOrAddClonePath(g_sw.pscopeDefault, kMaxDepth - first, &path[first]));
+    for (node = object->pscope; node != nullptr && node->cloneid != -1 && node->plo == object; node = node->pscopeParent) node->plo = nullptr;
     // claim the nodes of sets with one object per clone, as far as nothing else owns them
-    for (node = newPath; node != nullptr && node->field_0x0 != -1; node = node->pscopeParent) {
-        if (B_003DD490.acloneset[IsetFromCloneId(node->field_0x0)].cpalo != 1) break;
+    for (node = newPath; node != nullptr && node->cloneid != -1; node = node->pscopeParent) {
+        if (g_sw.acloneset[IsetFromCloneId(node->cloneid)].cpalo != 1) break;
         if (node->plo != nullptr) break;
         node->plo = object;
     }
@@ -165,7 +164,7 @@ void LO_SetCloneId(LO *object, int cloneId, int flag) {
 }
 }
 
-// func_001C9B08 (0x1C9B08): see so_services.h. Retail keeps a prototype's clone set, option count and option records in fields of its own after the
+// LoadCloneObjectFromBrx (0x1C9B08): see so_services.h. Retail keeps a prototype's clone set, option count and option records in fields of its own after the
 // transform's (0xE0, 0xEC, 0xF0); nothing on the host reads them, so the records are parsed and dropped.
 struct SINK;
 extern "C" {
@@ -178,7 +177,7 @@ unsigned ReadBufferedU8(void *);
 void ReadBufferedMatrix4(void *stream, void *matrix);
 void SkipBufferedStreamBytes(void *stream, int count);
 void ReadBufferedStreamBytes(void *stream, int count, void *destination);
-int func_001CB770(SW *world, int value);
+int IsetFromIdCloneSet(SW *world, int value);
 int MakeCloneId(int iset, int iclone);
 LO *PloNew(int cid, SO *parent, int oid, int isplice);
 void InvalidateXfmMatWorld(XFM *transform);
@@ -190,8 +189,8 @@ int FIsBasicDerivedFrom(BASIC *object, int cid);
 void LoadOptionsFromBrx__FPvP14BufferedStream(void *object, void *stream);
 void PushBackMemoryMark();
 void PopBackMemoryMark();
-void func_0022D670(void *transform);
-void func_0022D698();
+void PushXfStack(void *transform);
+void PopXfStack();
 void LoadSwObjectsFromBrx(LO *parent, void *stream, CPloSink *sink);
 int CploFindSwObjects(SW *world, int flags, int oid, LO *context, SCOPE *scope, int capacity, LO **found);
 }
@@ -204,7 +203,7 @@ void SetZoneUnlessFixed(LO *object, unsigned zones) {
 }
 }  // namespace
 
-extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int isplice, void *stream, CPloSink *sink) {
+extern "C" void LoadCloneObjectFromBrx(SW *world, LO *parent, int cid, int oid, int isplice, void *stream, CPloSink *sink) {
     (void)isplice;
     alignas(16) MATRIX4 matrix;
     const int setId = ReadBufferedS32(stream);
@@ -212,7 +211,7 @@ extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int ispli
     void *transform = PxfFromRef(ReadBufferedS16(stream), static_cast<SO *>(parent), nullptr);
     ReadBufferedMatrix4(stream, &matrix);
     const unsigned zones = ReadBufferedU32(stream);
-    const int iset = func_001CB770(world, setId);
+    const int iset = IsetFromIdCloneSet(world, setId);
     // A set the world does not list (retail reads whatever lies before the table): such a prototype is placed alone, with nothing to copy (kind -1 takes the same way).
     static CLONESET missing;
     CLONESET *set = iset >= 0 ? &world->acloneset[iset] : &missing;
@@ -279,9 +278,9 @@ extern "C" void func_001C9B08(SW *world, LO *parent, int cid, int oid, int ispli
         else SkipBufferedStreamBytes(stream, byteCount);
     }
     ReadBufferedS32(stream);
-    func_0022D670(transform);
+    PushXfStack(transform);
     LoadSwObjectsFromBrx(parent, stream, &loaded);
-    func_0022D698();
+    PopXfStack();
     for (int index = 0; index < loaded.cplo; ++index) {
         LO *object = loaded.aplo[index];
         object->SetCloneId(cloneId, 1);
@@ -307,17 +306,17 @@ struct CloneMesh {
     int edgeCount;
     void *edges;
 };
-void CloneBspc(GEOM *, BSPC *, GEOM *, BSPC *);
+struct GEOMBSP;
+void CloneBspc(GEOMBSP *, BSPC *, GEOMBSP *, BSPC *);
 extern "C" {
 void CLo_Clone(LO *object, LO *base);
 void *PvAllocSwCopyImpl__FiPv(ALLOCREQ *request, void *source);
 ACT *PactClone(ACT *act, SO *object, XF *transform);
 void InsertXfAct(SO *object, XF *transform, ACT *act);
 void CloneGlobset(void *globset, SO *object, SO *base);
-void CloneGeom(CloneMesh *source, MATRIX4 *matrix, CloneMesh *clone);
 void AddSoGeomsToOxa(SO *object);
-void func_001F2500(SO *object);
-extern void *D_002C44F0[64];  // the identity transform
+void UpdateSoRo(SO *object);
+extern void *g_xfIdentity[64];  // the identity transform
 }
 
 namespace {
@@ -364,7 +363,7 @@ void CloneLimb(SO *object, SO *base, XF *upper) {
 void CloneMirror(SO *object, SO *base, XF *transform) {
     MirrorRecord *mirror = static_cast<MirrorRecord *>(CopyOf(transform->pxfmirror, static_cast<int>(sizeof(MirrorRecord))));
     transform->pxfmirror = reinterpret_cast<XFMIRROR *>(mirror);
-    if (mirror->source != reinterpret_cast<XF *>(D_002C44F0)) object->Slot52(base, &mirror->source);
+    if (mirror->source != reinterpret_cast<XF *>(g_xfIdentity)) object->Slot52(base, &mirror->source);
     object->Slot52(base, &mirror->target);
 }
 }  // namespace
@@ -420,11 +419,11 @@ extern "C" void CSo_Clone(SO *object, SO *base) {
         shape->pgeomNext = nullptr;
         shape->pgeomPrev = nullptr;
         CloneMesh copy;
-        CloneGeom(reinterpret_cast<CloneMesh *>(shape->field_0x90), nullptr, &copy);
+        CloneGeom(reinterpret_cast<GEOMSHAPE *>(shape->field_0x90), nullptr, reinterpret_cast<GEOMSHAPE *>(&copy));
         __builtin_memcpy(shape->field_0x90, &copy, sizeof(copy));
         GEOM *source = &base->ageom[index];
-        CloneBspc(reinterpret_cast<GEOM *>(source->field_0x68), reinterpret_cast<BSPC *>(source->field_0x90),
-                  reinterpret_cast<GEOM *>(shape->field_0x68), reinterpret_cast<BSPC *>(shape->field_0x90));
+        CloneBspc(reinterpret_cast<GEOMBSP *>(source->field_0x68), reinterpret_cast<BSPC *>(source->field_0x90),
+                  reinterpret_cast<GEOMBSP *>(shape->field_0x68), reinterpret_cast<BSPC *>(shape->field_0x90));
         // retail also copies a cloth's block of per-vertex data (a pointer in the first word of the shape's flags); no cloth is built on the host yet
     }
     if (object->pphys != nullptr) {
@@ -435,7 +434,7 @@ extern "C" void CSo_Clone(SO *object, SO *base) {
         }
     }
     if (static_cast<int>(object->grfo >> 60) & 1) AddSoGeomsToOxa(object);
-    func_001F2500(object);
+    UpdateSoRo(object);
 }
 
 // ClonePo (0x1C3DF8), PO's slot 41: the SO's clone, whose collector record names the clone. The decompilation's C source has the record's word at
@@ -445,11 +444,11 @@ extern "C" void ClonePo(PO *object, PO *base) {
     object->magnet.ppo = object;
 }
 
-// func_001F4CA0 (0x1F4CA0), SO's slot 52: points *reference, a transform of the template's (or of its parent's), at the transform of the same index in the
+// RemapSoXfRef (0x1F4CA0), SO's slot 52: points *reference, a transform of the template's (or of its parent's), at the transform of the same index in the
 // clone's (or the clone's parent's), and re-points the new transform's range pointers at its own when they pointed at the old one's. Retail takes any
 // reference to be one of the two; a host's entries hold values of other uses (a placeholder entry keeps two words where a pointer is read), so a
 // reference that is in neither array is left as it is.
-extern "C" void func_001F4CA0(SO *object, SO *source, XF **reference) {
+extern "C" void RemapSoXfRef(SO *object, SO *source, XF **reference) {
     XF *old = *reference;
     if (old == nullptr) return;
     XF *replacement = nullptr;
@@ -481,7 +480,7 @@ void FreeSwMqList__FP2SWP2MQ(SW *world, XP *contacts);
 OX *PoxExtractFromPoxa(SW *unused, OXA *other, OXA *record);
 void RemoveDlEntry(DL *list, void *entry);
 int FFindDlEntry(DL *list, void *entry);
-void func_001F5078(SO *object);
+void WakeSo(SO *object);
 
 void FreeSwPoxa(SW *world, OXA *record) {
     for (OX *node = record->first; node != nullptr;) {
@@ -490,7 +489,7 @@ void FreeSwPoxa(SW *world, OXA *record) {
         other->Slot54(record->owner);
         OX *extracted = PoxExtractFromPoxa(world, other->poxa, record);
         if (node->pxp != nullptr) {
-            if (other->FIsLocked() == 0) func_001F5078(other);
+            if (other->FIsLocked() == 0) WakeSo(other);
             FreeSwMqList__FP2SWP2MQ(world, node->pxp);
         }
         OX *next = node->next;
@@ -734,14 +733,14 @@ void MeasureCrv(CRV *curve) {
 // is its rotation times the cross-product matrix of the angular velocity, the translation row its linear velocity.
 extern "C" {
 int FXfKindDynamic(int kind);
-void func_0022C818(void *object, XF *transform);
+void ResetXfTimeRange(void *object, XF *transform);
 void ComputeSinCos(float radians, float *sine, float *cosine);
 void InvertMatrix4Affine(MATRIX4 *inverse, MATRIX4 *matrix);
 extern QW g_2a2dd0;
 }
-QW GetXfDofValue(XF *transform, float *matrix, QW result);
-int FXfKindHasVelocity(int kind);
-int FXfKindStatic(int kind);
+extern "C" QW GetXfDofValue(XF *transform, MATRIX4 *matrix);
+extern "C" int FXfKindHasVelocity(int kind);
+extern "C" int FXfKindStatic(int kind);
 
 namespace {
 union Quad {
@@ -845,7 +844,7 @@ extern "C" void GetXfLocalRateMatrix(MATRIX4 *rate, XF *transform) {
             if (transform->sub == 5) return;
             QW value, extra = g_2a2dd0;
             switch (transform->sub) {
-            case 0: value = GetXfDofValue(transform, reinterpret_cast<float *>(&transform->mat), g_2a2dd0); break;
+            case 0: value = GetXfDofValue(transform, &transform->mat); break;
             case 1: EvaluateGoalBezier(transform, &value, nullptr); break;
             case 2: case 3: case 4: value = transform->posGoal; break;
             case 5: value = g_2a2dd0; break;
@@ -911,12 +910,12 @@ extern "C" void SetXfKind(ALO *object, XF *transform, int kind) {
     }
     switch (kind) {
     case 0: case 13: case 14: case 15: case 16: case 17: case 20: case 21:
-        func_0022C818(object, transform);
+        ResetXfTimeRange(object, transform);
         transform->kind = static_cast<s16>(kind);
         break;
     case 1: case 2: case 3:
         if (!FXfKindDynamic(transform->kind)) transform->accel[0] = transform->accel[1] = transform->accel[2] = 0;
-        func_0022C818(object, transform);
+        ResetXfTimeRange(object, transform);
         transform->kind = static_cast<s16>(kind);
         break;
     default:
@@ -928,14 +927,14 @@ extern "C" void SetXfKind(ALO *object, XF *transform, int kind) {
 
 // ConstrFromCnstr (0x1F5510): see so_services.h. VU0 code in retail, and assembly in the decompilation.
 extern "C" {
-extern unsigned D_002C3BA0[32];  // eight axes of four floats (the table's second half holds the lock counts' neighbours)
-extern unsigned D_002C3C20[8];   // the lock count of each constraint kind
+extern unsigned g_aaxisCnstr[32];  // eight axes of four floats (the table's second half holds the lock counts' neighbours)
+extern unsigned g_actkCnstr[8];   // the lock count of each constraint kind
 
 void ConstrFromCnstr(SO *object, XF *transform, int cnstr, void *output) {
     (void)object;
-    __builtin_memcpy(static_cast<char *>(output) + 0x10, &D_002C3C20[cnstr], sizeof(int));
+    __builtin_memcpy(static_cast<char *>(output) + 0x10, &g_actkCnstr[cnstr], sizeof(int));
     float axis[4];
-    __builtin_memcpy(axis, &D_002C3BA0[cnstr * 4], sizeof(axis));
+    __builtin_memcpy(axis, &g_aaxisCnstr[cnstr * 4], sizeof(axis));
     const float *rows = reinterpret_cast<const float *>(&transform->mat);
     float world[4];
     for (int lane = 0; lane < 3; ++lane) world[lane] = rows[lane] * axis[0] + rows[4 + lane] * axis[1] + rows[8 + lane] * axis[2];
@@ -954,7 +953,7 @@ void ConstrFromCnstr(SO *object, XF *transform, int cnstr, void *output) {
 }
 
 // RefreshAloIkLimbLengths (0x186820, 272 bytes of VU0 code, not decompiled): recomputes the lengths of the object's inverse-kinematics limbs from its
-// transforms after the object has been moved as a whole (func_001F4010). Until it is built, the limbs keep the lengths the loader gave them: an object
+// transforms after the object has been moved as a whole (TransformSoByMatrix). Until it is built, the limbs keep the lengths the loader gave them: an object
 // whose limbs stretch on a move would show it, nothing else reads the lengths before the next solve.
 extern "C" void RefreshAloIkLimbLengths(SO* /*object*/) {}
 
@@ -993,9 +992,9 @@ extern "C" void SetDyshState(void *object, int state) {
 extern "C" {
 void FadeAloOut(void *, float);
 void SetSmaGoalIfReachable(void *, int);
-void func_0012E460(void *);
+void ReleaseAct(void *);
 extern float g_2dded0;
-extern int D_002C4398[];
+extern int g_aoidGadgetObjSmaGoal[];
 }
 extern "C" void SetGadgetObjState(void *object, int state) {
     GADGETOBJ *gadget = (GADGETOBJ *)object;
@@ -1004,9 +1003,9 @@ extern "C" void SetGadgetObjState(void *object, int state) {
     gadget->state = state;
     gadget->field_0x158 = -1;
     gadget->field_0x154 = g_2dded0;
-    func_0012E460(&gadget->pactLinear);   // the two act references the states 0 and 2 make
-    func_0012E460(&gadget->pactAngular);
-    if (previous == 0 || previous == 4) RecalcSwOxfFilterForObject(&B_003DD490, gadget);
+    ReleaseAct(&gadget->pactLinear);   // the two act references the states 0 and 2 make
+    ReleaseAct(&gadget->pactAngular);
+    if (previous == 0 || previous == 4) RecalcSwOxfFilterForObject(&g_sw, gadget);
     switch (state) {
     case 0:
     case 1:
@@ -1014,13 +1013,13 @@ extern "C" void SetGadgetObjState(void *object, int state) {
         sly2_host_trap("SetGadgetObjState: states 0, 1 and 2 (VU0 constraint and aim maths)");
         break;
     case 4:
-        RecalcSwOxfFilterForObject(&B_003DD490, gadget);
+        RecalcSwOxfFilterForObject(&g_sw, gadget);
         FadeAloOut(object, 0.25f);
         break;
     default:
         break;
     }
-    if (gadget->psma != nullptr && gadget->state >= 0) SetSmaGoalIfReachable(gadget->psma, D_002C4398[gadget->state]);
+    if (gadget->psma != nullptr && gadget->state >= 0) SetSmaGoalIfReachable(gadget->psma, g_aoidGadgetObjSmaGoal[gadget->state]);
 }
 
 // SetSoProperties (0x1A64E8, a wall in the decomp): for each 12-byte entry {flags, key, offset} it finds an object, transform or part of the loading
@@ -1033,9 +1032,9 @@ struct SOPROPERTYHOST {
 };
 extern "C" unsigned D_002C0258[];
 extern "C" void *PpartFindAlo(SO *, int);
-extern "C" void func_001F2AD0(SO *, void *);
-extern "C" void *func_001F5FF8(SO *, int);
-extern "C" void func_001F69F8(SO *, int);
+extern "C" void HideSoGeom(SO *, void *);
+extern "C" void *PglobiFindSo(SO *, int);
+extern "C" void HideAloGlob(SO *, int);
 extern "C" LO *PloFindSwObject_thunk(SW *, int, int, LO *);
 
 extern "C" long sly2_host_option_offset(void *object, int retail);
@@ -1064,13 +1063,13 @@ extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop)
             void *part = PpartFindAlo(pso, prop->key);
             if (part != nullptr) {
                 *(void **)slot = part;
-                if (prop->flags & 0x200) func_001F2AD0(pso, part);  // the draft drops the geom it just found (a1 is still the part in retail)
+                if (prop->flags & 0x200) HideSoGeom(pso, part);  // the draft drops the geom it just found (a1 is still the part in retail)
             }
         } else if (prop->flags & 0x40) {
-            void *glob = func_001F5FF8(pso, prop->key);
+            void *glob = PglobiFindSo(pso, prop->key);
             if (glob != nullptr) {
                 *(void **)slot = glob;
-                if (prop->flags & 0x200) func_001F69F8(pso, prop->key);
+                if (prop->flags & 0x200) HideAloGlob(pso, prop->key);
             }
         } else {
             int search = 4;
@@ -1080,7 +1079,7 @@ extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop)
             if (prop->flags & 0x400) {
                 search |= 0x400;
             }
-            LO *found = PloFindSwObject_thunk(&B_003DD490, search, prop->key, (LO *)pso);
+            LO *found = PloFindSwObject_thunk(&g_sw, search, prop->key, (LO *)pso);
             if (found != 0) {
                 // The draft calls the entry at 0x48 of the object's table, the ninth: Remove (the object a property names is taken out of the world).
                 if (prop->flags & 0x200) found->Remove();

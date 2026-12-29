@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Host version of func_0021C888 (0x21C888, 656 bytes), the part of LoadAloFromBrx that reads an object's groups of segments. The function stays
+// Host version of LoadSegChainsFromBrx (0x21C888, 656 bytes), the part of LoadAloFromBrx that reads an object's groups of segments. The function stays
 // assembly in the decompilation (the draft in nonmatching/break-text does not match and keeps retail's 32-bit layouts and its own vtable view of the
 // object), so the port carries it here, written from what retail's bytes do (read from the executable of the disc, 2026-12-07), with the host's own
 // layouts: nothing else in the staged C reads a group or a segment.
@@ -79,7 +79,7 @@ extern "C" void sly2_host_clone_segments(SO *object, SO *base, XF *transform) {
     }
 }
 
-extern "C" void func_0021C888(ALO *object, void *stream) {
+extern "C" void LoadSegChainsFromBrx(ALO *object, void *stream) {
     const int groupCount = ReadBufferedS8(stream);
     for (int groupIndex = 0; groupIndex < groupCount; ++groupIndex) {
         ALLOCREQ request;

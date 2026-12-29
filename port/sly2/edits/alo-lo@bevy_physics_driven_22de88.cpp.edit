@@ -1,0 +1,22 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of alo-lo/bevy_physics_driven_22de88.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+/* the world matrix: the parent's times the local one, the generation brought up to the parent's while VU0 multiplies */
+=======
+
+extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);
+/* the world matrix: the parent's times the local one, the generation brought up to the parent's while VU0 multiplies */
+>>>>>>> new
+<<<<<<< old
+        LoadProductFirst(parent.row[0], parent.row[1], parent.row[2], parent.row[3]);
+        LoadProductSecond(pxf->mat.row[0], pxf->mat.row[1], pxf->mat.row[2], pxf->mat.row[3]);
+        StartProduct();
+=======
+        c169AC8__ml__FRC7MATRIX4T0(&world, &pxf->mat, &parent);
+>>>>>>> new
+<<<<<<< old
+        FinishProduct(&world.row[0], &world.row[1], &world.row[2], &world.row[3]);
+=======
+>>>>>>> new

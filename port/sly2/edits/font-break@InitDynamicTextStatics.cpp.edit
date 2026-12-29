@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of font-break/InitDynamicTextStatics.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct VTOBJ { void *pvtbl; int index; };
+
+=======
+struct VTOBJ { void *pvtbl; int index; };
+extern "C" void sly2_host_set_vptr(void *, void *const *);
+
+>>>>>>> new
+<<<<<<< old
+        g_arenaBlotMovie.pvtbl = g_vtableSwArena;
+=======
+        sly2_host_set_vptr(&g_arenaBlotMovie, (void *const *)g_vtableSwArena);
+>>>>>>> new

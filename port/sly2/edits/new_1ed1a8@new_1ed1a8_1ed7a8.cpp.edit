@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1ed1a8/new_1ed1a8_1ed7a8.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    CopyAb__FPvT0Ui_1ED850(pclone, pobj, pclassinfo->cb);
+=======
+    CopyAb__FPvT0Ui_1ED850(pclone, pobj, pclassinfo->cb * 2);
+>>>>>>> new

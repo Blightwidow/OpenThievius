@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of button-cd/UpdateSwCallbacks.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct CALLOWNER { CFrame *pframe; };
+=======
+struct CALLOWNER { void *vptr; CFrame *pframe; }; /* the calling object: BASIC (lo.h) */
+>>>>>>> new
+<<<<<<< old
+            ((void (*)(void *, int))pcb->pmf.pfn_or_delta2.pfn)((char *)pcb->plo + pcb->pmf.delta, pcb->nArg);
+=======
+            ((void (*)(void *, sptr))pcb->pmf.pfn_or_delta2.pfn)((char *)pcb->plo + pcb->pmf.delta, pcb->nArg);
+>>>>>>> new

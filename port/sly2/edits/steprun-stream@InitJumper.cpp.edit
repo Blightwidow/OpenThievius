@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of steprun-stream/InitJumper.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "sly2.h"
+extern char g_vtableJumper[];
+=======
+#include "sly2.h"
+#include "guard.h"
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+extern char g_vtableJumper[];
+>>>>>>> new
+<<<<<<< old
+    pjumper->pvtable=g_vtableJumper; pjumper->state=-1; pjumper->field_0x0=0; pjumper->field_0x4=0;
+=======
+    ((JUMPER *)pjumper)->pframe = 0; ((JUMPER *)pjumper)->psidebag = 0;
+    sly2_host_set_vptr_sized(pjumper, (void *const *)g_vtableJumper, 16); ((JUMPER *)pjumper)->state = -1;
+>>>>>>> new

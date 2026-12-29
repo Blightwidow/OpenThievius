@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_204250/AddStepCustomXps.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+                if (bevy_physics_motor_2048c8(pstep, *pstep->ppos, pgeomOther, (GEOMSURF *)lsg.aiface[0]) != 0)
+=======
+                if (bevy_physics_motor_2048c8(pstep, *pstep->ppos, pgeomOther, lsg.apsurf[0]) != 0)
+>>>>>>> new

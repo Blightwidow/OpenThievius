@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of steprun-stream/HandleJumperMessage.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    if ((msgid == 9) && (pmessage->event == 0x22)) {
+=======
+    if ((msgid == 9) && (((sptr *)pmessage)[2] == 0x22) /* a host's message 9 holds each value in a pointer's width */) {
+>>>>>>> new

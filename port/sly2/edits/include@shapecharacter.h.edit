@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/shapecharacter.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0xC[0x6];
+=======
+    /* a host's character (MOVIECHARACTER, LoadMovieCharacter): the owner and the packet are pointers */
+    u16 cprimitive;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x18[0x4];
+    /* 0x1C */ s32 call;           /* the shape's packet */
+=======
+    s32 cqw;
+    /* 0x1C */ void *call;         /* the shape's packet */
+>>>>>>> new

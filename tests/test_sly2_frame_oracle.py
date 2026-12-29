@@ -2,7 +2,7 @@
 """Whole pictures: GS register writes sent down the game's own DMA path, drawn in a hidden window, compared with a reference.
 
 Needs a sly2-decomp checkout (OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-decomp), clang and SDL3 (pkg-config). Each scene is a list of GS
-register writes. The program sends them as one GIF packet in a chain that the game's DMAS builds and func_00241728 starts, lets the
+register writes. The program sends them as one GIF packet in a chain that the game's DMAS builds and _SendDmaChain starts, lets the
 host device walk it, draws the frame in a hidden window and writes every pixel of it to a file. port/tools/frame_compare.py
 computes the picture the chip would make from the same scene (written from the public hardware description, not from the
 renderer) and the two are compared everywhere but along the primitives' edges.
@@ -82,7 +82,7 @@ int main(int, char **argv) {
     void *first = nullptr;
     DetachPacketBuffer(g_dmas, &count, &first);
     volatile uint32_t *gif = static_cast<volatile uint32_t *>(sceDmaGetChan(2));
-    func_00241728(const_cast<uint32_t *>(gif), first);
+    _SendDmaChain(const_cast<uint32_t *>(gif), first);
     for (int attempt = 0; attempt < 2000 && (*gif & 0x100); attempt++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     sly2_host_mmio_stop();
 

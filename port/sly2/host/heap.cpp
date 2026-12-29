@@ -22,8 +22,8 @@ intptr_t g_2f6384;       // the software heap's cursor, growing up
 intptr_t g_2f6388;       // the stack heap's cursor, growing down
 intptr_t B_002F638C;     // the top of the range
 int g_2f639c;            // the depth of the stack heap's saved tops
-char B_002F6390[0x40];   // its critical section (a thread and a semaphore: InitCritSect fills it)
-intptr_t B_002F63A0[SLY2_HOST_HEAP_SAVED_TOPS];  // the saved tops
+char g_critsectBackMemory[0x40];   // its critical section (a thread and a semaphore: InitCritSect fills it)
+intptr_t g_apbBackMemoryMark[SLY2_HOST_HEAP_SAVED_TOPS];  // the saved tops
 
 void* sly2_host_heap_begin(void) {
     std::lock_guard<std::mutex> lock(g_mutex);

@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1e7a28/PcrvNew.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void *memset(void *, int, unsigned int);
+=======
+extern "C" void *memset(void *, int, unsigned int);
+>>>>>>> new
+<<<<<<< old
+    float *pmat = pcrv->mat;
+=======
+    float *pmat = (float *)&pcrv->matLocal;
+>>>>>>> new
+<<<<<<< old
+    memset(pmat, 0, sizeof(pcrv->mat));
+=======
+    memset(pmat, 0, sizeof(pcrv->matLocal));
+>>>>>>> new

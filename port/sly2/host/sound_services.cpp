@@ -166,7 +166,7 @@ int snd_BankLoadByLoc(int, int) {
     return bank;
 }
 
-int func_002325E0(int command, int size, void* payload) {
+int snd_SendIOPCommandAndWait(int command, int size, void* payload) {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
     // the external command (0x68) carries a 12-byte header and then its own bytes: nothing here interprets them
     return Execute(command, payload, command == kExternalCommand ? 0xC : (size > kMaximumPayload ? kMaximumPayload : size));

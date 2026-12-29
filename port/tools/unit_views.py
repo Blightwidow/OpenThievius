@@ -18,8 +18,8 @@ import jt_parts
 
 RETAIL_SIZED_TARGET = "arm64_32-apple-watchos"  # 32-bit pointers with the host's vector types
 RETAIL_LONG = "-Dlong=long long"  # the console's long has 64 bits
-TABLE = re.compile(r"^void \*(D_[0-9A-F]{8}(?:_\w+)?)\[\d+\] = \{([^}]*)\}", re.MULTILINE)
-TABLE_CLASS = re.compile(r"\{(D_[0-9A-F]{8}(?:_\w+)?), &g_offsets_(\w+)\}")
+TABLE = re.compile(r"^void \*((?:D_[0-9A-F]{8}(?:_\w+)?|g_vtable\w+))\[\d+\] = \{([^}]*)\}", re.MULTILINE)
+TABLE_CLASS = re.compile(r"\{((?:D_[0-9A-F]{8}(?:_\w+)?|g_vtable\w+)), &g_offsets_(\w+)\}")
 DEFINITION = re.compile(r"^(?:extern \"C\" )?\w[\w \*]*?[ \*](\w+)\(\s*(?:struct )?(\w+) ?\*\s*\w+[^;{)]*\)\s*\{", re.MULTILINE)
 PADDED_STRUCT = re.compile(r"^struct (\w+)\s*\{\s*(?:u8|char|unsigned char) unknown_0x0\[", re.MULTILINE)
 # the views of a class that neither a vtable nor their name leads to: (unit, struct): class

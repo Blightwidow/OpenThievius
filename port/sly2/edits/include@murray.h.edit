@@ -1,0 +1,73 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/murray.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 runBlendA[0xB0]; /* reader: InitMurray (7) starts a run blend part here (InitRunBlend); SetMurrayCarryState passes it to ResetRunBlendFootsteps */
+=======
+    union { /* a RUNBLEND (runblend.h): a host's is 0xE0 bytes, and the level's options set its two runs' animations */
+        u8 runBlendA[0xE0];
+        struct {
+            u8 host_pad_runBlendASlow[40];
+            /* 0x1334 */ void *host_runBlendASlow;
+        } __attribute__((packed));
+        struct {
+            u8 host_pad_runBlendAFast[120];
+            /* 0x1374 */ void *host_runBlendAFast;
+        } __attribute__((packed));
+    };
+>>>>>>> new
+<<<<<<< old
+    u8 runBlendCarry[0xB0]; /* a RUNBLEND (runblend.h); reader: InitMurray (7); UpdateMurrayCarry passes it to SetRunBlendU and UpdateRunBlendFootsteps */
+=======
+    union { /* a RUNBLEND (runblend.h): a host's is 0xE0 bytes, and the level's options set its two runs' animations */
+        u8 runBlendCarry[0xE0];
+        struct {
+            u8 host_pad_runBlendCarrySlow[40];
+            /* 0x1474 */ void *host_runBlendCarrySlow;
+        } __attribute__((packed));
+        struct {
+            u8 host_pad_runBlendCarryFast[120];
+            /* 0x14B4 */ void *host_runBlendCarryFast;
+        } __attribute__((packed));
+    };
+>>>>>>> new
+<<<<<<< old
+    u8 runBlendC[0xB0]; /* reader: InitMurray (7) starts a run blend part here */
+=======
+    union { /* a RUNBLEND (runblend.h): a host's is 0xE0 bytes, and the level's options set its two runs' animations */
+        u8 runBlendC[0xE0];
+        struct {
+            u8 host_pad_runBlendCSlow[40];
+            /* 0x1554 */ void *host_runBlendCSlow;
+        } __attribute__((packed));
+        struct {
+            u8 host_pad_runBlendCFast[120];
+            /* 0x1594 */ void *host_runBlendCFast;
+        } __attribute__((packed));
+    };
+>>>>>>> new
+<<<<<<< old
+    u8 runBlendD[0xB0]; /* reader: InitMurray (7) starts a run blend part here; SetMurrayFocusState, state 1 */
+=======
+    union { /* a RUNBLEND (runblend.h): a host's is 0xE0 bytes, and the level's options set its two runs' animations */
+        u8 runBlendD[0xE0];
+        struct {
+            u8 host_pad_runBlendDSlow[40];
+            /* 0x1644 */ void *host_runBlendDSlow;
+        } __attribute__((packed));
+        struct {
+            u8 host_pad_runBlendDFast[120];
+            /* 0x1684 */ void *host_runBlendDFast;
+        } __attribute__((packed));
+    };
+>>>>>>> new
+<<<<<<< old
+            u8 unknown_0x1850[0xB0];
+=======
+            u8 unknown_0x1850[0xB0 + 0x40]; /* a host's JUMPER is larger: the pointer follows it */
+>>>>>>> new
+<<<<<<< old
+        u8 part1850[0xB8]; /* reader: InitMurray (7) passes its address to InitJumpAnim */
+=======
+        u8 part1850[0xB8 + 0x40]; /* reader: InitMurray (7) passes its address to InitJumpAnim */
+>>>>>>> new

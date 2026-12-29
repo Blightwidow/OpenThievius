@@ -1,0 +1,51 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/Obstacle_Init_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    InitDl(&self->members, 0x1D0);
+=======
+    InitDl(&self->members, (int)__builtin_offsetof(OBSTACLE, dleLink));
+>>>>>>> new
+<<<<<<< old
+s32 AddLoHierarchy();                           /* extern */
+=======
+s32 AddLoHierarchy(void *);                           /* extern */
+>>>>>>> new
+<<<<<<< old
+void Obstacle_AddLoHierarchy(s32 obstacle) {
+    AddLoHierarchy();
+    AppendDlEntry((DL *)&g_sw_dlObstacle, (void *)obstacle);
+=======
+void Obstacle_AddLoHierarchy(void *obstacle) {
+    AddLoHierarchy(obstacle);
+    AppendDlEntry((DL *)&g_sw_dlObstacle, obstacle);
+>>>>>>> new
+<<<<<<< old
+            plsg->aiface[1] = (int)pobstacle;
+=======
+            plsg->aiface[1] = (sptr)pobstacle;
+>>>>>>> new
+<<<<<<< old
+            plsg->aiface[0] = (int)pobstacle;
+=======
+            plsg->aiface[0] = (sptr)pobstacle;
+>>>>>>> new
+<<<<<<< old
+extern "C" LO *PloNew(int cid, SO *paloParent, int oid, int isplice);
+
+=======
+extern "C" LO *PloNew(int cid, SO *paloParent, int oid, int isplice);
+/* a free group's entry in SW::dlObstacleGroup is the one it has as a member (retail's 0x1D0) */
+extern "C" const int sly2_host_obstaclegroup_link = (int)__builtin_offsetof(OBSTACLE, dleLink);
+
+>>>>>>> new
+<<<<<<< old
+            float *pmat = fresh->mat;
+=======
+            float *pmat = (float *)&fresh->matLocal;
+>>>>>>> new
+<<<<<<< old
+            memset(pmat, 0, sizeof(fresh->mat));
+=======
+            memset(pmat, 0, sizeof(fresh->matLocal));
+>>>>>>> new

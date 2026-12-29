@@ -13,7 +13,7 @@
 
 namespace {
 
-struct GeomPlane {
+struct alignas(16) GeomPlane {  // geom.h's GEOMSURF, whose normal is a quadword: the record is padded to one
     float normal[3];
     int distance;
     void *edgeFirst;

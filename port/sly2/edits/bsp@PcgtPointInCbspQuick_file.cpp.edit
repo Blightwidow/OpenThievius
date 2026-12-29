@@ -1,0 +1,26 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bsp/PcgtPointInCbspQuick_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+{
+    CBSP *next;
+=======
+{
+    if ((u32)(sptr)pcbspMax == 0x7FFFFFFFu)
+        pcbspMax = (CBSP *)~(uptr)0; /* host: no end */
+    CBSP *next;
+>>>>>>> new
+<<<<<<< old
+{
+    while (pcbsp)
+=======
+{
+    if ((u32)(sptr)pcbspMax == 0x7FFFFFFFu)
+        pcbspMax = (CBSP *)~(uptr)0; /* host: no end */
+    while (pcbsp)
+>>>>>>> new
+<<<<<<< old
+            pbspDst->psurf = (GEOMSURF *)((char *)dstBspc->pcbsp + ((char *)pbspSrc->psurf - (char *)srcBspc->pcbsp));
+=======
+            pbspDst->psurf = (GEOMSURF *)((char *)((GEOMSHAPE *)dstBspc)->asurf + ((char *)pbspSrc->psurf - (char *)((GEOMSHAPE *)srcBspc)->asurf));
+>>>>>>> new

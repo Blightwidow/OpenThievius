@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of steprun-stream/steprun_stream_20ca48.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        switch (pmessage->event) {
+=======
+        switch (((sptr *)pmessage)[2]) { /* a host message 9 holds each value in a pointer width */
+>>>>>>> new

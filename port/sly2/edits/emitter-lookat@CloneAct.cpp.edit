@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of emitter-lookat/CloneAct.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "lookat.h"
+#include "sw.h"
+=======
+#include "lookat.h"
+#include "act.h"
+#include "sw.h"
+>>>>>>> new
+<<<<<<< old
+    CopyAb__FPvT0Ui(plookatDest + 1, plookatSource + 1, g_sw.slotheapAct.cb - sizeof(LOOKAT));
+=======
+    /* host: the act base ends with the vtable pointer (LOOKAT's last padding word in retail), 8 bytes wide here */
+    CopyAb__FPvT0Ui((char *)plookatDest + sizeof(ACT), (char *)plookatSource + sizeof(ACT), g_sw.slotheapAct.cb - sizeof(ACT));
+>>>>>>> new

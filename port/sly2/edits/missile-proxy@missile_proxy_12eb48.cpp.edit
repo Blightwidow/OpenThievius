@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of missile-proxy/missile_proxy_12eb48.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        VirtualRefPtr_Assign((COUNTEDOBJ **)((isnd * 4 + (sptr)pproxy->apamb)), (COUNTEDOBJ *)pamb);
+=======
+        VirtualRefPtr_Assign((COUNTEDOBJ **)((isnd * sizeof(AMB *) + (sptr)pproxy->apamb)), (COUNTEDOBJ *)pamb);
+>>>>>>> new
+<<<<<<< old
+        AMB **ppamb = (AMB **)(isnd * 4 + (sptr)pproxy->apamb);
+=======
+        AMB **ppamb = (AMB **)(isnd * sizeof(AMB *) + (sptr)pproxy->apamb);
+>>>>>>> new

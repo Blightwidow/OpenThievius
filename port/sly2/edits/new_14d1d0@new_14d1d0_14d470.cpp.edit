@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_14d1d0/new_14d1d0_14d470.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    qsort(apregion, cpregion, 4, (int (*)(const void *, const void *))CompareBspzones);
+=======
+    qsort(apregion, cpregion, sizeof(BSPZONE *), (int (*)(const void *, const void *))CompareBspzones);
+>>>>>>> new
+<<<<<<< old
+    CPR *pcprNext = (CPR *)(icpr * sizeof(CPR) + (unsigned int)pcm);
+=======
+    CPR *pcprNext = (CPR *)(icpr * sizeof(CPR) + (sptr)pcm);
+>>>>>>> new
+<<<<<<< old
+    memmove(pcprNext, (CPR *)(icpr * sizeof(CPR) + (unsigned int)pcm) + 0x31, (pcm->ccpr - icpr) * sizeof(CPR));
+=======
+    memmove(pcprNext, (CPR *)(icpr * sizeof(CPR) + (sptr)pcm) + 0x31, (pcm->ccpr - icpr) * sizeof(CPR));
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x0[0x70];
+=======
+    u8 unknown_0x0[__builtin_offsetof(GEOM, bsp) + 8];
+>>>>>>> new

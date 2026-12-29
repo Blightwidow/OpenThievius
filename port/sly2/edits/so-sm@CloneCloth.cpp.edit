@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so-sm/CloneCloth.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void CloneBspc(GEOM *, BSPC *, GEOM *, BSPC *);
+=======
+void CloneBspc(GEOMBSP *, BSPC *, GEOMBSP *, BSPC *); /* as src/bsp defines it: a host links by the parameters' types */
+>>>>>>> new
+<<<<<<< old
+    CloneBspc((GEOM *)source->field_0x68, (BSPC *)source->field_0x90, (GEOM *)dest->field_0x68, (BSPC *)dest->field_0x90);
+=======
+    CloneBspc((GEOMBSP *)source->field_0x68, (BSPC *)source->field_0x90, (GEOMBSP *)dest->field_0x68, (BSPC *)dest->field_0x90);
+>>>>>>> new

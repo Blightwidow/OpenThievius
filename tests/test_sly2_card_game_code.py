@@ -37,8 +37,8 @@ PROGRAM = r"""
 #include "memcard.h"
 #include "memcard_services.h"
 extern "C" {
-char B_002E6500[0x100];
-char B_002E6080[0x480];
+char g_achCardPattern[0x100];
+char g_adirentryCard[0x480];
 CLOCK g_2dded0;  /* the clock: its tReal is the old g_2ddf0c (sly2-decomp #108) */
 int CreateMemoryCardDirectory(SAVE *, const char *);
 int DeleteMemcardFile(SAVE *, const char *);

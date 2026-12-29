@@ -31,54 +31,28 @@ Part = collections.namedtuple("Part", "member file struct start end accessors ne
 View = collections.namedtuple("View", "file struct part")
 RawOffset = collections.namedtuple("RawOffset", "file pattern owner")  # pattern: groups `offset` and, where the access is typed, `type`
 
-BINOCULARS = "cnvo-steppipe/bevy_player_p15_binoc_default_file.cpp"
 JUMP = "new_1942f0/StartJmpDirectionAseg_file.cpp"
 PARTS = (
     Part("partJmp", "jmp.h", "JMP", 0x2C0, 0x4C0, {"PvJmp": 0}, (Nested("landing", "jmp.h", "LANDING", 0, 1),), 0),
     Part("partAttach", "attach.h", "ATTACH", 0x4C0, 0x9E0, {"PvAttach": 0, "PvAttachCarry": 0x440},
          (Nested("carry", "carrypart.h", "CARRYPART", 0, 1),), 0),
-    Part("partSafePoints", "jp-stepzap/AddSafePointOnMember_file.cpp", "SPL", 0x9E0, 0xDF0, {"PvPart9E0": 0}, (), 0),
-    Part("partBinoc", BINOCULARS, "BINOC", 0xF00, 0xF50, {"PvBinoc": 0, "PvBinocHud": 0x24}, (Nested("hud", BINOCULARS, "BINOCHUD", 0, 1),), 0),
+    Part("partSafePoints", "safept.h", "SAFEPTLIST", 0x9E0, 0xDF0, {"PvPart9E0": 0}, (), 0),
+    Part("partBinoc", "binoc.h", "BINOC", 0xF00, 0xF50, {"PvBinoc": 0, "PvBinocHud": 0x24}, (Nested("hud", "binoc.h", "BINOCHUD", 0, 1),), 0),
     Part("partPipe", "jtpipe.h", "JTPIPE", 0xF50, 0xFD0, {"PvPipe": 0}, (Nested("aent", "jtpipe.h", "PIPEBLENDENTRY", 0x10, 2),), 0),
-    Part("partVjoy", "new_13f888/new_13f888_144638.cpp", "Act_144640", 0xFD0, 0x1000, {"PvVjoy": 0}, (), 0),
+    Part("partVjoy", "new_13f888/new_13f888_144638.cpp", "JTVJOY", 0xFD0, 0x1000, {"PvVjoy": 0}, (), 0),
     Part("partCarryThrow", "carrythrow.h", "CARRYTHROW", 0x11B0, 0x12F0, {"PvCarry": 0}, (), 16),  # CARRYTHROWARC adds a time after it
 )
 VIEWS = (
-    View("new_1942f0/SetJmpState.cpp", "JMPSTATE", "partJmp"),
     View(JUMP, "JMPSTEER", "partJmp"),
-    View(JUMP, "JMP_ASEGS", "partJmp"),
     View(JUMP, "JMPBOX", "partJmp"),
-    View("jt-alo/GetAttachCpdefi.cpp", "ATTACH", "partAttach"),
-    View("new_19e110/UpdateJtActivePipe.cpp", "JTPIPE", "partPipe"),
-    View("cnvo-steppipe/InitJtPipe.cpp", "JtPipe", "partPipe"),
-    View("cnvo-steppipe/PostJtLoadPipe.cpp", "JTPIPEBLEND", "partPipe"),
-    View("new_21f188/new_21f188_220498.cpp", "CARRYTHROWSTATE", "partCarryThrow"),
 )
 OFFSET = r"(?P<offset>0x[0-9A-Fa-f]+|\d+)\b"
 MOTION = "new_190c58/UpdateAttachMotion.cpp"
 RAW_OFFSETS = (
-    RawOffset("jt-alo/SetJtState.cpp", r"\bFIELD\((?P<type>[^,()]+), " + OFFSET, "SLY"),
-    RawOffset("jt-alo/SetJtState.cpp", r"\(char \*\)pjt \+ " + OFFSET, "SLY"),
-    RawOffset("mpeg-memcard/UpdateMurray.cpp", r"\(char \*\)self \+ " + OFFSET, "MURRAY"),
-    RawOffset("mpeg-memcard/fun_001b5990.cpp", r"\(char \*\)pmurray \+ " + OFFSET, "MURRAY"),
-    RawOffset("bbmark-blend/PresetBentleyAccel.cpp", r"\(char \*\)pbentley \+ " + OFFSET, "BENTLEY"),
-    RawOffset("new_13f888/fun_001421a0.cpp", r"\barg0 \+ " + OFFSET, "JT"),
-    RawOffset("stepguard-jsg/AddJsgContext_file.cpp", r"\(char \*\)pseqnode->psubject \+ " + OFFSET, "JT"),
-    RawOffset("jt-alo/GetAttachCpdefi.cpp", r"\(char \*\)pattach->pso \+ " + OFFSET, "JT"),
-    RawOffset("new_19e110/UpdateJtActivePipe.cpp", r"\bpjt0 \+ " + OFFSET, "JT"),
-    RawOffset("new_19e110/UpdateJtActivePipe.cpp", r"\(char \*\)pjtpipe->pjt \+ " + OFFSET, "JT"),
     RawOffset(MOTION, r"\bFIELD\((?P<type>[^,()]+), pattach, " + OFFSET, "partAttach"),
-    RawOffset(MOTION, r"\bFIELD\((?P<type>[^,()]+), (?:pjt|pattach->pjt), " + OFFSET, "JT"),
-    RawOffset(MOTION, r"\bFIELD\((?P<type>[^,()]+), psly, " + OFFSET, "SLY"),
-    RawOffset(JUMP, r"\bF\(jmp, char \*, 0\) \+ " + OFFSET, "JT"),
-    RawOffset(JUMP, r"\bF\(jmp, (?P<type>[^,()]+), " + OFFSET, "partJmp"),
-    RawOffset(JUMP, r"\bjmp \+ " + OFFSET, "partJmp"),
-    RawOffset(JUMP, r"\bF\(F\(jmp, char \*, 0\), (?P<type>[^,()]+), " + OFFSET, "JT"),
-    RawOffset(JUMP, r"\bF\((?:lo|body), (?P<type>[^,()]+), " + OFFSET, "JT"),
-    RawOffset(JUMP, r"\bF\(carrier, (?P<type>[^,()]+), " + OFFSET, "SLY"),
-    RawOffset(JUMP, r"\bcarrier \+ " + OFFSET, "JT"),
+    RawOffset(MOTION, r"\(char \*\)pattach \+ " + OFFSET, "partAttach"),
     RawOffset(JUMP, r"\(char \*\)pjmp->pjt \+ " + OFFSET, "JT"),
-    RawOffset(JUMP, r"\blo \+ " + OFFSET, "JT"),
+    RawOffset(JUMP, r"\bJT_FIELD\(pjmp->pjt, (?P<type>[^,()]+), " + OFFSET, "JT"),
 )
 CLASS_HEADERS = {"JT": "jt.h", "SLY": "sly.h", "MURRAY": "murray.h", "BENTLEY": "bentley.h"}
 

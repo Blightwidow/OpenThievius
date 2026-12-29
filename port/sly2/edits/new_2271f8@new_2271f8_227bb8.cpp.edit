@@ -1,0 +1,68 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_2271f8/new_2271f8_227bb8.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    void *averts;
+};
+=======
+    void *averts;
+    s32 cface;
+    void *afaces;
+    s32 cedge;
+    void *aedges;
+};
+>>>>>>> new
+<<<<<<< old
+    /* 0xE0 */ u8 unknown_0xE0[0x4];
+    /* 0xE4 */ s32 cnode;
+    u8 unknown_0xE8[0x4];
+    /* 0xEC */ BSP *pbsp;
+    /* 0xF0 */ VOLUMEGEOM geom;
+    u8 unknown_0xF8[0x18];
+    /* 0x110 */ QW center;
+    /* 0x120 */ f32 radius;   /* the bounding sphere's, squared */
+};
+
+=======
+    union {
+        struct { s32 cbsp; s32 cnode; s32 cbspBound; BSP *pbsp; };
+        void *bspc[3];
+    };
+    VOLUMEGEOM geom;
+    QW center;
+    f32 radius;   /* the bounding sphere's, squared */
+};
+typedef char check_VOLUME[(sizeof(VOLUMEGEOM) == 0x30 && __builtin_offsetof(VOLUME, geom) == sizeof(XFM) + 0x18 && sizeof(VOLUME) == sizeof(XFM) + 0x70) ? 1 : -1];
+extern "C" const int sly2_host_volume_link = (int)sizeof(VOLUME); /* the blocker, a volume and its entry in SW::dlBsp */
+
+>>>>>>> new
+<<<<<<< old
+    ReadFaceTree(pbis, &pvolume->geom, pvolume->unknown_0xE0);
+=======
+    ReadFaceTree(pbis, &pvolume->geom, pvolume->bspc);
+>>>>>>> new
+<<<<<<< old
+    prequest->cb = cnodeClamped * 12;
+=======
+    prequest->cb = cnodeClamped * (int)(3 * sizeof(BSP *));
+>>>>>>> new
+<<<<<<< old
+void func_00227E20(s32 object) {
+=======
+void func_00227E20(void *object) {
+>>>>>>> new
+<<<<<<< old
+    AppendDlEntry((DL *)&g_sw_dlBsp, (void *)object);
+=======
+    AppendDlEntry((DL *)&g_sw_dlBsp, object);
+>>>>>>> new
+<<<<<<< old
+void func_00227E58(s32 object) {
+=======
+void func_00227E58(void *object) {
+>>>>>>> new
+<<<<<<< old
+    RemoveDlEntry((DL *)&g_sw_dlBsp, (void *)object);
+=======
+    RemoveDlEntry((DL *)&g_sw_dlBsp, object);
+>>>>>>> new

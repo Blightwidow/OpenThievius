@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""The game's own printf core (sdk/fun_00235b08.c), built from the staged decompilation, fed by the host argument slots.
+"""The game's own printf core (sdk/_vformat.c), built from the staged decompilation, fed by the host argument slots.
 
 Needs a sly2-decomp checkout (OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-decomp) and clang. A variadic wrapper takes its
 arguments the way staging rewrites the game's own (SLY2_FORMAT_ARGUMENTS, port/sly2/host/varargs.cpp), hands the slots to the
@@ -22,7 +22,7 @@ import link_report  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
-UNITS = ["sdk/fun_00235b08.c", "unsorted/fun_00236820.c"]
+UNITS = ["sdk/_vformat.c", "unsorted/_PutcStringBuffer.c"]
 
 PROGRAM = r"""
 #include <stdio.h>
@@ -30,8 +30,8 @@ PROGRAM = r"""
 #include "sly2_host_varargs.h"
 
 typedef int (*PutCharacter)(void *, unsigned *, int);
-extern "C" int func_00235B08(PutCharacter, void *, unsigned, const char *, char *);
-extern "C" int func_00236820(char **, int *, int);
+extern "C" int _vformat(PutCharacter, void *, unsigned, const char *, char *);
+extern "C" int _PutcStringBuffer(char **, int *, int);
 // the float formatter is not matched yet; the cases below use no floating point
 extern "C" int func_00235930(PutCharacter, void *, unsigned *, double) { return 0; }
 
@@ -39,7 +39,7 @@ extern "C" int func_00235930(PutCharacter, void *, unsigned *, double) { return 
 static int Format(char *target, int size, const char *format, ...) {
     char *arguments = SLY2_FORMAT_ARGUMENTS(format);
     char *cursor = target;
-    return func_00235B08((PutCharacter)func_00236820, &cursor, size, format, arguments);
+    return _vformat((PutCharacter)_PutcStringBuffer, &cursor, size, format, arguments);
 }
 
 #define CASE(...) do { \

@@ -23,7 +23,7 @@ struct HullMesh {
 struct CLOTH : GEOM {};
 extern QW g_2a2dc0;
 extern QW g_2a2dd0;
-void CloneCloth(CLOTH *source, XF *transform, int added, CLOTH *destination);
+extern "C" void CloneCloth(CLOTH *source, XF *transform, int added, CLOTH *destination);
 extern "C" {
 void RemoveSoGeomsFromOxa(SO *);
 void AddSoGeomsToOxa(SO *);

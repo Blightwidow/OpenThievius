@@ -82,10 +82,10 @@ static void Device() {
     }
 }
 static int DisableWhileAnotherIsRaised(int) {
-    int was_enabled = func_00239450();
+    int was_enabled = DIntr();
     std::thread([] { sly2_host_raise_intc(5); }).join();
     Say("raised with interrupts disabled");
-    if (was_enabled) func_002394A0();
+    if (was_enabled) EIntr();
     return 1;
 }
 static void SignalAfter(void *argument) { Say((const char *)argument); SignalSema(semaphore); Say("signalled"); }
@@ -217,14 +217,14 @@ int main(int argc, char **argv) {
         semaphore = MakeSemaphore(0, 4);
         AddIntcHandler(5, Handler, 0);
         EnableIntc(5);
-        int outer = func_00239450();
-        int inner = func_00239450();
+        int outer = DIntr();
+        int inner = DIntr();
         printf("outer %d inner %d\n", outer, inner);
         sly2_host_raise_intc(5);
         Say("raised while disabled");
-        if (inner) func_002394A0();
+        if (inner) EIntr();
         Say("inner restore skipped");
-        int before = func_002394A0();
+        int before = EIntr();
         printf("enable returned %d\n", before);
     } else if (!strcmp(scenario, "interrupt_as_the_last_thread_blocks")) {
         semaphore = MakeSemaphore(0, 1);
@@ -252,16 +252,16 @@ int main(int argc, char **argv) {
         WaitSema(other_semaphore);
         Say("main woke");
     } else if (!strcmp(scenario, "enable_when_enabled")) {
-        printf("enable returned %d\n", func_002394A0());
+        printf("enable returned %d\n", EIntr());
     } else if (!strcmp(scenario, "critical_section_preempts_on_enable")) {
         semaphore = MakeSemaphore(0, 4);
         AddIntcHandler(5, Handler, 0);
         EnableIntc(5);
         StartThread(Make(WaitThenSay, 10), (void *)"woken once interrupts were enabled");
-        func_00239450();
+        DIntr();
         sly2_host_raise_intc(5);
         Say("disabled, handler pending");
-        func_002394A0();
+        EIntr();
         Say("after enable");
     } else if (!strcmp(scenario, "delay")) {
         done = MakeSemaphore(0, 4);
@@ -277,32 +277,32 @@ int main(int argc, char **argv) {
         WaitSema(done);
         Say("main resumed");
     } else if (!strcmp(scenario, "delay_with_interrupts_off")) {
-        func_00239450();
+        DIntr();
         printf("result %08x\n", (unsigned)func_00235518(1000));
     } else if (!strcmp(scenario, "wrappers_disable_what_they_name")) {
         semaphore = MakeSemaphore(0, 4);
         AddIntcHandler(5, Handler, 0);
         EnableIntc(5);
         sly2_host_raise_intc(5);
-        printf("disable returned %d\n", func_00235110(5));
+        printf("disable returned %d\n", DisableIntcSafe(5));
         sly2_host_raise_intc(5);
         Say("nothing after DisableIntc");
         AddDmacHandler(3, Handler, 0);
         EnableDmac(3);
-        func_002351E0(3);
+        DisableDmac(3);
         sly2_host_raise_dmac(3);
         Say("nothing after DisableDmac");
-        printf("interrupts were on again %d\n", func_002394A0());
+        printf("interrupts were on again %d\n", EIntr());
     } else if (!strcmp(scenario, "kernel_and_cache_routines_do_nothing")) {
         char buffer[256];
         func_00234F48(buffer, buffer + 64);
         func_00235078(buffer, buffer + 64);
-        func_00234EA0(buffer, buffer + 64);
+        _sceSDC(buffer, buffer + 64);
         func_0023B170(buffer, sizeof buffer);
         func_00239728(0x80074000u, buffer, 0x40);
         func_00239910(0x80076000u, buffer, 0x40);
         func_0023B228(0x80075000u, buffer, 0x40);
-        func_0023B3A8();
+        InitTLB32MB();
         func_00239A40(0xB0001000u, 1);
         Say("returned");
     } else if (!strcmp(scenario, "sif_without_an_iop")) {

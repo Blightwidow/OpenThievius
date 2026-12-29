@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of geom/buffered_stream.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void ReadBufferedStreamBytes(BufferedStream *stream, int byteCount, void *destination) {
+    ReadBufferedStreamData_117968(stream, byteCount, destination);
+=======
+s32 ReadBufferedStreamBytes(BufferedStream *stream, int byteCount, void *destination) {
+    return ReadBufferedStreamData_117968(stream, byteCount, destination);
+>>>>>>> new
+<<<<<<< old
+s32 ReadBufferedStreamBytes_118420(void *, s32, s32);
+=======
+s32 ReadBufferedStreamBytes_118420(void *, int, void *);
+>>>>>>> new
+<<<<<<< old
+    new (stream) BufferedMemoryStream;
+=======
+    new (stream) BufferedMemoryStream();
+>>>>>>> new

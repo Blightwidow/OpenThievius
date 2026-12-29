@@ -1,0 +1,102 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_167320/LoadGlobsetBndTreeFromBrx_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void LoadGlobsetBndTreeFromBrx(GLOBSET *pglobset, BufferedStream *pbis)
+=======
+static void LoadGlobsetBndTreeFromBrxRetailLayout(GLOBSET *pglobset, BufferedStream *pbis)
+>>>>>>> new
+<<<<<<< old
+extern "C" void LoadGlobDuplicatesFromBrx(void *pglobset, GLOBREC *pglob, GLOBINFO *pglobi, SUBGLOB *psubglob, int cinstance, int csubglob, int acsm, int aasm, BufferedStream *pbis) {
+=======
+static void func_001699E8RetailLayout(void *pglobset, GLOBREC *pglob, GLOBINFO *pglobi, SUBGLOB *psubglob, int cinstance, int csubglob, int acsm, int aasm, BufferedStream *pbis) {
+>>>>>>> new
+<<<<<<< old
+    char vifs[0x30];
+=======
+    char vifs[0x40] __attribute__((aligned(8)));
+>>>>>>> new
+<<<<<<< old
+extern "C" void LoadGlobDuplicatesFromBrx_16CAA0(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int, int, int, BufferedStream *);
+=======
+extern "C" void LoadGlobDuplicatesFromBrx_16CAA0(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int, int *, void *, BufferedStream *);
+>>>>>>> new
+<<<<<<< old
+    PASSDESC *punpack;
+    int qwTo;
+    int iweight = 0;
+=======
+    PASSDESC *punpack;
+    void *qwTo;
+    int iweight = 0;
+>>>>>>> new
+<<<<<<< old
+extern "C" f32 func_002599E8(struct VECTOR *pvector);
+
+extern "C" void LoadGlobDuplicatesFromBrx(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int, int, int, BufferedStream *);
+
+/* writes a stream position into an unpacked vertex, whose fourth word the caller sets */
+=======
+extern "C" f32 func_002599E8(struct VECTOR *pvector);
+
+extern "C" void LoadGlobDuplicatesFromBrx(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int, int *, void *, BufferedStream *);
+
+/* writes a stream position into an unpacked vertex, whose fourth word the caller sets */
+>>>>>>> new
+<<<<<<< old
+    VECTOR *pvtx;
+    int qwTo;
+    int iweight = 0;
+=======
+    VECTOR *pvtx;
+    void *qwTo;
+    int iweight = 0;
+>>>>>>> new
+<<<<<<< old
+extern "C" void AddDmaRet__4DMAS(DMAS *);
+
+extern "C" void LoadGlobDuplicatesFromBrx(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int, int, int, BufferedStream *);
+
+extern "C" char D_00000738[];
+=======
+extern "C" void AddDmaRet__4DMAS(DMAS *);
+
+extern "C" void LoadGlobDuplicatesFromBrx(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int, int *, void *, BufferedStream *);
+
+extern "C" char D_00000738[];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_000007F0[];
+
+extern s32 g_2deb50;
+
+static inline void *PvAllocSwClearIn(ALLOCREQ *preq, int cb)
+=======
+extern "C" char D_000007F0[];
+
+extern "C" s32 g_2deb50;
+
+static inline void *PvAllocSwClearIn(ALLOCREQ *preq, int cb)
+>>>>>>> new
+<<<<<<< old
+    SKINDESC *pdescOut;
+    int qwTo;
+    int iweight = 0;
+=======
+    SKINDESC *pdescOut;
+    void *qwTo;
+    int iweight = 0;
+>>>>>>> new
+<<<<<<< old
+extern "C" {
+
+extern s32 g_2deb50;
+
+void FrameCopy__static_initialization_and_destruction_0(s32 initialize, s32 priority) {
+=======
+extern "C" {
+
+extern "C" s32 g_2deb50;
+
+void FrameCopy__static_initialization_and_destruction_0(s32 initialize, s32 priority) {
+>>>>>>> new

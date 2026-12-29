@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_100008/NewBlot.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+void *NewBlot(void)
+=======
+
+void *sly2_host_object(void *, unsigned);
+
+void *NewBlot(void)
+>>>>>>> new
+<<<<<<< old
+    return Blot_Construct((struct BLOTVIEW *)__builtin_new(0x110));
+=======
+    void *object = __builtin_new(0x110 * 2);
+    sly2_host_object(object, 0x110 * 2);
+    Blot_Construct((struct BLOTVIEW *)object);
+    return object;
+>>>>>>> new

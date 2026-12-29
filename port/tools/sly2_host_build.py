@@ -26,8 +26,8 @@ import object_cache  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
-UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c",
-         "sdk/fun_00241830.c"]
+UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/_SendDmaChain.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c",
+         "sdk/StopDmaChannel.c"]
 
 RENDERER_SOURCES = [
     "renderer/direct.cpp", "renderer/gl.cpp", "renderer/texture.cpp", "renderer/texture_pack.cpp", "renderer/texture_pool.cpp",
@@ -58,16 +58,16 @@ def available():
     return bool(source_checkout() and shutil.which("clang++") and shutil.which("clang") and sdl3_flags())
 
 
-TABLES = ("DMACHANNEL *D_002C6710[",)  # the DMA channels' register blocks, as staging wrote it into the SDK's data file
+TABLES = ("DMACHANNEL *g_apdmachanRegisters[",)  # the DMA channels' register blocks, as staging wrote it into the SDK's data file
 HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST),
                 ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
 
 
-# The game's draw environments are not separate objects: retail's data places them inside the double buffer's record (B_002DEB80,
+# The game's draw environments are not separate objects: retail's data places them inside the double buffer's record (g_dbuff,
 # sceGsSetDefDBuff's DBuff: two display environments, then each draw environment behind its GIF tag), under names of their own. The
 # decompilation does not define that data yet, so a test whose link closes with placeholders puts those names at their offsets in it.
 GS_DATA_ALIASES = r"""
-extern "C" { alignas(16) unsigned char B_002DEB80[0x1000]; }   // the double buffer's record (the program defines it for the aliases)
+extern "C" { alignas(16) unsigned char g_dbuff[0x1000]; }   // the double buffer's record (the program defines it for the aliases)
 #if defined(__APPLE__)
 #define SLY2_SYMBOL(name) "_" #name
 #else
@@ -75,14 +75,14 @@ extern "C" { alignas(16) unsigned char B_002DEB80[0x1000]; }   // the double buf
 #endif
 #define SLY2_DATA_ALIAS(name, target, offset) \
     __asm__(".globl " SLY2_SYMBOL(name) "\n.set " SLY2_SYMBOL(name) ", " SLY2_SYMBOL(target) "+" #offset)
-SLY2_DATA_ALIAS(B_002DEBD0, B_002DEB80, 0x50);   // the first draw environment's GIF tag
-SLY2_DATA_ALIAS(B_002DEBE0, B_002DEB80, 0x60);   // and the environment itself
-SLY2_DATA_ALIAS(B_002DECC0, B_002DEB80, 0x140);  // the second's GIF tag
-SLY2_DATA_ALIAS(g_2decd0, B_002DEB80, 0x150);    // and the environment
+SLY2_DATA_ALIAS(B_002DEBD0, g_dbuff, 0x50);   // the first draw environment's GIF tag
+SLY2_DATA_ALIAS(B_002DEBE0, g_dbuff, 0x60);   // and the environment itself
+SLY2_DATA_ALIAS(B_002DECC0, g_dbuff, 0x140);  // the second's GIF tag
+SLY2_DATA_ALIAS(g_2decd0, g_dbuff, 0x150);    // and the environment
 """
-GS_DATA_ALIAS_NAMES = {"B_002DEB80", "B_002DEBD0", "B_002DEBE0", "B_002DECC0", "g_2decd0"}
+GS_DATA_ALIAS_NAMES = {"g_dbuff", "B_002DEBD0", "B_002DEBE0", "B_002DECC0", "g_2decd0"}
 
-HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "B_002F6390", "B_002F63A0"} | GS_DATA_ALIAS_NAMES  # heap.cpp; the aliases
+HEAP_DEFINES = {"g_2f6380", "g_2f6384", "g_2f6388", "B_002F638C", "g_2f639c", "g_critsectBackMemory", "g_apbBackMemoryMark"} | GS_DATA_ALIAS_NAMES  # heap.cpp; the aliases
 
 
 def table_unit(staged, prefixes):
@@ -127,12 +127,17 @@ def defined_names(objects):
         return list(pool.map(lambda obj: link_report.read_symbols(nm, obj, sys.platform == "darwin")[0], objects))
 
 
-def compile_renamed(obj, names, build, staged):
+RENAMED = {}  # {object: the names its last compile renamed}: a unit renamed for one reason keeps those names when renamed for another
+
+
+def compile_renamed(obj, requested, build, staged):
     """Compile the unit of `obj` again with each of `names` renamed (-D name=name_<unit>), as static would have done.
     Returns the compiler's error text, or None when the object was rewritten."""
     clang = stage_sly2.width_debt.clang_executable()
     unit, relative = staged_unit(obj, build, staged)
     flags = []
+    names = RENAMED.setdefault(str(obj), {})
+    names.update(dict.fromkeys(requested))
     for name in names:
         base = link_report.mangled_base(name) or name
         flags += ["-D%s=%s_%s" % (base, base, relative.as_posix().replace(".", "_").replace("-", "_"))]
@@ -188,10 +193,10 @@ SW_FIELD = re.compile(r"/\* (0x[0-9A-Fa-f]+) \*/ [^;/{}]*?\b(\w+)(?:\[[^\]]*\])?
 
 
 def world_member_aliases(source, staged, build):
-    """The world's globals that retail names by address (B_003E1A4C is the world's obstacle list, config/us/aliased_globals.tsv) as aliases of the host
+    """The world's globals that retail names by address (g_sw_dlObstacle is the world's obstacle list, config/us/aliased_globals.tsv) as aliases of the host
     world's members: a retail offset into the world is not a host offset (its members are pointer-wide), so each alias is the member that sw.h
     comments at that retail offset, at the offset the host compiler gives it (measured by a probe program). Returns the source of a host module."""
-    rows = [row for row in sly2.read_tsv(source / "config" / "us" / "aliased_globals.tsv") if row["container"] == "B_003DD490"]
+    rows = [row for row in sly2.read_tsv(source / "config" / "us" / "aliased_globals.tsv") if row["container"] == "g_sw"]
     members = {}
     text = (staged / "include" / "sw.h").read_text()
     start = text.index("struct SW ")
@@ -209,7 +214,7 @@ def world_member_aliases(source, staged, build):
     lines = ["// generated by sly2_host_build.world_member_aliases", "#if defined(__APPLE__)", '#define SLY2_LABEL(name) "_" name', "#else",
              "#define SLY2_LABEL(name) name", "#endif"]
     for alias, member in wanted:
-        lines.append('__asm__(".globl " SLY2_LABEL("%s") "\\n.set " SLY2_LABEL("%s") ", " SLY2_LABEL("B_003DD490") "+%s");' % (alias, alias, offsets[member]))
+        lines.append('__asm__(".globl " SLY2_LABEL("%s") "\\n.set " SLY2_LABEL("%s") ", " SLY2_LABEL("g_sw") "+%s");' % (alias, alias, offsets[member]))
     return "\n".join(lines) + "\n", [(alias, int(offsets[member])) for alias, member in wanted], int(offsets["SW_SIZE"])
 
 
@@ -218,45 +223,47 @@ def place_world_aliases(stubs_path, pairs, world_size):
     and its aliases are defined in one object, the stubs: the world gets the size of SW and each alias that would be a zero stub is an
     offset into it. Returns the names placed."""
     lines = Path(stubs_path).read_text().splitlines()
-    if not any(line.startswith("unsigned char B_003DD490[") for line in lines):
+    if not any(line.startswith("unsigned char g_sw[") for line in lines):
         return []
     placed = []
     kept = []
     names = dict(pairs)
     for line in lines:
         match = re.match(r"unsigned char (\w+)\[", line)
-        if match and match.group(1) == "B_003DD490":
-            line = "unsigned char B_003DD490[0x%X] __attribute__((aligned(16)));" % max(0x1000, world_size)
+        if match and match.group(1) == "g_sw":
+            line = "unsigned char g_sw[0x%X] __attribute__((aligned(16)));" % max(0x1000, world_size)
         elif match and match.group(1) in names:
             placed.append(match.group(1))
             continue
         kept.append(line)
     for name in placed:
-        kept.append('__asm__(".globl _%s\\n.set _%s, _B_003DD490+%d");' % (name, name, names[name]))
+        kept.append('__asm__(".globl _%s\\n.set _%s, _g_sw+%d");' % (name, name, names[name]))
     Path(stubs_path).write_text("\n".join(kept) + "\n")
     return placed
 
 
-def unit_errors(clang, staged, unit):
-    """The offsets in a staged unit of the compile errors it holds itself, and whether it compiles at all."""
+def unit_errors(clang, staged, unit, messages=None):
+    """The offsets in a staged unit of the compile errors it holds itself, and whether it compiles at all. `messages` gets the error lines."""
     language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
     done = object_cache.run([clang, "-fsyntax-only", "-w", "-ferror-limit=0", "-fno-exceptions", "-fno-rtti", "-D_FORTIFY_SOURCE=0",
                              "-I", str(staged / "include"), "-I", str(staged / "src"), *language, str(unit)], unit)
     if not done.returncode:
         return [], True
+    if messages is not None:
+        messages.extend(re.findall("^%s:\\d+:\\d+: (?:fatal )?error: .*" % re.escape(str(unit)), done.stderr, re.MULTILINE))
     starts = [0] + [match.end() for match in re.finditer("\n", unit.read_text())]
     return [starts[int(line) - 1] + int(column) - 1
             for line, column in re.findall("^%s:(\\d+):(\\d+): (?:fatal )?error:" % re.escape(str(unit)), done.stderr, re.MULTILINE)], False
 
 
-def leave_out_failing_functions(staged, unit):
+def leave_out_failing_functions(staged, unit, messages=None):
     """The number of functions of a staged unit that a host compiler refuses (a pointer cut to 32 bits, a microprogram) and that were made
     declarations, so the unit's other functions and its globals still build. A unit that fails outside its functions is left as it was."""
     clang = stage_sly2.width_debt.clang_executable()
     original = unit.read_text()
     total = 0
     for _ in range(5):
-        offsets, compiles = unit_errors(clang, staged, unit)
+        offsets, compiles = unit_errors(clang, staged, unit, messages)
         if compiles:
             return total
         text, count = stage_sly2.without_functions_at(unit.read_text(), offsets)
@@ -296,7 +303,10 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     if units == "all":  # every staged unit, the data files too (they define the tables the code reads: no stand-in table unit then)
         units = sorted(str(path.relative_to(staged / "src")) for path in (staged / "src").rglob("*") if path.suffix in (".c", ".cpp"))
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
-        left_out = dict(zip(units, pool.map(lambda unit: leave_out_failing_functions(staged, staged / "src" / unit), units)))
+        messages = {unit: [] for unit in units}
+        left_out = dict(zip(units, pool.map(lambda unit: leave_out_failing_functions(staged, staged / "src" / unit, messages[unit]), units)))
+    (build / "left_out_functions.txt").write_text("".join("%s: %d\n%s" % (unit, count, "".join("    %s\n" % line.split("error: ", 1)[1] for line in messages[unit][:4]))
+                                                        for unit, count in sorted(left_out.items()) if count))
     for unit, count in sorted(left_out.items()):
         if count:
             print("functions that do not compile left out: %d of %s" % (count, unit))

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// func_001BE398 on a host: the set-up of one of the world's two 128 x 128 window targets (AllocSwBuffers calls it for each). The decompilation's
+// InitRogWindow on a host: the set-up of one of the world's two 128 x 128 window targets (AllocSwBuffers calls it for each). The decompilation's
 // draft (nonmatching/rog-path) differs from retail in the arguments of its two DMAS_DetachCopyPermanent calls and writes a pointer into a 4-byte field,
 // so this follows retail's instructions instead: what it computes is the GS's texture word for the target, and two permanent GIF packets, the
 // first drawing the target's strip and the second selecting it.
 //
 // The record's words at 0x10 and 0x14 (and 0x18, 0x1C) are, in retail, the quadword count and the address of each packet; the decompilation's
-// header names the first pair originX and originY. The readers (func_001BE6F0 hands them to AddVifDirect) use the address as a DMA tag address, so a
+// header names the first pair originX and originY. The readers (RenderRogWindow hands them to AddVifDirect) use the address as a DMA tag address, so a
 // host stores the packet's DMA address (dma_address.h) in the 4-byte field, as a tag holds it.
 
 #include <cstdint>
@@ -15,9 +15,10 @@
 #include "rogwindow.h"
 #include "zpr.h"
 
+int NLog2(unsigned value);
+
 extern "C" {
 int AllocZpr(ZPR* zpr, int count);
-int NLog2__FUi(unsigned value);
 void AllocStatic__4DMASiP2QW(DMAS* dmas, int count, QW* buffer);
 void PackAD__4GIFSll(GIFS* gifs, s64 address, s64 data);
 void AddGifXyzEntry(GIFS* gifs, int x, int y, s64 z);
@@ -44,7 +45,7 @@ void DetachPacket(GIFS* gifs, char* record, int offset) {
 
 }  // namespace
 
-extern "C" void func_001BE398(ROGWINDOW* window, ZPR* pool) {
+extern "C" void InitRogWindow(ROGWINDOW* window, ZPR* pool) {
     char* record = reinterpret_cast<char*>(window);
     int* width = reinterpret_cast<int*>(record);
     int* height = reinterpret_cast<int*>(record + 4);
@@ -57,9 +58,9 @@ extern "C" void func_001BE398(ROGWINDOW* window, ZPR* pool) {
     word = (word & static_cast<int64_t>(0xFFFFFFFFFFF03FFFULL)) | 0x8000;
     word &= static_cast<int64_t>(0xFFFFFFFFFC0FFFFFULL);
     *texture = word;
-    word = (word & static_cast<int64_t>(0xFFFFFFFFC3FFFFFFULL)) | (static_cast<int64_t>(NLog2__FUi(*width) & 0xF) << 26);
+    word = (word & static_cast<int64_t>(0xFFFFFFFFC3FFFFFFULL)) | (static_cast<int64_t>(NLog2(*width) & 0xF) << 26);
     *texture = word;
-    word = (word & ~(0xFLL << 30)) | (static_cast<int64_t>(NLog2__FUi(*height) & 0xF) << 30) | (0x8000LL << 19);
+    word = (word & ~(0xFLL << 30)) | (static_cast<int64_t>(NLog2(*height) & 0xF) << 30) | (0x8000LL << 19);
     *texture = word;
     // the pool's word 8 is the end of its blocks (InitZpr's third argument, an integer retail's header types as a pointer)
     const int poolEnd = static_cast<int>(reinterpret_cast<intptr_t>(pool->field_0x8));

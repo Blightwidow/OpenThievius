@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of brx/LoadOptionsFromBrx__FPvP14BufferedStream.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern EOPID D_002AC880[];
+=======
+extern EOPID *g_host_option_table[];
+>>>>>>> new
+<<<<<<< old
+        EOPID *peopid = &D_002AC880[ieopid];
+=======
+        EOPID *peopid = g_host_option_table[ieopid];
+>>>>>>> new

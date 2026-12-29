@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so-sm/so_sm_1f77c0.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        req.cb = 0x70;
+=======
+        req.cb = sizeof(LINK);
+>>>>>>> new

@@ -1,0 +1,11 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_154180/NNextSensorState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct CLIPEDGE { char data[0x180]; };
+struct BSPVOLUMEVIEW { u8 unknown_0x0[0xEC]; void *pclip; u8 unknown_0xF0[0x130 - 0xF0]; BSPVOLUMEVIEW *pnext; };
+=======
+struct CLIPEDGE { QW data[4 * 8]; }; /* a host's four LSG (0x80 bytes each) */
+#include "xfm.h"
+struct BSPVOLUMEVIEW { u8 unknown_0x0[sizeof(XFM) + 0x10]; void *pclip; u8 unknown_0xF0[0x58]; BSPVOLUMEVIEW *pnext; };
+>>>>>>> new

@@ -858,7 +858,6 @@ int DisableIntc(int cause) { return set_enabled(Domain::Intc, cause, false); }
 int AddDmacHandler(int channel, int (*handler)(int), int) { return add_handler(Domain::Dmac, channel, handler); }
 int RemoveDmacHandler(int channel, int handler) { return remove_handler(Domain::Dmac, channel, handler); }
 int EnableDmac(int channel) { return set_enabled(Domain::Dmac, channel, true); }
-int DisableDmac(int channel) { return set_enabled(Domain::Dmac, channel, false); }
 
 // The EE's Count register (294.912 MHz); the game's own TickReadCount(CLOCK *) reads it through ReadCountRegister (host ps2inline.h).
 uint64_t sly2_host_count_register(void) {
@@ -890,50 +889,51 @@ int func_00235518(int microseconds) {
 }
 
 // The SDK's interrupt-guarded wrappers of the raw syscalls: disable interrupts if they were enabled, make the call, and
-// restore. Retail's names are addresses; they pass their one argument to _DisableIntc and _DisableDmac.
-int func_00235110(int cause) {
-    const int was_enabled = func_00239450();
+// restore. Retail's names are addresses; DisableDmac is the only name the game has for its
+// channel call, and DisableIntcSafe passes its argument to DisableIntc.
+int DisableIntcSafe(int cause) {
+    const int was_enabled = DIntr();
     const int result = DisableIntc(cause);
     if (was_enabled) {
-        func_002394A0();
+        EIntr();
     }
     return result;
 }
 
-int func_002351E0(int channel) {
-    const int was_enabled = func_00239450();
-    const int result = DisableDmac(channel);
+int DisableDmac(int channel) {
+    const int was_enabled = DIntr();
+    const int result = set_enabled(Domain::Dmac, channel, false);
     if (was_enabled) {
-        func_002394A0();
+        EIntr();
     }
     return result;
 }
 
 // Cache and kernel-memory routines of the SDK. A host has coherent caches and no kernel to patch, so each does nothing.
 // func_00234F48 and func_00235078 round a start and an end down to 64-byte lines and write back or invalidate the data cache
-// between them under func_00239450 and func_002394A0 (through func_00234EA0 and func_00234FD0); func_0023B170 writes back and
+// between them under DIntr and EIntr (through _sceSDC and _sceIDC); func_0023B170 writes back and
 // invalidates a buffer given as a start and a size (`cache` over 64-byte lines).
-void func_00234EA0(void*, void*) {}
+void _sceSDC(void*, void*) {}
 void func_00234F48(void*, void*) {}
 void func_00235078(void*, void*) {}
 void func_0023B170(void*, int) {}
 
 // func_00239728, func_00239910 and func_0023B228 copy a block of code into kernel memory (a destination in 0x80000000 and up,
-// a source, a size) to patch the PS2 kernel, and func_0023B3A8 sets up its TLB; func_00239A40 writes a word to an
+// a source, a size) to patch the PS2 kernel, and InitTLB32MB sets up its TLB; func_00239A40 writes a word to an
 // uncached address (the EE timer registers) at error level. None means anything on a host. func_00239598, which searches
 // kernel memory for code, is not defined: its callers loop until two searches agree, which only the kernel's layout makes happen.
 void func_00239728(unsigned, void*, int) {}
 void func_00239910(unsigned, void*, int) {}
 void func_0023B228(unsigned, void*, int) {}
-void func_0023B3A8(void) {}
+void InitTLB32MB(void) {}
 void func_00239A40(unsigned, int) {}
 
-// Retail's address-named pair that brackets a critical section: `was = func_00239450(); ...; if (was) func_002394A0();`
+// Retail's address-named pair that brackets a critical section: `was = DIntr(); ...; if (was) EIntr();`
 // (26 sources). The first reads the status register's interrupt-enable bit, disables interrupts, and returns 1 when
 // they were enabled; the second reads the bit, enables interrupts and returns 1 when they were enabled. The
 // decompilation names neither yet.
 // A handler may call them on a host thread that is no guest thread, which must not become one.
-int func_00239450(void) {
+int DIntr(void) {
     Lock lock(g_mutex);
     if (!t_in_interrupt) {
         current(lock);
@@ -943,7 +943,7 @@ int func_00239450(void) {
     return was_enabled ? 1 : 0;
 }
 
-int func_002394A0(void) {
+int EIntr(void) {
     Lock lock(g_mutex);
     const bool was_enabled = g_interrupts_enabled;
     if (t_in_interrupt) {

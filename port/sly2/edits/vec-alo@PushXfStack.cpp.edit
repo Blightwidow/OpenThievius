@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of vec-alo/PushXfStack.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern int g_apxfStack[];
+extern "C" void PushXfStack(int pxf)
+=======
+extern void *g_apxfStack[];
+extern "C" void PushXfStack(void *pxf)
+>>>>>>> new

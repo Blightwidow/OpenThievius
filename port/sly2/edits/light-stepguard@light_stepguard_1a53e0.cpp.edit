@@ -1,0 +1,26 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of light-stepguard/light_stepguard_1a53e0.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    RemoveSwRoot((SW *)(pdlRootNext - 0x2C), (DLE *)lo->proot);
+    FreeSlotheapPv((SLOTHEAP *)(pdlRootNext + 0x3960), (void *)lo->proot);
+=======
+    RemoveSwRoot((SW *)&g_sw, (DLE *)lo->proot);
+    FreeSlotheapPv(&((SW *)&g_sw)->slotheapRoot, (void *)lo->proot);
+>>>>>>> new
+<<<<<<< old
+    CopyAb__FPvT0Ui((char *)plo + sizeof(LO), (char *)ploBase + sizeof(LO), pcls->cb - sizeof(LO));
+=======
+    enum { kLoEnd = __builtin_offsetof(LO, unknown_0x44) + 0xC };
+    CopyAb__FPvT0Ui((char *)plo + kLoEnd, (char *)ploBase + kLoEnd, pcls->cb * 2 - kLoEnd);
+>>>>>>> new
+<<<<<<< old
+extern "C" MATRIX4 InvertMatrix4Affine_1A71B0(MATRIX4 *);
+=======
+extern "C" MATRIX4 InvertMatrix4AffineByValue(MATRIX4 *);
+>>>>>>> new
+<<<<<<< old
+        matCur = c1A71B0__ml__FRC7MATRIX4T0(InvertMatrix4Affine_1A71B0(paloTo->PmatWorld()), matCur);
+=======
+        matCur = c1A71B0__ml__FRC7MATRIX4T0(InvertMatrix4AffineByValue(paloTo->PmatWorld()), matCur);
+>>>>>>> new

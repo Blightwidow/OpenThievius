@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of steprun-stream/CancelJumper.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+extern "C" s32 FJumperDone(struct JUMPER *pjumper);
+=======
+#include "types.h"
+#include "guard.h"
+extern "C" s32 FJumperDone(struct JUMPER *pjumper);
+>>>>>>> new
+<<<<<<< old
+        ApplyAsegToHandle(0, 0, 0.0f, 1.0f, 0, (ASEGA **)(pjumper + 0x38));
+=======
+        ApplyAsegToHandle(0, 0, 0.0f, 1.0f, 0, &((JUMPER *)pjumper)->pasega);
+>>>>>>> new

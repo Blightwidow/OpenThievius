@@ -17,7 +17,7 @@ extern "C" void ReadCdDirect__FUiUiPv(unsigned lsn, unsigned csec, void* buffer,
 
 // The load request reads the level into one 0xD8000-byte region at 0x2F7980 (ExecuteSwLoadRequest: BufferedStream_ConstructFromBuffer(&stream, 0xD8000,
 // B_002F7980, 0)). Retail's data names buffers inside it under symbols of their own, B_00303980 (the MPEG decoder's frame buffers, 0xC000 in) and
-// B_003B3980 (0xBC000 in), so they are the same memory here, not placeholders of 0x1000 bytes that the read would run over.
+// g_adrawentry (0xBC000 in), so they are the same memory here, not placeholders of 0x1000 bytes that the read would run over.
 extern "C" {
 alignas(64) unsigned char B_002F7980[0xD8000];
 }
@@ -29,18 +29,18 @@ alignas(64) unsigned char B_002F7980[0xD8000];
 #define SLY2_DATA_ALIAS(name, target, offset) \
     __asm__(".globl " SLY2_SYMBOL(name) "\n.set " SLY2_SYMBOL(name) ", " SLY2_SYMBOL(target) "+" #offset)
 SLY2_DATA_ALIAS(B_00303980, B_002F7980, 0xC000);
-SLY2_DATA_ALIAS(B_003B3980, B_002F7980, 0xBC000);
+SLY2_DATA_ALIAS(g_adrawentry, B_002F7980, 0xBC000);
 
 // The loading screen's frame buffers (SetFrameBufferMode case 2): both frames' GIF buffers (0x1800 each) and VIF buffers (0x800 each) in 0x4000 bytes from
-// 0x3CF980, up to the next symbol, B_003D3980. A placeholder of 0x1000 bytes would be written over into the symbols after it (the logo's part table).
+// 0x3CF980, up to the next symbol, g_bufmode. A placeholder of 0x1000 bytes would be written over into the symbols after it (the logo's part table).
 extern "C" {
 alignas(64) unsigned char B_003CF980[0x4000];
 }
 
 // The file stream's virtuals: retail's table has BufferedFileStream_Pump in slot 1 and BufferedFileStream_Close in slot 2 (the staged bislayout.h declares the
 // overrides). They call the decompilation's own functions.
-void BufferedFileStream_Pump(BufferedFileStream* stream);
-void BufferedFileStream_Close(BufferedFileStream* stream);
+extern "C" void BufferedFileStream_Pump(BufferedFileStream* stream);
+extern "C" void BufferedFileStream_Close(BufferedFileStream* stream);
 void BufferedFileStream::Refill() { BufferedFileStream_Pump(this); }
 void BufferedFileStream::Close() { BufferedFileStream_Close(this); }
 
@@ -53,15 +53,15 @@ int ChunkOf(int quotient) { return quotient > 0x8000 ? (quotient & -0x8000) : (q
 void PumpCd__14BufferedStream(void* object) {
     BufferedFileStream* stream = static_cast<BufferedFileStream*>(object);
     // the cd read's fields, by their retail offsets (bislayout.h names the ones the other functions use)
-    int& done = stream->field_0x40;
-    int& request = stream->field_0x44;
-    int& remaining = stream->field_0x48;
-    int& base = stream->field_0x4C;
-    int& lsn = stream->field_0x50;
-    int& count = stream->field_0x54;
-    int& filled = stream->field_0x58;
-    int& current = stream->field_0x5C;
-    int& next = stream->field_0x60;
+    int& done = stream->cbArrived;
+    int& request = stream->cbRequested;
+    int& remaining = stream->cbLeft;
+    int& base = stream->ibRetry;
+    int& lsn = stream->lsn;
+    int& count = stream->cslot;
+    int& filled = stream->cslotFilled;
+    int& current = stream->islotRead;
+    int& next = stream->islotFill;
     const sptr buffer = stream->pbBuffer;
 
     sptr position = reinterpret_cast<sptr>(stream->next) + stream->nextCount;  // past what the reader used

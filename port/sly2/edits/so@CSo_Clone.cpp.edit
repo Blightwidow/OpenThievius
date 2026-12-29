@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so/CSo_Clone.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#define XFCHAIN_BYTES 0xE0 // what is copied for one XFCHAIN
+=======
+#define XFCHAIN_BYTES (0xE0 + 4 * ((int)sizeof(void *) - 4)) // what is copied for one XFCHAIN
+>>>>>>> new

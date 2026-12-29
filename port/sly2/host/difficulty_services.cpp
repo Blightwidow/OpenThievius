@@ -39,10 +39,9 @@ struct SUCKER {
 };
 
 extern "C" {
-extern unsigned int D_002BDC00[];  // the parameters
+extern SW g_sw;
+extern unsigned int g_adiffparams[];  // the parameters
 void AddSuck(void* difficulty, float step);
-CRef RefGetGameSaveValue(void* path, SAVEDATA* data);
-extern SW B_003DD490;
 }
 SAVEPATH* PsavepathNew(const char* first, ...);
 
@@ -55,7 +54,7 @@ constexpr int kEventJobEnded = 34;
 constexpr int kEventTaskState = 37;
 
 void Store(void* path, const CRef& value) {
-    CRef result = RefSetGameSaveValue(static_cast<SAVEPATH*>(path), value, &B_003D4A60);
+    CRef result = RefSetGameSaveValue(static_cast<SAVEPATH*>(path), value, &g_savedata);
     (void)result;
 }
 
@@ -64,14 +63,14 @@ void Store(void* path, const CRef& value) {
 extern "C" void OnDifficultyEvent(DIFFICULTY* difficulty, int event, void* argument) {
     switch (event) {
         case kEventGameLoaded:
-            difficulty->pparams = reinterpret_cast<DIFFPARAMS*>(D_002BDC00);
+            difficulty->pparams = reinterpret_cast<DIFFPARAMS*>(g_adiffparams);
             difficulty->path0 = PsavepathNew("suck_history", "mission_0", 0);
             difficulty->path1 = PsavepathNew("suck_history", "mission_1", 0);
             difficulty->path2 = PsavepathNew("suck_history", "mission_2", 0);
             break;
         case kEventJobEnded: {
-            Store(difficulty->path0, RefGetGameSaveValue(difficulty->path1, &B_003D4A60));
-            Store(difficulty->path1, RefGetGameSaveValue(difficulty->path2, &B_003D4A60));
+            Store(difficulty->path0, RefGetGameSaveValue(static_cast<SAVEPATH*>(difficulty->path1), &g_savedata));
+            Store(difficulty->path1, RefGetGameSaveValue(static_cast<SAVEPATH*>(difficulty->path2), &g_savedata));
             CRef suck(0, TAGK_F32);
             suck.m_tag.m_g = *static_cast<SUCKER*>(argument)->psuck;
             Store(difficulty->path2, suck);
@@ -79,7 +78,7 @@ extern "C" void OnDifficultyEvent(DIFFICULTY* difficulty, int event, void* argum
         }
         case kEventTaskState: {
             TASK* task = static_cast<TASK*>(argument);
-            if (static_cast<void*>(B_003DD490.pjobCurrent) == static_cast<void*>(task->job) && task->state == 2 && task->cComplete == 1)
+            if (static_cast<void*>(g_sw.pjobCurrent) == static_cast<void*>(task->job) && task->state == 2 && task->cComplete == 1)
                 AddSuck(difficulty, difficulty->pparams->tickStep);
             break;
         }

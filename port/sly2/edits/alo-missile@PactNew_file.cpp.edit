@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of alo-missile/PactNew_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+ACT *PactClone(ACT *pactSource, s32 arg0, s32 arg1) {
+=======
+ACT *PactClone(ACT *pactSource, void *arg0, void *arg1) {
+>>>>>>> new
+<<<<<<< old
+    pentry->fn((char *)pact + pentry->delta, pactSource, arg0, arg1);
+=======
+    /* host: the two arguments are the object and the transform, as wide as pointers */
+    ((void (*)(void *, ACT *, void *, void *))pentry->fn)((char *)pact + pentry->delta, pactSource, arg0, arg1);
+>>>>>>> new

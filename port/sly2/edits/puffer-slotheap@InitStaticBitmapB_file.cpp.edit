@@ -1,0 +1,37 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of puffer-slotheap/InitStaticBitmapB_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#define SLOTHEAP_INIT(cls, users, heap, slotSize, slotCount) struct cls { cls() { if (++users == 1) CreateSlotheapSwAlign((SLOTHEAP *)&heap, slotSize, slotCount, NODE_HEAP_ALIGNMENT); } }; static cls s_##cls;
+=======
+>>>>>>> new
+<<<<<<< old
+PALH B_002DD548(RO_0029A8C0);
+BMPH B_002DD568(RO_002A28D0);
+SLOTHEAP_INIT(SH0, g_cinitSlotheapPair, g_slotheapPair, PAIR_SIZE, 0x2000)
+SLOTHEAP_INIT(SH1, g_cinitSlotheapVarb, g_slotheapVarb, VARB_SIZE, 0x800)
+SLOTHEAP_INIT(SH2, g_cinitSlotheapFrame, g_slotheapFrame, FRAME_SIZE, 0x200)
+SLOTHEAP_INIT(SH3, g_cinitSlotheapProc, g_slotheapProc, PROC_SIZE, 0x800)
+SLOTHEAP_INIT(SH4, g_cinitSlotheapSidebag, g_slotheapSidebag, SIDEBAG_SIZE, 0xC8)
+SLOTHEAP_INIT(SH5, g_cinitSlotheapMethod, g_slotheapMethod, METHOD_SIZE, 0x100)
+
+=======
+/* Retail builds these from the constructor list. A host's own static initialisation would run them before the host services are
+   up, so they are the list entry's function instead. */
+#include <new>
+extern "C" char B_002DD548[sizeof(PALH)], B_002DD568[sizeof(BMPH)];
+char B_002DD548[sizeof(PALH)];
+char B_002DD568[sizeof(BMPH)];
+#define SLOTHEAP_INIT(users, heap, slotSize, slotCount) \
+    if (++users == 1) CreateSlotheapSwAlign((SLOTHEAP *)&heap, slotSize, slotCount, NODE_HEAP_ALIGNMENT);
+extern "C" void InitStaticBitmapB_thunk(void) {
+    new (B_002DD548) PALH(RO_0029A8C0);
+    new (B_002DD568) BMPH(RO_002A28D0);
+    SLOTHEAP_INIT(g_cinitSlotheapPair, g_slotheapPair, PAIR_SIZE, 0x2000)
+    SLOTHEAP_INIT(g_cinitSlotheapVarb, g_slotheapVarb, VARB_SIZE, 0x800)
+    SLOTHEAP_INIT(g_cinitSlotheapFrame, g_slotheapFrame, FRAME_SIZE, 0x200)
+    SLOTHEAP_INIT(g_cinitSlotheapProc, g_slotheapProc, PROC_SIZE, 0x800)
+    SLOTHEAP_INIT(g_cinitSlotheapSidebag, g_slotheapSidebag, SIDEBAG_SIZE, 0xC8)
+    SLOTHEAP_INIT(g_cinitSlotheapMethod, g_slotheapMethod, METHOD_SIZE, 0x100)
+}
+>>>>>>> new

@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1ed1a8/new_1ed1a8_1ed3a8.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        g_apidTableB[index] = (int)entry;
+=======
+        g_apidTableB[index] = entry;
+>>>>>>> new
+<<<<<<< old
+        goto next;
+    g_apidTableB[index] = (int)entry;
+}
+=======
+        goto next;
+    g_apidTableB[index] = entry;
+}
+>>>>>>> new

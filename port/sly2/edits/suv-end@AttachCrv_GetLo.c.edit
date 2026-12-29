@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of suv-end/AttachCrv_GetLo.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 AttachCrv_GetLo(s32 arg0) {
+=======
+void *AttachCrv_GetLo(void *arg0) {
+>>>>>>> new

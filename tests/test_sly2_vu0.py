@@ -23,7 +23,7 @@ PROGRAM = r"""
 #include <math.h>
 extern "C" int strcmp(const char*, const char*);
 
-SW B_003DD490;
+SW g_sw;
 LM g_2bbb60;
 extern "C" void func_0022FA20(ALO*) {}  // the game's C, outside this program
 extern "C" float GLimitLm__FP2LMf(LM*, float value) { return value; }

@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_13f888/new_13f888_144638.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void func_00144638(s32 *destination, s32 value) {
+=======
+extern "C" void func_00144638(void **destination, void *value) {
+>>>>>>> new
+<<<<<<< old
+struct JTVJOY { JT *jt; u8 unknown_0x4[0x10 - 4]; QW posAnchor; float distanceAnchor; float tCheck; int fWarping; };
+=======
+struct JTVJOY {
+    /* 0x0 */ JT *jt;
+    /* 0x10 */ QW posAnchor;
+    /* 0x20 */ float distanceAnchor;
+    /* 0x24 */ float tCheck;
+    /* 0x28 */ int fWarping;
+};
+>>>>>>> new

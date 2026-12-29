@@ -1,0 +1,34 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/jmp.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct LANDING { LO *plo; s32 field_0x4; s32 field_0x8; };
+=======
+/* a safe point (safept.h SAFEPT, jp-stepzap's SP), as the jump keeps the one it lands on */
+struct LANDING {
+    /* 0x0 */ LO *plo;
+    /* 0x4 */ void *field_0x4;
+    /* 0x8 */ void *field_0x8;
+    /* 0xC */ f32 tStamp;
+    /* 0x10 */ QW pos;
+};
+>>>>>>> new
+<<<<<<< old
+    /* 0xBC */ s32 field_0xBC; /* GAdjustJtLandingScore adds a bonus to the landing equal to it; SetJmpBodyState clears it in state -1 */
+=======
+    /* 0xBC */ sptr field_0xBC; /* GAdjustJtLandingScore adds a bonus to the landing equal to it; SetJmpBodyState clears it in state -1 */
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x160[0x164 - 0x160];
+=======
+    /* 0x160 */ struct LO *ploRide; /* the object the player rides: StartJmpDirectionAseg adds its velocity */
+>>>>>>> new
+<<<<<<< old
+    /* 0x16C */ s32 field_0x16C;
+=======
+    /* 0x16C */ struct TN *field_0x16C;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x1DC[0x1F0 - 0x1DC];
+=======
+>>>>>>> new

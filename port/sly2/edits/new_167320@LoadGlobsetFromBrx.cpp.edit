@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_167320/LoadGlobsetFromBrx.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    pglobset->apsaa = (SAA **)PvAllocSwClear(pglobset->cpsaa * 4);
+=======
+    pglobset->apsaa = (SAA **)PvAllocSwClear(pglobset->cpsaa * (int)sizeof(SAA *));
+>>>>>>> new
+<<<<<<< old
+    pglobset->aglobi = (GLOBENTRY *)PvAllocSwClear(pglobset->cglob * sizeof(GLOBINFO));
+=======
+    pglobset->aglobi = (GLOBENTRY *)PvAllocSwClear(pglobset->cglob * sizeof(GLOBENTRY));
+>>>>>>> new

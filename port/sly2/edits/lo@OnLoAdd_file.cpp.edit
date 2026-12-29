@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of lo/OnLoAdd_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        s32 n;
+=======
+        sptr n; /* host: a script value's payload is as wide as a pointer, at the second word */
+>>>>>>> new
+<<<<<<< old
+extern "C" void PostScriptMessage(CFrame **pobject, unsigned oid, s32 fQueue, int cArg, void *pvArgs, CREFWORDS *prefResult)
+=======
+extern "C" void PostScriptMessage(BASIC *pobject, unsigned oid, s32 fQueue, int cArg, void *pvArgs, CREFWORDS *prefResult)
+>>>>>>> new
+<<<<<<< old
+    CFrame *pframe = *pobject;
+=======
+    CFrame *pframe = pobject->pframe;
+>>>>>>> new
+<<<<<<< old
+        EvalScriptCall_1331F8(pobject, ppairCall, *pobject, prefResult);
+=======
+        EvalScriptCall_1331F8(pobject, ppairCall, pframe, prefResult);
+>>>>>>> new

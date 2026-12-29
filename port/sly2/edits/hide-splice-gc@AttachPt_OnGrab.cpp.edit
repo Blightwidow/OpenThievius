@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hide-splice-gc/AttachPt_OnGrab.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void AttachPt_OnGrab(LO *self, int ploGrab)
+=======
+extern "C" void AttachPt_OnGrab(LO *self, LO *ploGrab)
+>>>>>>> new

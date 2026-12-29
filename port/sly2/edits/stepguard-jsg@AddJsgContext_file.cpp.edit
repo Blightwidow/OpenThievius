@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of stepguard-jsg/AddJsgContext_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        CFramePtr_Assign((CFrame **)node, 0);
+=======
+        CFramePtr_Assign(&((BASIC *)node)->pframe, 0);
+>>>>>>> new
+<<<<<<< old
+        /* 0x2A words from the node is aploAttach */
+        LO **pplo = (LO **)(iattach * sizeof(LO *) + (u32)pseqnode);
+        pplo += 0x2A;
+        memmove(pplo, (LO **)(iattach * sizeof(LO *) + (u32)pseqnode) + 0x2B, cb);
+=======
+        /* host: the member, not retail's 0x2A words from the node */
+        LO **pplo = &pseqnode->aploAttach[iattach];
+        memmove(pplo, pplo + 1, cb);
+>>>>>>> new

@@ -11,24 +11,25 @@
 #include "sw.h"
 #include "xf.h"
 
+void ConvertHsvToRgb(VECTOR* hsv, VECTOR* rgb);
+
 extern "C" {
-extern SW B_003DD490;
+extern SW g_sw;
 extern LM g_2bbb60;
 float GLimitLm__FP2LMf(LM* lm, float g);
-void ConvertHsvToRgb__FP6VECTORT0(VECTOR* hsv, VECTOR* rgb);
 
 // GreyColor_1ed2d8 (0x1ED2D8, 208 bytes): when SW::field_0x3E38 is set (the load request's bit 0x20: the colour-less mode), a colour becomes grey.
 // The brightness is the dot of the colour with (0.3, 0.6, 0.1) (vmul.xyz, then vadday.x and vmaddz.x add x + y + z into one lane), raised to the power
 // 0.6 (PowF_245b58 with the exponent at 0x2C3698), limited by the game's LM at 0x2BBB60, and ConvertHsvToRgb turns hue 60 (0x2C3690), saturation 0
 // (0x2C3694) and that value into the colour: the three channels all take the value. Its w is untouched. With the field clear it does nothing.
 void GreyColor_1ed2d8(VECTOR* rgb) {
-    if (B_003DD490.field_0x3E38 == 0) return;
+    if (g_sw.field_0x3E38 == 0) return;
     const float brightness = rgb->x * 0.3f + rgb->y * 0.6f + rgb->z * 0.1f;
     VECTOR hsv;
     hsv.x = 60.0f;
     hsv.y = 0.0f;
     hsv.z = GLimitLm__FP2LMf(&g_2bbb60, std::pow(brightness, 0.6f));
-    ConvertHsvToRgb__FP6VECTORT0(&hsv, rgb);
+    ConvertHsvToRgb(&hsv, rgb);
 }
 
 // BuildOrthonormalMatrixY__FP6VECTORT0P7MATRIX3 (0x11B830, 264 bytes): three unit rows, the first along a direction (y), the second perpendicular to it
@@ -284,7 +285,7 @@ extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4* out, const MATRIX4* left, co
 // UpdateAloXfWorld (0x22FAA0): the world matrix of every transform of an object, matWorld = mat x parent's matWorld (the VU0 microprogram at 0x60 is the
 // same product as operator*), in the order of the pool so a parent that is an earlier entry of it is current. A transform with no parent takes the identity
 // (retail's table at 0x2A2D30), and takes the parent's generation when that is newer. The function ends in func_0022FA20, which is C.
-extern "C" void func_0022FA20(ALO* alo);
+extern "C" void func_0022FA20(SO* so);
 extern "C" void UpdateAloXfWorld(SO* object) {
     static MATRIX4 identity;
     for (int row = 0; row < 4; ++row)
@@ -296,7 +297,7 @@ extern "C" void UpdateAloXfWorld(SO* object) {
         Multiply4(&transform->matWorld, &transform->mat, parent != nullptr ? &parent->matWorld : &identity);
         if (parent != nullptr && transform->generation < parent->generation) transform->generation = parent->generation;
     }
-    func_0022FA20(static_cast<ALO*>(object));
+    func_0022FA20(object);
 }
 
 // MatMulMatTransMat (0x11BC00, 136 bytes): out = transpose(first) x second, three rows each (a0 = out, a1 = first, a2 = second; it returns a0). Row k of the

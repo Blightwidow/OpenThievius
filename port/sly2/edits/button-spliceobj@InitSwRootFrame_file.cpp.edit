@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of button-spliceobj/InitSwRootFrame_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        ref.req.cb = 0x10;
+=======
+        ref.req.cb = (int)sizeof(BLOCK);
+>>>>>>> new
+<<<<<<< old
+            request.cb = cEntry * 8;
+=======
+            request.cb = cEntry * (int)sizeof(BLOCKENTRY);
+>>>>>>> new

@@ -1,0 +1,30 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of po-screen/Blot_Construct.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern char g_vtableBlot;
+=======
+extern void *g_vtableBlot[];
+void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+BLOTVIEW *Blot_Construct(BLOTVIEW *blot) {
+    blot->vtable = &g_vtableBlot;
+=======
+BLOTVIEW *Blot_Construct(BLOTVIEW *view) {
+    BLOT *blot = (BLOT *)view; /* host: the class's layout; BLOTVIEW's offsets are retail's */
+    sly2_host_set_vptr_sized(blot, (void *const *)g_vtableBlot, 104);
+>>>>>>> new
+<<<<<<< old
+    unsigned ilabel = 0;
+    blot->field_0x0 = 0;
+    blot->field_0x4 = 0;
+    for (; ilabel < 10; ilabel++)
+=======
+    for (unsigned ilabel = 0; ilabel < 10; ilabel++)
+>>>>>>> new
+<<<<<<< old
+    return blot;
+=======
+    return view;
+>>>>>>> new

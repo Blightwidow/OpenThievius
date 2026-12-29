@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "port" / "tools"))
 import sly2  # noqa: E402
+import sly2_edit_blocks  # noqa: E402
 import stage_sly2  # noqa: E402
 
 TYPES = "#ifndef T\n#define T\ntypedef s32 sptr;\ntypedef u32 uptr;\n#endif\n"
@@ -60,8 +61,10 @@ class ClassTableTest(unittest.TestCase):
         return records
 
     def test_a_parent_record_becomes_an_element_of_the_array(self):
-        text = stage_sly2.class_table_unit(self.records(), ["(void *)D_002BAAE8", "(void *)198", "(void *)199", "(void *)64", "(void *)func_000000C6"])
-        self.assertIn("{&D_002BAAE8[0], 1, 2, 32, (void *(*)(void))func_00000001},", text)
+        text = stage_sly2.class_table_unit(self.records(), ["(void *)g_aclassinfo", "(void *)198", "(void *)199", "(void *)64", "(void *)func_000000C6"],
+                                           names={stage_sly2.CLASS_TABLE_ADDRESS: "g_aclassinfo"},
+                                           addresses={"g_aclassinfo": stage_sly2.CLASS_TABLE_ADDRESS})
+        self.assertIn("{&g_aclassinfo[0], 1, 2, 32, (void *(*)(void))func_00000001},", text)
 
     def test_the_unit_builds_as_cplusplus98(self):
         text = stage_sly2.class_table_unit(self.records(), ["0", "198", "199", "64", "0"])
@@ -76,6 +79,23 @@ class ClassTableTest(unittest.TestCase):
         del records[stage_sly2.CLASS_TABLE_ADDRESS + stage_sly2.CLASS_TABLE_SIZE]
         with self.assertRaises(AssertionError):
             stage_sly2.class_table_unit(records, ["0", "198", "199", "64", "0"])
+
+
+class RenamedSymbolsTest(unittest.TestCase):
+    def test_a_table_the_decompilation_named_counts_as_a_vtable(self):
+        self.assertEqual(stage_sly2.VTABLE_STORE.findall("pobject->pvtbl = g_vtableLight;"), ["g_vtableLight"])
+
+    def test_packed_members_stay_in_the_class(self):
+        body = "struct {\n    s32 kept;\n} __attribute__((packed));\n"
+        self.assertIn("kept", stage_sly2.without_named_members(body))
+
+    def test_members_of_a_named_struct_are_not_the_classes(self):
+        body = "struct {\n    s32 inner;\n} named;\n"
+        self.assertNotIn("inner", stage_sly2.without_named_members(body))
+
+    def test_the_label_of_an_extern_c_declaration_is_not_assembly(self):
+        text = 'extern "C" void LoadGroupMembers(void *, void *) __asm__("LoadGroupMembers");\n'
+        self.assertNotIn("__asm__", stage_sly2.without_asm_labels(text))
 
 
 class ConstructorFactoryTest(unittest.TestCase):
@@ -232,8 +252,8 @@ class HostFactoryTest(unittest.TestCase):
     LENGTHS = {"D_002CE2F8": 100}
 
     def test_vtable_lengths_come_from_the_definitions(self):
-        text = "void *D_002CE2F8[100] = {0, 0};\nvoid *D_002D33A0[104] = {0};\nchar other[3];\n"
-        self.assertEqual(stage_sly2.vtable_lengths([text]), {"D_002CE2F8": 100, "D_002D33A0": 104})
+        text = "void *D_002CE2F8[100] = {0, 0};\nvoid *g_vtableLight[104] = {0};\nchar other[3];\n"
+        self.assertEqual(stage_sly2.vtable_lengths([text]), {"D_002CE2F8": 100, "g_vtableLight": 104})
 
     def test_the_vptr_is_set_from_the_whole_table_after_the_stores(self):
         text, count = stage_sly2.host_factory(self.FACTORY, self.LENGTHS)
@@ -254,14 +274,14 @@ class VariableArgumentsTest(unittest.TestCase):
 
     def test_a_format_variadic_asks_for_format_slots(self):
         text, counts = self.adapt("int f(const char *format, ...) {\n    char *args = (char *)__builtin_next_arg(format) - 56;\n"
-                                  "    return func_00235B08(0, 0, 0, format, args);\n}\n")
+                                  "    return _vformat(0, 0, 0, format, args);\n}\n")
         self.assertIn("(char *)SLY2_FORMAT_ARGUMENTS(format);", text)
         self.assertNotIn("__builtin_next_arg", text)
         self.assertTrue(text.startswith('#include "sly2_host_varargs.h"\n'))
         self.assertEqual(counts["variable arguments"], 1)
 
     def test_a_consumer_before_the_call_still_makes_it_a_format(self):
-        text, _ = self.adapt("void f(int format, ...) {\n    func_00235B08(0, 0, 0, format, (char *)__builtin_next_arg(format) - 56);\n}\n")
+        text, _ = self.adapt("void f(int format, ...) {\n    _vformat(0, 0, 0, format, (char *)__builtin_next_arg(format) - 56);\n}\n")
         self.assertIn("SLY2_FORMAT_ARGUMENTS(format)", text)
 
     def test_any_other_variadic_reads_pointer_slots(self):
@@ -295,7 +315,7 @@ class RegisterAddressTest(unittest.TestCase):
         self.assertNotIn("register addresses", counts)
 
     def test_the_dma_channel_table_of_typed_pointers_points_into_the_host_block(self):
-        table = "DMACHANNEL *D_002C6710[12] = {(DMACHANNEL *)0x10008000, (DMACHANNEL *)0x10009000, 0, 0};\n"
+        table = "DMACHANNEL *g_apdmachanRegisters[12] = {(DMACHANNEL *)0x10008000, (DMACHANNEL *)0x10009000, 0, 0};\n"
         text, counts = self.adapt(table, "data/sdk.cpp")
         self.assertIn("{(DMACHANNEL *)SLY2_MMIO(0x10008000), (DMACHANNEL *)SLY2_MMIO(0x10009000), 0, 0}", text)
         self.assertEqual(counts["register addresses"], 2)
@@ -334,21 +354,13 @@ class StageableHandlerTest(unittest.TestCase):
 
 class TypedEditsTest(unittest.TestCase):
     def test_the_allocators_edits_apply_to_the_text_they_know(self):
-        text = ('extern "C" char D_0047220F;\n'
-                'extern "C" char *g_2f6384_1AE168;\nextern "C" char *g_2f6388_1AE168;\nextern "C" char *g_2f6380_1AE300;\n'
-                'extern "C" int g_2f639c_1AE3D8;\n'
-                + "".join(f'extern "C" char *g_2f6388_1AE{index:03X};\n' for index in range(0x400, 0x40B)) +
-                'extern "C" void InitHeap(void) {\n    char *base = (char *)((sptr)&D_0047220F & ~0xF);\n}\n'
-                'extern "C" {\ns32 malloc(unsigned int cb) {\n    return 0;\n}\n}\n'
-                'extern "C" {\nvoid free(void) {\n\n}\n}\n')
-        edited, applied = stage_sly2.apply_typed_edits(text, stage_sly2.ALLOCATOR_FILE)
-        self.assertEqual(applied, len(stage_sly2.TYPED_EDITS[stage_sly2.ALLOCATOR_FILE]))
+        unit = stage_sly2.ALLOCATOR_FILE
+        edit_file = sly2_edit_blocks.DIRECTORY / (unit.replace("/", "@") + ".edit")
+        text = "".join(old for old, _ in sly2_edit_blocks.BLOCK.findall(edit_file.read_text()))
+        edited, applied = stage_sly2.apply_typed_edits(text, unit)
+        self.assertEqual(applied, len(stage_sly2.TYPED_EDITS[unit]))
         self.assertIn("(sptr)sly2_host_heap_begin() & ~0xF", edited)
-        self.assertIn("extern \"C\" char *g_2f6384;", edited)
         self.assertNotIn("_1AE168", edited)
-        self.assertNotIn("malloc", edited)
-        self.assertNotIn("free", edited)
-        self.assertTrue(edited.startswith('extern "C" void *sly2_host_heap_begin(void);'))
 
     def test_a_file_that_changed_is_left_alone_and_counted(self):
         text, applied = stage_sly2.apply_typed_edits("int nothing_like_the_allocator;\n", stage_sly2.ALLOCATOR_FILE)

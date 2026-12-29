@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of screen-font/LoadMovieDictionary.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct SLOTHEAP;
+
+=======
+struct SLOTHEAP;
+/* a character is 0x80 bytes on the host, as LoadMovieCharacter lays it out */
+#undef MOVIE_CHARACTER_BYTES
+#define MOVIE_CHARACTER_BYTES 0x80
+
+>>>>>>> new

@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/ResetGuardAnimrefArrays.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "m2c_macros.h"
+=======
+#include "guardview.h"
+>>>>>>> new
+<<<<<<< old
+void ResetGuardAnimrefArrays(s32 arg0) {
+    ResetAnimrefArray((struct STEPGUARD *)arg0, (struct ANIMREF *)(arg0 + 0xC10));
+    ResetAnimrefArray((struct STEPGUARD *)arg0, (struct ANIMREF *)(arg0 + 0x8D0));
+    ResetAnimrefArray((struct STEPGUARD *)arg0, (struct ANIMREF *)(arg0 + 0xA70));
+=======
+void ResetGuardAnimrefArrays(struct STEPGUARD *arg0) {
+    ResetAnimrefArray(arg0, ((struct STEPGUARDVIEW *)arg0)->aarefC);
+    ResetAnimrefArray(arg0, ((struct STEPGUARDVIEW *)arg0)->aarefA);
+    ResetAnimrefArray(arg0, ((struct STEPGUARDVIEW *)arg0)->aarefB);
+>>>>>>> new

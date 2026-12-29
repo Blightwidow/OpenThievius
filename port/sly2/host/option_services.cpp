@@ -30,20 +30,21 @@ int ReadBufferedS32(void *);
 unsigned ReadBufferedU32(void *);
 float ReadBufferedFloat(void *);
 void ReadBufferedStreamBytes(void *stream, int cb, void *pv);
-CRef *LoadRefFromBrx(CRef *ref, unsigned kind, void *stream);
 void FilterColorRgba8_1ed278(void *prgba);
 void *AllocateZeroedBackMemory(ALLOCREQ *preq);
 void *AllocateZeroedFrontMemory(ALLOCREQ *preq);
-OPTSET *func_00210120(SW *psw);
-DCB *func_001A5D58(struct LO *plo);
+OPTSET *PoptsetAllocSw(SW *psw);
+DCB *PdcbAllocLo(struct LO *plo);
 void DcbSetOptionPlo(void *plo, void *poption);
 void CStackFrame_Construct(void *frame);
 void CStackFrame_Destructor(void *frame, int flags);
-extern char B_003DD490[];
+extern char g_sw[];
 }
 struct ARGS;
-void DcbCallOptionPlo(void *owner, ARGS *args);
-CRef *RefSetArgListFromPvs(CRef *prefResult, int cpv, const int *aotyp, void **apv);
+extern "C" void DcbCallOptionPlo(void *owner, ARGS *args);
+class BufferedStream;
+extern "C" CRef LoadRefFromBrx(unsigned otyp, BufferedStream *stream);
+extern "C" CRef RefSetArgListFromPvs(int cpv, const int *aotyp, void **apv);
 
 
 // Retail's offsets in the option records (ibGet, ibSet, ibLoad) name a member of the object's class by where retail laid it out. The staging generates, by the
@@ -121,7 +122,7 @@ static long TranslateOffset(const ClassOffsets* root, int retail, const void* ke
 extern "C" long sly2_host_option_offset(void* object, int retail) {
     void* const* table = sly2_host_retail_table(object);
     // The world has no vtable to name its class by: its options (the fog, the lights, ...) are laid out by SW's annotations.
-    if (table == nullptr) return object == (void*)B_003DD490 && &g_offsets_SW != nullptr ? TranslateOffset(&g_offsets_SW, retail, object, "world") : retail;
+    if (table == nullptr) return object == (void*)g_sw && &g_offsets_SW != nullptr ? TranslateOffset(&g_offsets_SW, retail, object, "world") : retail;
     for (const ClassMapEntry* map = g_host_class_offsets; map->table != nullptr; ++map)
         if (map->table == table) return TranslateOffset(map->offsets, retail, table, "class of table");
     return retail;
@@ -173,18 +174,18 @@ void ReadArguments(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
             int cpv = ReadBufferedU8(stream);
             for (int ipv = 0; ipv < cpv; ipv++) {
                 new (&arefList[ipv]) CRef(0, TAGK_Nil);
-                LoadRefFromBrx(&arefList[ipv], otypList, stream);
+                arefList[ipv] = LoadRefFromBrx(otypList, static_cast<BufferedStream *>(stream));
                 apv[ipv] = &arefList[ipv].m_tag;
                 aotyp[ipv] = otypList;
             }
             CRef list(0, TAGK_Nil);
-            RefSetArgListFromPvs(&list, cpv, aotyp, apv);
+            list = RefSetArgListFromPvs(cpv, aotyp, apv);
             aref[iref] = list;
             for (int ipv = 0; ipv < cpv; ipv++) {
                 arefList[ipv].~CRef();
             }
         } else {
-            LoadRefFromBrx(&aref[iref], otyp, stream);
+            aref[iref] = LoadRefFromBrx(otyp, static_cast<BufferedStream *>(stream));
         }
     }
     PFNARGS pfn = (PFNARGS)((grfopt & 0x400) ? peopid->get.pfnLoad : peopid->set.pfnMethod);
@@ -263,10 +264,10 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
         case 2:
             if (grfopt & 0x80) {
                 int oid = ReadBufferedS32(stream);
-                OPTSET *poptset = func_00210120((SW *)B_003DD490);
+                OPTSET *poptset = PoptsetAllocSw((SW *)g_sw);
                 poptset->oid = oid;
                 poptset->ib = (int)(pv - (char *)pbasic);
-                DCB *pdcb = func_001A5D58((struct LO *)pbasic);
+                DCB *pdcb = PdcbAllocLo((struct LO *)pbasic);
                 pdcb->pv = poptset;
                 pdcb->pfn = (void (*)(struct LO *, void *))DcbSetOptionPlo;
             } else {
@@ -397,10 +398,10 @@ void CallSetter(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
         case 2:
             if (grfopt & 0x100) {
                 int oid = ReadBufferedS32(stream);
-                OPTSET *poptcall = func_00210120((SW *)B_003DD490);
+                OPTSET *poptcall = PoptsetAllocSw((SW *)g_sw);
                 poptcall->pmf = peopid->load.pmfLoad;
                 poptcall->oid = oid;
-                DCB *pdcb = func_001A5D58((struct LO *)pbasic);
+                DCB *pdcb = PdcbAllocLo((struct LO *)pbasic);
                 pdcb->pfn = (void (*)(struct LO *, void *))DcbCallOptionPlo;
                 pdcb->pv = poptcall;
             } else {

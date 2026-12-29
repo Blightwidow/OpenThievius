@@ -1,0 +1,7 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn/InitCptn.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    cptn->vtable = g_vtableCptn;
+=======
+>>>>>>> new

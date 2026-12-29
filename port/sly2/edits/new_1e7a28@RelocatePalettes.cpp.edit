@@ -1,0 +1,27 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1e7a28/RelocatePalettes.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" MATERIAL *g_abmp;
+=======
+extern "C" char *g_abmp;
+>>>>>>> new
+<<<<<<< old
+extern "C" void RelocatePalettes(int dpv)
+=======
+extern "C" void RelocatePalettes(sptr dpv)
+>>>>>>> new
+<<<<<<< old
+        MATERIAL *pmaterial = g_abmp;
+=======
+        char *pmaterial = g_abmp;
+>>>>>>> new
+<<<<<<< old
+            if (pmaterial->kind == 1)
+                pmaterial->pdata = dpv + pmaterial->pdata;
+            pmaterial++;
+=======
+            if (((MATERIAL *)pmaterial)->kind == 1)
+                *(sptr *)(pmaterial + 0x18) = dpv + ((MATERIAL *)pmaterial)->pdata;
+            pmaterial += 0x30;
+>>>>>>> new

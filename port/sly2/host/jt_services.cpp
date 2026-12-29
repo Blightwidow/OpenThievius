@@ -75,14 +75,13 @@ void AnimationEventReached(JT *player, const AnimationEvent *event) {
 
 void HoldChanged(JT *player, const HoldMessage *message, bool held) {
     if (message->held != player) return;
-    const sptr holder = reinterpret_cast<sptr>(message->holder);
-    if (!held && holder != player->field_0x108C) return;
-    player->field_0x108C = held ? holder : 0;
+    if (!held && message->holder != player->field_0x108C) return;
+    player->field_0x108C = held ? message->holder : nullptr;
     for (int index = 0; index < player->cloentry; ++index) {
         JTLOENTRY *entry = &player->aloentry[index];
         if (held) {
             entry->plo->Add();
-            __builtin_memset(entry->unknown_0x4, 0, sizeof entry->unknown_0x4);
+            entry->tSplash = 0.0f;
         } else {
             entry->plo->Remove();
         }

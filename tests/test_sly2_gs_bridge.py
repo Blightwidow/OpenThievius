@@ -2,7 +2,7 @@
 """A GIF packet from the game's own DMA chain, through the host GIF channel, into the Sly 1 runtime's GIF parser.
 
 Needs a sly2-decomp checkout (OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-decomp) and clang. The game's DMAS builds the chain (a cnt run
-carrying the packet, then an end), its func_00241728 starts it, the device walks it, and port/runtime/gs_stream.cpp decodes the
+carrying the packet, then an end), its _SendDmaChain starts it, the device walks it, and port/runtime/gs_stream.cpp decodes the
 GS register writes in the packet into vertices.
 """
 
@@ -23,8 +23,8 @@ import link_report  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
-UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/fun_00241728.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c",
-         "sdk/fun_00241830.c"]
+UNITS = ["dmas/StartupDma_file.cpp", "sdk/sceDmaGetChan.cpp", "sdk/_SendDmaChain.cpp", "sdk/fun_002413e0.cpp", "sdk/fun_00241368.c",
+         "sdk/StopDmaChannel.c"]
 
 PROGRAM = r"""
 #include <new>
@@ -42,13 +42,13 @@ PROGRAM = r"""
 
 extern "C" {
 char D_002CE488[64];
-int g_2de59c, g_2de598, g_2de594, g_2de5a0, B_002DE590;
+int g_2de59c, g_2de598, g_2de594, g_2de5a0, g_pdmachanVif0;
 void func_00236960(const char *) {}
 void *PvAllocCopyImpl(void *, int, void *, int) { return nullptr; }
 void *CreateSlotheapSwAlign(void *, int, int, int) { return nullptr; }
 char g_2dd590[64];
-int B_002DD2E0, B_002DD2E4, B_002DD2E8, B_002DD2EC, B_002DD2F0, B_002DD2F4;
-int B_004520A8, B_004520D0, B_004520F8, B_00452120, B_00452148, B_00452170;
+int g_cinitSlotheapPair, g_cinitSlotheapVarb, g_cinitSlotheapFrame, g_cinitSlotheapProc, g_cinitSlotheapSidebag, g_cinitSlotheapMethod;
+int g_slotheapPair, g_slotheapVarb, g_slotheapFrame, g_slotheapProc, g_slotheapSidebag, g_slotheapMethod;
 void CopyQuadwords_157660(void *destination, void *source, int quadwords) { memcpy(destination, source, quadwords * 16); }
 int sceDmaReset(int) { return 0; }
 int sceGsResetPath() { return 0; }
@@ -61,7 +61,7 @@ void AddDmaCnt__4DMAS(void *);
 void AppendPacketQuadwords(void *, int, void *);
 void AddDmaEndTag(void *);
 void DetachPacketBuffer(void *, unsigned *, void **);
-void func_00241728(void *channel, void *tag);
+void _SendDmaChain(void *channel, void *tag);
 }
 
 alignas(16) static uint64_t g_buffer[128];
@@ -103,7 +103,7 @@ int main(int, char **argv) {
     void *first = nullptr;
     DetachPacketBuffer(g_dmas, &count, &first);
     volatile uint32_t *gif = static_cast<volatile uint32_t *>(sceDmaGetChan(2));
-    func_00241728(const_cast<uint32_t *>(gif), first);
+    _SendDmaChain(const_cast<uint32_t *>(gif), first);
     for (int attempt = 0; attempt < 2000 && (*gif & 0x100); attempt++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     sly2_host_mmio_stop();
 
@@ -126,7 +126,7 @@ def source_checkout():
 
 def channel_table_unit(staged):
     for path in sorted((staged / "src" / "data").glob("*.cpp")):
-        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *D_002C6710[")]
+        lines = [line for line in path.read_text().splitlines() if line.startswith("DMACHANNEL *g_apdmachanRegisters[")]
         if lines:
             return '#include "types.h"\n#include "dmachannel.h"\n#include "sly2_host_mmio.h"\n' + "\n".join(lines) + "\n"
     return None

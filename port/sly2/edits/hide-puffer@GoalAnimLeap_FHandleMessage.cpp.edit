@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hide-puffer/GoalAnimLeap_FHandleMessage.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        if (((ASEGMSG *)pargs)->event == 0x3D) {
+=======
+        if (((sptr *)pargs)[2] == 0x3D /* a host message 9 holds each value in a pointer width */) {
+>>>>>>> new

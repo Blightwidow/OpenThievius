@@ -1,0 +1,26 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of aseg/ApplyAseg.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern void *g_vtableActseg[]; /* the act kind 0's vtable */
+float GetSuck(DIFFICULTY *pdiff);
+=======
+extern void *g_vtableActseg[]; /* the act kind 0's vtable */
+void sly2_host_set_vptr_sized(void *, void *const *, int);
+float GetSuck(DIFFICULTY *pdiff);
+>>>>>>> new
+<<<<<<< old
+    ((BASICVPTR *)pasega)->vtable = g_vtableAsega;
+=======
+    sly2_host_set_vptr_sized(pasega, g_vtableAsega, 16);
+>>>>>>> new
+<<<<<<< old
+    CFramePtr_Assign(pasega, paseg->pframe);
+=======
+    CFramePtr_Assign(&((BASIC *)pasega)->pframe, paseg->pframe);
+>>>>>>> new
+<<<<<<< old
+            PARTLINK *plink = PvAllocSwPartLink(0x14);
+=======
+            PARTLINK *plink = PvAllocSwPartLink(sizeof(PARTLINK));
+>>>>>>> new

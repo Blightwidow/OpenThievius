@@ -1,0 +1,33 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of spliceobj/RefGetOption_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            } else if (otyp & 0x2000) {
+                *(int *)pv = refArg.m_tag.m_n;
+            }
+=======
+            } else if (otyp & 0x2000) {
+                *(void **)pv = refArg.m_tag.m_pbasic;
+            }
+>>>>>>> new
+<<<<<<< old
+extern "C" void *RefSetArgsFromSplice__FiP4CRefP4OTYPe(void *pret, int carg, void *aref, void *aotyp, ...)
+=======
+extern "C" CRef RefSetArgsFromSplice__FiP4CRefP4OTYPe(int carg, void *aref, void *aotyp, ...)
+>>>>>>> new
+<<<<<<< old
+    RefSetPvsFromSplice__FiP4CRefP4OTYPPPv_201360(pret, carg, aref, aotyp, apv);
+    return pret;
+=======
+    CRef result;
+    RefSetPvsFromSplice__FiP4CRefP4OTYPPPv_201360(&result, carg, aref, aotyp, apv);
+    return result;
+>>>>>>> new
+<<<<<<< old
+            ref = RefSetArgsFromSplice__FiP4CRefP4OTYPe_2013D8(1, &ppair->ref, &otyp, &apvArg[*pcArg]);
+=======
+            void *slot = &apvArg[*pcArg];
+            if ((otyp & 0x2000) && !(otyp & 0x9000))
+                slot = &((void **)apvArg)[*pcArg]; /* an object's address takes a pointer's room (SetGuardRefLists) */
+            ref = RefSetArgsFromSplice__FiP4CRefP4OTYPe_2013D8(1, &ppair->ref, &otyp, slot);
+>>>>>>> new

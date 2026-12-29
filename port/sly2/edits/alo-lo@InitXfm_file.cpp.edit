@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of alo-lo/InitXfm_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern QW g_2a2dd0;
+=======
+extern "C" QW g_2a2dd0;
+>>>>>>> new

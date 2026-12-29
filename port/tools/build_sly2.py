@@ -24,14 +24,19 @@ PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
 # Two units declare the SDK's file calls as C++ functions (no extern "C"), so they reach for `sceRead(int, int, int)` and `sceClose(int)`:
 # the host's C definitions answer them.
 ALIASES = (("_Z7sceReadiii", "sceRead"),
-           # func_001CC5E8 (the carry code) calls MeasureCrv as a C++ function; the host defines it as C (so_services.cpp)
+           # Carry_InitReach (the carry code) calls MeasureCrv as a C++ function; the host defines it as C (so_services.cpp)
            ("_Z10MeasureCrvP3CRV", "MeasureCrv"),
            # the clone of a sidebag binding calls itself for the next one by another name of the same address (config/matching/symbol_addrs.txt)
            ("VarbClone", "func_0012B0E8"),
            # the source file of the cut-camera binding at 0x107888 defines it under another name (RefAddJsgEvent17); the option table uses the manifest's
            ("RefCallCutCamera", "RefAddJsgEvent17"),
            # the streamed glob loader calls the instance loader by a name of its own; the host defines it (glob_services.cpp)
-           ("func_001699E8_16CAA0", "func_001699E8"),
+           ("func_001699E8_16CAA0", "LoadGlobDuplicatesFromBrx"),
+           ("LoadGlobDuplicatesFromBrx_16CAA0", "LoadGlobDuplicatesFromBrx"), ("LoadGlobDuplicatesFromBrx_16A000", "LoadGlobDuplicatesFromBrx"),
+           # names src/MANIFEST.tsv gives a function whose source defines it under another
+           ("AddSeqRecordRumble", "AddJsgPadPattern"), ("GetSoPathzone", "func_00259B18"), ("UpdateEffectOwner", "UpdateRipg__FP4RIPG"),
+           ("func_00155660", "GoalPostRun_Update"), ("func_00220388", "CarryThrow_AdjustCameraGoal"), ("func_00232520", "snd_SendIOPCommand21"),
+           ("func_00233130", "snd_SendIOPCommand68"),
            # calls by the address-style name of a function the decompilation has named since (config/us/calls.tsv, src/MANIFEST.tsv)
            ("func_001E0820", "AddSeqRecordCutCamera"), ("func_001E1540", "AddSeqRecordBinocCut"), ("func_00128CB8", "PpairClone"),
            # the decompilation's source files of these bindings and helpers (src/MANIFEST.tsv) define one function under a different name than the manifest's,
@@ -72,7 +77,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            # the SDK math units (asinf and kin) call fabsf by its address name (0x244EF8); libm has it
            ("func_00244EF8", "fabsf"),
            # AddLo calls the root object's activation by a file-local name (a copy of the declaration, 0x1A5478), host code defines it under its address name
-           ("func_00148300_1A5478", "func_00148300"),
+           ("func_00148300_1A5478", "UpdateSwLoActive"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
            ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
 
@@ -81,7 +86,7 @@ HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_
 
 
 # the load request's read buffer and the two buffers retail names inside it (stream_services.cpp)
-STREAM_DEFINES = ("B_002F7980", "B_00303980", "B_003B3980", "B_003CF980", "B_003DD040", "B_003DD05C", "B_003DD074")
+STREAM_DEFINES = ("B_002F7980", "B_00303980", "g_adrawentry", "B_003CF980", "g_sndsystem", "g_slotheapAmb", "g_slotheapStreamAmb")
 
 
 def suffixed_data_aliases():

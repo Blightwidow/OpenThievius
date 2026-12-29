@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of button/InitXfmObject_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void InitXfm();                                  /* extern */
+=======
+void InitXfm(void *);                                  /* extern */
+>>>>>>> new
+<<<<<<< old
+    InitXfm();
+=======
+    InitXfm(object);
+>>>>>>> new

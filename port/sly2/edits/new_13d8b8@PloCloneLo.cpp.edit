@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_13d8b8/PloCloneLo.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" LO *PloNew(int, int, int, int);
+extern "C" LO *PloCloneLo(LO *plo, int paloParent) {
+=======
+extern "C" LO *PloNew(int, void *, int, int);
+extern "C" LO *PloCloneLo(LO *plo, void *paloParent) {
+>>>>>>> new

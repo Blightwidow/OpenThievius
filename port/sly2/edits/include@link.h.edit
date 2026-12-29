@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/link.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x20 */ u8 region[0x50];       /* GoalFollowCrv_Update hands its address to func_001BD718 with the zone */
+};
+
+=======
+    u8 region[0x40];               /* retail 0x20: a PATHQUERY; GoalFollowCrv_Update hands its address to func_001BD718 with the zone */
+    struct { void *next, *prev; } dle; /* retail 0x60: the entry in PATHZONE::dlItem */
+    u8 unknown_0x68[8];
+};
+typedef char check_LINK_host_layout[(__builtin_offsetof(LINK, zone) == 0x18 && __builtin_offsetof(LINK, region) == 0x2C && __builtin_offsetof(LINK, dle) == 0x70) ? 1 : -1];
+
+>>>>>>> new

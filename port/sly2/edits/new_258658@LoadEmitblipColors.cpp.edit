@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_258658/LoadEmitblipColors.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        params->table = table;
+=======
+        emitter->pemitb->table = table;
+>>>>>>> new

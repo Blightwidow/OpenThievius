@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/ApplyAnimrefMotion.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "diranim.h"
+=======
+#include "sly2_host_diranim.h" /* DIRANIM at a host's sizes, for diranim.h's */
+>>>>>>> new

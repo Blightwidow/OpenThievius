@@ -44,7 +44,7 @@ typedef struct Sly2HostGsCrt {
 Sly2HostGsCrt sly2_host_gs_crt(void);
 
 /* The SDK's file calls (open at 0x237EA8 under its address name, sceRead, sceClose), which on the console go through the IOP's file server.
-   The only file the game opens that way is the console's ROM version, `rom0:ROMVER` (checkModelVersion, func_0024A7B0). The host
+   The only file the game opens that way is the console's ROM version, `rom0:ROMVER` (checkModelVersion, ReadRomVersion). The host
    answers it with the version of a console with no display timing offsets, 14 characters then zeros; every other path fails with -1. */
 int func_00237EA8(const char *path, int flags);
 int sceRead(int fd, void *buffer, int size);

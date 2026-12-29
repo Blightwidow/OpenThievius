@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/PtnfnFromTn.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "focusowner.h"
+=======
+#include "tn.h"
+>>>>>>> new
+<<<<<<< old
+struct FOCUS *PtnfnFromTn(struct FOCUSOWNER *owner) {
+    return owner->pfocus;
+=======
+struct FOCUS *PtnfnFromTn(struct TN *owner) {
+    return (struct FOCUS *)owner->pstepCurrent;
+>>>>>>> new

@@ -44,7 +44,8 @@ import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
 
 TARGET = None  # the machine's own: a cross compile has no C library headers to include
-DATA_SYMBOL = re.compile(r"^(?:D|B|RO|SD|g)_[0-9A-Fa-f]{6}")
+# an address-named datum, or a global the decompilation has named (its convention: g_ and then a camel-case name)
+DATA_SYMBOL = re.compile(r"^(?:(?:D|B|RO|SD)_(?:(?:FLT|STR)_)?[0-9A-Fa-f]{6}|g_[A-Za-z0-9])")
 IDENTIFIER = re.compile(r"^[A-Za-z_]\w*$")
 LIBC = frozenset("""
     bzero memcpy memset memmove memcmp memchr strlen strcpy strncpy strcat strncat strcmp strncmp strchr strrchr strstr strtok

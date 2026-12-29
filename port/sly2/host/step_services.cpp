@@ -32,12 +32,12 @@ extern "C" void *SetStepGravityRatio__FP4STEPf(STEP *step, float ratio) {
 // and a guard's direction animation, whose table is a retail one of eight entries. The rest of those chains clears words the factory has cleared.
 extern "C" void *InitJumper(void *jumper);
 extern "C" void sly2_host_set_vptr_sized(void *object, void *const *retail, int words);
-extern "C" void *D_002DA9D0[];
+extern "C" void *g_vtableDirAnim[];
 
 extern "C" void sly2_host_construct_guard(void *object) {
     STEPGUARD *guard = static_cast<STEPGUARD *>(object);
     InitJumper(&guard->jumper);
-    sly2_host_set_vptr_sized(guard->diranim, D_002DA9D0, 16);
+    sly2_host_set_vptr_sized(guard->diranim, g_vtableDirAnim, 16);
 }
 
 extern "C" void sly2_host_construct_murray(void *object) {

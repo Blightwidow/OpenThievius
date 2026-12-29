@@ -20,7 +20,7 @@ void StaticInitClock(void);
 /* The IOP's start-up (0x1A7630, the third step of the game's start-up table, still assembly in the decompilation; its near-miss draft
    resets the IOP, loads the IOP modules of the SDK by SIF DMA and waits for them). The sound, pad, memory card and CD libraries
    answer natively on a host and nothing runs on an IOP, so there is nothing to reset or load. */
-void func_001A7630(void);
+void StartupIop(void);
 
 /* Handlers of hardware nothing raises on a host: the VIF1 DMA interrupt (cause 5: it clears the VIF1 stall and
    returns -1, so no later handler runs), the MPEG output queue's write into the IPU's DMA channel, and the SIF command
@@ -31,9 +31,9 @@ void func_00242E48(void *command);
 
 /* Entries of the constructor list (constructor_list.cpp) whose source file the staging leaves out (it carries assembly of its own), so
    no host code exists for the file's static initialiser. Each does nothing here:
-   - func_0015CD48 (the explosion file's) and InitStaticBitmapB_thunk (the palette file's) also build static records and a 256-entry
+   - expl__static_initialization_and_destruction_0_thunk (the explosion file's) and InitStaticBitmapB_thunk (the palette file's) also build static records and a 256-entry
      palette that the emitters and the bitmap code read later; those stay zero until their file is staged. */
-void func_0015CD48(void);
+void expl__static_initialization_and_destruction_0_thunk(void);
 void InitStaticBitmapB_thunk(void);
 
 /* The inverse of an affine matrix (0x11C318, vector unit code: the decompilation has no C for it). Both are 4 x 4 float matrices in rows
@@ -71,7 +71,6 @@ struct MATRIX4 InvertMatrix4AffineByValue(const struct MATRIX4 *matrix);
 struct MATRIX3Q;
 void *LoadRotateMatrixRad(void *matrix, __int128 axis, float radians);
 struct MATRIX3Q LoadRotateMatrixSinCos(__int128 sine, __int128 cosine, __int128 axis);
-struct MATRIX3Q LoadRotateMatrixByValue(__int128 rotation);
 
 #ifdef __cplusplus
 }

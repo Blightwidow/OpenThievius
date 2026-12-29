@@ -34,13 +34,13 @@ PROGRAM_PRELUDE = r"""
 
 extern "C" {
 char D_002CE488[64];
-int g_2de59c, g_2de598, g_2de594, g_2de5a0, B_002DE590;
+int g_2de59c, g_2de598, g_2de594, g_2de5a0, g_pdmachanVif0;
 void func_00236960(const char *) {}
 void *PvAllocCopyImpl(void *, int, void *, int) { return nullptr; }
 void *CreateSlotheapSwAlign(void *, int, int, int) { return nullptr; }
 char g_2dd590[64];
-int B_002DD2E0, B_002DD2E4, B_002DD2E8, B_002DD2EC, B_002DD2F0, B_002DD2F4;
-int B_004520A8, B_004520D0, B_004520F8, B_00452120, B_00452148, B_00452170;
+int g_cinitSlotheapPair, g_cinitSlotheapVarb, g_cinitSlotheapFrame, g_cinitSlotheapProc, g_cinitSlotheapSidebag, g_cinitSlotheapMethod;
+int g_slotheapPair, g_slotheapVarb, g_slotheapFrame, g_slotheapProc, g_slotheapSidebag, g_slotheapMethod;
 void CopyQuadwords_157660(void *destination, void *source, int quadwords) { memcpy(destination, source, quadwords * 16); }
 int sceDmaReset(int) { return 0; }
 int sceGsResetPath() { return 0; }
@@ -53,7 +53,7 @@ void AddDmaCnt__4DMAS(void *);
 void AppendPacketQuadwords(void *, int, void *);
 void AddDmaEndTag(void *);
 void DetachPacketBuffer(void *, unsigned *, void **);
-void func_00241728(void *channel, void *tag);
+void _SendDmaChain(void *channel, void *tag);
 }
 
 // the Sly 1 hooks the texture pool offers (live image records) and the adapter sdl_renderer.cpp gives for a multisampled target:

@@ -89,6 +89,7 @@ import jt_parts  # noqa: E402
 import pointer_words  # noqa: E402
 import object_arguments  # noqa: E402
 import result_conventions  # noqa: E402
+import sly2_edit_blocks  # noqa: E402
 
 TYPES_HEADER = "include/types.h"
 NARROW_ADDRESS_INTEGERS = "typedef s32 sptr;\ntypedef u32 uptr;\n"
@@ -224,7 +225,7 @@ LOCAL_ASSEMBLY = re.compile(r"\b__asm__\b|\basm\b")
 ASM_LABEL = re.compile(r'(\bextern\b[^;{]*?)\basm\s*\(\s*"[\w.$]+"\s*\)')
 # so is the label of a function declaration that names the symbol it already has (`void LoadGroupMembers(EXPLG *, void *) __asm__("LoadGroupMembers");`)
 # (also a member's: `void Init(CPair *) asm("PairHandle_Init");` in a class; a statement such as `if (x) asm("sync");` is not one)
-FUNCTION_ASM_LABEL = re.compile(r'^([ \t]*)(?![ \t]*(?:if|while|for|else|return|do|switch)\b)([\w:<>,*&~=+\-\[\] \t]+\([^;{}]*\))[ \t]*(?:__asm__|asm)[ \t]*\([ \t]*"[\w.$]+"[ \t]*\)([ \t]*;)', re.MULTILINE)
+FUNCTION_ASM_LABEL = re.compile(r'^([ \t]*)(?![ \t]*(?:if|while|for|else|return|do|switch)\b)((?:extern[ \t]+"C"[ \t]+)?[\w:<>,*&~=+\-\[\] \t]+\([^;{}]*\))[ \t]*(?:__asm__|asm)[ \t]*\([ \t]*"[\w.$]+"[ \t]*\)([ \t]*;)', re.MULTILINE)
 
 
 # what is not code but may hold a brace or the word `asm`: comments and string and character literals
@@ -283,7 +284,7 @@ REASON_HOST_SOUND = "the sound library's transport, replaced by the host (port/s
 HOST_SOUND_UNITS = (
     "sdk/snd_StartSoundSystem.cpp", "sdk/snd_FlushSoundCommands.cpp", "sdk/snd_GotReturns__Fv.cpp",
     "sdk/snd_PostMessage__Fv.cpp", "sdk/snd_BankLoadByLoc.cpp", "sdk/snd_StreamSafeCdSync.cpp",
-    "sdk/snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl.cpp", "sdk/fun_002325e0.cpp", "sdk/fun_00231f38.cpp", "data/sdk.cpp",
+    "sdk/snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl.cpp", "sdk/snd_SendIOPCommandAndWait.cpp", "sdk/snd_InitCommandBuffer.cpp", "data/sdk.cpp",
 )
 
 
@@ -298,7 +299,7 @@ HOST_SOUND_UNITS = (
 # camera's matrices, which InitCm needs before the first frame of a level.
 HOST_DRAFT_UNITS = ("sdk/sceGsSetDefClear.c", "sdk/sceGsSetDefDispEnv.cpp", "new_118d08/bevy_physics_point_118d08.cpp",
                     "new_1942f0/DtSolveJumpLaunch.cpp", "splice-pair-jump/ResetSaveKeepingOptions.cpp",
-                    "new_154a80/OnDifficultyEvent.cpp", "new_161458/UpdatePlayTime.cpp", "new_147f40/fun_00147f40.cpp",
+                    "new_154a80/OnDifficultyEvent.cpp", "new_161458/UpdatePlayTime.cpp", "new_147f40/UpdateSwActiveRoots.cpp",
                     "light-button/SetSndbankVolumeFactor.cpp", "cm_14d478/UpdateCmMat4.cpp")
 
 
@@ -368,9 +369,9 @@ def mmio_address(match):
 
 # the DMA channel handles older sources still keep in ints (the typed ones use DMACHANNEL *)
 DMA_CHANNEL_HANDLE = re.compile(r"\bs32 sceDmaGetChan\(s32\);")
-DMA_CHANNEL_VARIABLE = re.compile(r"\bextern s32 (B_002DE590|g_2de594|g_2de598|g_2de59c|g_2de5a0);")
+DMA_CHANNEL_VARIABLE = re.compile(r"\bextern s32 (g_pdmachanVif0|g_2de594|g_2de598|g_2de59c|g_2de5a0);")
 NEXT_ARGUMENT = re.compile(r"__builtin_next_arg\(\s*(\w+)\s*\)\s*-\s*(?:0[xX][0-9a-fA-F]+|\d+)")
-FORMAT_CONSUMER = re.compile(r"func_00235B08|vprintf_|vsprintf_")
+FORMAT_CONSUMER = re.compile(r"_vformat|vprintf_|vsprintf_")
 FORMAT_WINDOW = 400
 
 
@@ -385,7 +386,7 @@ def host_arguments(match, text):
 # saved tops and what the allocators return are addresses, so they become sptr (pointer-wide on the host), the data names that retail
 # spells with the address of the caller's file become the one name, and its start-up takes the range from the host heap.
 ALLOCATOR_FILE = "memcard-memory/memcard_memory_1ae150.cpp"
-ALLOCATOR_VARIABLES = r"(?:g_2f6380|g_2f6384|g_2f6388|g_2f639c|B_002F6390|B_002F63A0)"
+ALLOCATOR_VARIABLES = r"(?:g_2f6380|g_2f6384|g_2f6388|g_2f639c|g_critsectBackMemory|g_apbBackMemoryMark)"
 TYPED_EDITS = {
     ALLOCATOR_FILE: [
         (r"\b(" + ALLOCATOR_VARIABLES + r")_1AE[0-9A-F]{3}\b", r"\1", 15),
@@ -421,10 +422,10 @@ TYPED_EDITS = {
         (r"void \*PvAllocCopyImpl\(ALLOCATOR \*arg0, int arg1, int arg2, int arg3\)", "void *PvAllocCopyImpl(ALLOCATOR *arg0, int arg1, const void *arg2, int arg3)", 1),
         # StaticInitMemory stores retail's vtable table in the global allocator g_2dd590, whose PvAlloc the game's C++ then calls as a virtual
         # (PvAllocCopyImpl): a host reads its own vtable format there (vtable_services.h).
-        (r"g_2dd590\.field_0x0 = &D_002CA578;", "sly2_host_set_vptr(&g_2dd590, (void *const *)&D_002CA578);", 1),
+        (r"g_2dd590\.field_0x0 = &g_vtableSwArena;", "sly2_host_set_vptr(&g_2dd590, (void *const *)&g_vtableSwArena);", 1),
         (r"\A", 'extern "C" void sly2_host_set_vptr(void *, void *const *);\n', 1),
         # InitArena stores retail's vtable table in the arena's first word, which a host reads as its own vtable pointer (PvAlloc is a virtual)
-        (r"a->vt = D_002CA550;", "sly2_host_set_vptr(a, (void *const *)D_002CA550);", 1),
+        (r"a->vt = g_vtableGlobalArena;", "sly2_host_set_vptr(a, (void *const *)g_vtableGlobalArena);", 1),
     ],
     # The matrix inversions take their two matrices as `s32`: a pointer truncated to 32 bits on a host. FInvertMatrix is the host's (backfills.h).
     "jsg/FInvertMatrix3_file.cpp": [
@@ -435,7 +436,7 @@ TYPED_EDITS = {
     # The stream's decompression window (EnableBufferedStreamUnpacking's second argument, the word at 0x24) is the console's scratchpad address, 0x70000000, which a host
     # cannot map (macOS arm64 has no memory below 4 GB): the word is pointer-wide and the callers pass the host's scratchpad block.
     "include/bislayout.h": [
-        # the file stream's two virtuals (retail's table D_002D2918 slots 1 and 2, BufferedFileStream_Pump and _Close) are overridden by the port
+        # the file stream's two virtuals (retail's table g_vtableBufferedFileStream slots 1 and 2, BufferedFileStream_Pump and _Close) are overridden by the port
         # (stream_services.cpp): the base's bodies trap, and Decompress calls RawPump when it needs more of the file
         (r"(class BufferedFileStream : public BufferedStream \{\npublic:\n)",
          r"\1#ifndef __mips__\n    virtual void Refill();\n    virtual void Close();\n#endif\n", 1),
@@ -449,14 +450,14 @@ TYPED_EDITS = {
         (r"(struct ATTACHCYL \{(?s:.*?)\n\};\n)",
          "#ifdef __cplusplus\n#include \"xfm.h\"\nstruct ATTACHCYL : XFM {\n    MEMBER member;\n    union { struct BYTES8 kept; struct DLE dle; };\n    f32 heightOffset;\n};\n#else\n\\1#endif\n", 1),
         (r"(struct ATTACHFLAT \{(?s:.*?)\n\};\n)",
-         "#ifdef __cplusplus\nstruct ATTACHFLAT : XFM {\n    MEMBER member;\n    union { struct BYTES8 kept; struct DLE dle; };\n};\n#else\n\\1#endif\n", 1),
+         "#ifdef __cplusplus\nstruct ATTACHFLAT : XFM {\n    MEMBER member;\n    union { struct BYTES8 kept; struct DLE dle; };\n    s32 fNoReach;\n};\n#else\n\\1#endif\n", 1),
         (r"(struct ATTACHPT \{(?s:.*?)\n\};\n)",
-         "#ifdef __cplusplus\nstruct ATTACHPT : XFM {\n    MEMBER member;\n    union { u8 unknown_0x104[0xC]; struct DLE dle; };\n    f32 field_0x110;\n};\n#else\n\\1#endif\n", 1),
+         "#ifdef __cplusplus\nstruct ATTACHPT : XFM {\n    MEMBER member;\n    union { u8 unknown_0x104[0xC]; struct DLE dle; };\n    void *ploGrab;\n    f32 field_0x110;\n    sptr jsg;\n    s32 crsmg;\n    struct RSMG arsmg[4];\n    s32 ctaskreq;\n    u8 ataskreq[0x20];\n};\n#else\n\\1#endif\n", 1),
         (r"(struct ATTACHZONE \{(?s:.*?)\n\};\n)",
          "#ifdef __cplusplus\nstruct ATTACHZONE : XFM {\n    u8 unknown_0xE0[0x30];\n    QW field_0x110;\n    u8 unknown_0x120[0x10];\n    MEMBER member;\n    union { u8 unknown_0x154[0x8]; struct DLE dle; };\n    void *field_0x15C;\n};\n#else\n\\1#endif\n", 1),
     ],
     "pzo-hide/bevy_player_p6_182c70.c": [
-        (r"void func_001A6CA8\(void \*, s32\);\n\nvoid bevy_player_p6_182c70\(struct MEMBER \*member\) \{(?s:.*?)\n\}\n",
+        (r"void SetAloFreezeMode\(void \*, s32\);\n\nvoid bevy_player_p6_182c70\(struct MEMBER \*member\) \{(?s:.*?)\n\}\n",
          "void sly2_host_member_start(struct MEMBER *);\n\nvoid bevy_player_p6_182c70(struct MEMBER *member) {\n    sly2_host_member_start(member);\n}\n", 1),
     ],
     "pzo-hide/AttachFlat_Init.c": [
@@ -467,13 +468,13 @@ TYPED_EDITS = {
         (r"void AttachCyl_Init\(struct ATTACHCYL \*attach\) \{(?s:.*?)\n\}\n",
          "void sly2_host_attach_cyl_init(struct ATTACHCYL *);\n\nvoid AttachCyl_Init(struct ATTACHCYL *attach) {\n    sly2_host_attach_cyl_init(attach);\n}\n", 1),
     ],
-    "hide-splice-gc/fun_001843c0.c": [
-        (r"void func_001843C0\(struct ATTACHZONE \*zone\) \{(?s:.*?)\n\}\n",
-         "void sly2_host_attach_zone_init(struct ATTACHZONE *);\n\nvoid func_001843C0(struct ATTACHZONE *zone) {\n    sly2_host_attach_zone_init(zone);\n}\n", 1),
+    "hide-splice-gc/AttachZone_Init.c": [
+        (r"void AttachZone_Init\(struct ATTACHZONE \*zone\) \{(?s:.*?)\n\}\n",
+         "void sly2_host_attach_zone_init(struct ATTACHZONE *);\n\nvoid AttachZone_Init(struct ATTACHZONE *zone) {\n    sly2_host_attach_zone_init(zone);\n}\n", 1),
     ],
-    "hide-splice-gc/fun_00183f08.c": [
-        (r"void func_00183F08\(struct ATTACHPT \*attach\) \{(?s:.*?)\n\}\n",
-         "void sly2_host_attach_point_init(struct ATTACHPT *);\n\nvoid func_00183F08(struct ATTACHPT *attach) {\n    sly2_host_attach_point_init(attach);\n}\n", 1),
+    "hide-splice-gc/AttachPt_Init.c": [
+        (r"void AttachPt_Init\(struct ATTACHPT \*attach\) \{(?s:.*?)\n\}\n",
+         "void sly2_host_attach_point_init(struct ATTACHPT *);\n\nvoid AttachPt_Init(struct ATTACHPT *attach) {\n    sly2_host_attach_point_init(attach);\n}\n", 1),
     ],
     "hide/InitHbsk__FP4HBSK.c": [
         (r"void InitHbsk__FP4HBSK\(struct HBSK \*phbsk\) \{(?s:.*?)\n\}\n",
@@ -517,7 +518,7 @@ TYPED_EDITS = {
             geomRecord->radius = ReadBufferedFloat(pbis);
             ReadMeshFromStream(pbis, (GEOMDATA *)geomRecord->field_0x78);
             if (geomRecord->pxf == 0) {
-                geomRecord->pxf = (XF *)D_002C44F0;
+                geomRecord->pxf = (XF *)g_xfIdentity;
                 __builtin_memcpy(geomRecord->field_0x90, geomRecord->field_0x78, sizeof geomRecord->field_0x90);
             } else {
                 CloneGeom((GEOMDATA *)geomRecord->field_0x78, 0, (GEOMDATA *)geomRecord->field_0x90);
@@ -553,7 +554,7 @@ TYPED_EDITS = {
     "hide-splice-gc/BufferedStream_ConstructFromBuffer_file.cpp": [
         (r"new \(pstream\) BufferedFileStream;", "new (pstream) BufferedFileStream();", 1),
     ],
-    # The emitters store their vtable at retail's offset 0xC (`((AMBVPTR *)pamb)->vptr = D_002D9C70;`): on a host that lands in the middle of the object's
+    # The emitters store their vtable at retail's offset 0xC (`((AMBVPTR *)pamb)->vptr = g_vtableAmb;`): on a host that lands in the middle of the object's
     # own fields, and the vptr, first in the host object, stays whatever the allocator held. The host vtable is built from retail's table (vtable_services.h).
     "new_1fbf20/InitStreamAmb.cpp": [
         (r"\(\(AMBVPTR \*\)(\w+)\)->vptr = (\w+);", r"sly2_host_set_vptr(\1, (void *const *)\2);", 1),
@@ -604,10 +605,10 @@ TYPED_EDITS = {
     "new_1d7780/SnapshotSaveData_file.cpp": [
         (r"request\.cb = centry << 4;", "request.cb = centry * (int)sizeof(SYMENTRY);", 1),
     ],
-    # func_001EA9F0 takes the texture pool (a ZPR, LoadSwFromBrx's local) as an `int` and hands it to AllocZpr: a pointer truncated to 32 bits on a host.
-    "new_1e7a28/fun_001ea9f0.cpp": [
+    # UploadSwClut takes the texture pool (a ZPR, LoadSwFromBrx's local) as an `int` and hands it to AllocZpr: a pointer truncated to 32 bits on a host.
+    "new_1e7a28/UploadSwClut.cpp": [
         (r"s64 AllocZpr\(int, int\);", "s64 AllocZpr(sptr, int);", 1),
-        (r"void func_001EA9F0\(SW \*self, int arg1\)", "void func_001EA9F0(SW *self, sptr arg1)", 1),
+        (r"void UploadSwClut\(SW \*self, int arg1\)", "void UploadSwClut(SW *self, sptr arg1)", 1),
         # Detach writes the chain's address through its last argument (a QW **): an `int` local overruns the stack and truncates the address.
         (r"void DetachPacketBuffer\(GIFS \*, int, int \*\);", "void DetachPacketBuffer(GIFS *, int, QW **);", 1),
         (r"void SendGsPacketAndWait\(DMACHANNEL \*, int\);", "void SendGsPacketAndWait(DMACHANNEL *, QW *);", 1),
@@ -616,10 +617,10 @@ TYPED_EDITS = {
         (r"char buffer\[0x800\];", "char buffer[0x800] __attribute__((aligned(16)));", 1),
         (r"int \*dmaDone = &handle;", "QW **dmaDone = &handle;", 1),
     ],
-    # func_0020F5D0 reads two ints from the load stream, which it takes as an `int`: a pointer truncated to 32 bits on a host.
-    "sw-button/fun_0020f5d0.cpp": [
+    # ReadSharedBitmapsHeader reads two ints from the load stream, which it takes as an `int`: a pointer truncated to 32 bits on a host.
+    "sw-button/ReadSharedBitmapsHeader.cpp": [
         (r"int ReadBufferedS32\(int\);", "int ReadBufferedS32(void *);", 1),
-        (r"void func_0020F5D0\(int flag, int stream\)", "void func_0020F5D0(int flag, void *stream)", 1),
+        (r"void ReadSharedBitmapsHeader\(int flag, int stream\)", "void ReadSharedBitmapsHeader(int flag, void *stream)", 1),
     ],
     # LoadSwPzgraphFromBrx names the load stream an `int`: a pointer truncated to 32 bits on a host.
     "new_1c0920/LoadSwPzgraphFromBrx_file.cpp": [
@@ -659,12 +660,12 @@ TYPED_EDITS = {
         (r"u8 unknown_0xA\[6\];\n    /\* 0x10 \*/ s32 quadwordCount;", "u8 unknown_0xA[0xE];\n    /* 0x18 */ s32 quadwordCount;", 1),
     ],
     "font-shd/LoadBitmapsFromBrx.cpp": [
-        (r"B_003DCFF0 \* 0x28;", "B_003DCFF0 * 0x30;", 1),
+        (r"g_cbmp \* 0x28;", "g_cbmp * 0x30;", 1),
         (r"ibmp \* 0x28;", "ibmp * 0x30;", 1),
     ],
     # SHD is wider on a host (pointers in it): its table is allocated by size, not by retail's 0x2C.
     "shd/LoadShadersFromBrx.cpp": [
-        (r"B_003DCFE8 \* 0x2C;", "B_003DCFE8 * (int)sizeof(SHD);", 1),
+        (r"g_cshd \* 0x2C;", "g_cshd * (int)sizeof(SHD);", 1),
     ],
     # RefSetArgsFromSplice returns its CRef by value to every binding (refsplice.h); a host passes that result's address in x8, not as a first argument,
     # so the definition returns it by value too.
@@ -680,15 +681,15 @@ TYPED_EDITS = {
     ],
     # The blot (class 126) is built on a host through its class's own layout: the factory allocates twice retail's size zeroed and returns the object,
     # and the constructor sets the vptr from retail's table (as the plain factories do) and writes the members by name.
-    "new_100008/fun_00112be8.c": [
-        (r"void \*func_00112BE8\(void\)\n\{\n    return Blot_Construct\(__builtin_new\(0x110\)\);\n\}",
-         "void *sly2_host_object(void *, unsigned);\n\nvoid *func_00112BE8(void)\n{\n    void *object = __builtin_new(0x110 * 2);\n"
+    "new_100008/NewBlot.c": [
+        (r"void \*NewBlot\(void\)\n\{\n    return Blot_Construct\(__builtin_new\(0x110\)\);\n\}",
+         "void *sly2_host_object(void *, unsigned);\n\nvoid *NewBlot(void)\n{\n    void *object = __builtin_new(0x110 * 2);\n"
          "    sly2_host_object(object, 0x110 * 2);\n    Blot_Construct(object);\n    return object;\n}", 1),
     ],
     "po-screen/Blot_Construct.cpp": [
-        (r"extern char D_002DAF30;", "extern void *D_002DAF30[];\nvoid sly2_host_set_vptr_sized(void *, void *const *, int);", 1),
+        (r"extern char g_vtableBlot;", "extern void *g_vtableBlot[];\nvoid sly2_host_set_vptr_sized(void *, void *const *, int);", 1),
         (r"BLOTVIEW \*Blot_Construct\(BLOTVIEW \*blot\) \{(?s:.*?)    return blot;\n\}",
-         "BLOT *Blot_Construct(BLOT *blot) {\n    sly2_host_set_vptr_sized(blot, (void *const *)D_002DAF30, 104);\n    blot->cur = -1;\n"
+         "BLOT *Blot_Construct(BLOT *blot) {\n    sly2_host_set_vptr_sized(blot, (void *const *)g_vtableBlot, 104);\n    blot->cur = -1;\n"
          "    for (unsigned index = 0; index < 10U; index++)\n        blot->alabel[index] = -1;\n    InitSl(&blot->sl, 0x68);\n    return blot;\n}", 1),
     ],
     "screen-font/LoadMovieDictionary.cpp": [
@@ -698,7 +699,7 @@ TYPED_EDITS = {
     # The dynamic text allocator is an object with its vptr first on a host (as the memory globals' allocator beside it): retail stores its table at 0.
     "font-break/InitDynamicTextStatics.cpp": [
         (r"struct VTOBJ \{ void \*pvtbl; int index; \};", 'struct VTOBJ { void *pvtbl; int index; };\nextern "C" void sly2_host_set_vptr(void *, void *const *);', 1),
-        (r"B_003E1C80\.pvtbl = D_002CA578;", "sly2_host_set_vptr(&B_003E1C80, (void *const *)D_002CA578);", 1),
+        (r"g_arenaBlotMovie\.pvtbl = g_vtableSwArena;", "sly2_host_set_vptr(&g_arenaBlotMovie, (void *const *)g_vtableSwArena);", 1),
     ],
     # The packet builders' cursors sit at the host classes' own offsets (dmas.h), not at retail's words of the flat views the character loader declares.
     "screen-font/LoadMovieCharacter.cpp": [
@@ -723,7 +724,7 @@ TYPED_EDITS = {
         (r"struct NODE \{ u8 unknown_0x0\[8\];(?s:.*?)    return result;\n\}\n",
          """extern "C" CRef RefSetArgsFromSplice__FiP4CRefP4OTYPe_2013D8(int, CRef *, int *, ...);
 
-extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int *apvArg)
+extern "C" CRef RefSetArgArrayFromList(CRef *list, int otyp, int unused, int *pcArg, int *apvArg)
 {
     CRef result;
     result.m_tagk = TAGK_Nil;
@@ -763,33 +764,33 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"PactAddStgAction\(s32 stage, s32 kind\)", "PactAddStgAction(void *stage, s32 kind)", 1),
         (r"s32 FStgSwitchDone\(void\) \{\n    return FStgSwitchInStageRange_1BBE48\(\) == 0;", "s32 FStgSwitchDone(void *stage) {\n    return FStgSwitchInStageRange_1BBE48(stage) == 0;", 1),
         (r"if \(FStgSwitchInStageRange_1BBE68\(\) == 0\)", "if (FStgSwitchInStageRange_1BBE68(stage) == 0)", 1),
-        (r"s32 func_001CB518\(\);", "s32 func_001CB518(SO *);", 1),
-        (r"    func_001CB518\(\);\n", "    func_001CB518(object);\n", 1),
+        (r"s32 SO_OnPoolClaim\(\);", "s32 SO_OnPoolClaim(SO *);", 1),
+        (r"    SO_OnPoolClaim\(\);\n", "    SO_OnPoolClaim(object);\n", 1),
     ],
     # The stage switch's nodes (0x10 bytes) and actions (8) hold a pointer in a union and so are wider on a host: its tables are sized by the types.
-    # The glob table is indexed as GLOBENTRY everywhere (func_001F69F8 and its kin, the clone copy): its allocation is sized by that type, not by the
+    # The glob table is indexed as GLOBENTRY everywhere (HideAloGlob and its kin, the clone copy): its allocation is sized by that type, not by the
     # loader's own view of an entry (GLOBINFO, narrower on a host).
     "new_167320/LoadGlobsetFromBrx.cpp": [
         (r"pglobset->cglob \* sizeof\(GLOBINFO\)", "pglobset->cglob * sizeof(GLOBENTRY)", 1),
         (r"    void \*pxf;\n    u8 unknown_0x8\[4\];\n", "    void *pxf;\n    void *pmat;\n", 1),
     ],
     # The current camera step of a zone, through views of the zone at retail's offsets: TN::pstepCurrent is where the class puts it. The options of a
-    # step (D_002AE450 and those after it) reach it through func_00221958.
-    "unsorted/fun_00221948.c": [
+    # step (D_002AE450 and those after it) reach it through PtnfnFromTn.
+    "unsorted/GetTnStepCid.c": [
         (r"struct FOCUSOWNER \{[^}]*\};", '#include "tn.h"', 1),
         (r"struct FOCUSOWNER \*owner", "struct TN *owner", 1),
         (r"\*owner->pfocus", "*(s32 *)owner->pstepCurrent", 1),
     ],
-    "unsorted/fun_00221958.c": [
+    "unsorted/PtnfnFromTn.c": [
         (r"struct FOCUSOWNER \{[^}]*\};", '#include "tn.h"', 1),
         (r"struct FOCUSOWNER \*owner", "struct TN *owner", 1),
         (r"owner->pfocus", "(struct FOCUS *)owner->pstepCurrent", 1),
     ],
-    "unsorted/fun_00221960.cpp": [
+    "unsorted/SetTnOffsetScale.cpp": [
         (r"struct TN \{[^}]*\};", '#include "tn.h"', 1),
         (r"ptn->pstepCur->", "((TNFN *)ptn->pstepCurrent)->", 3),
     ],
-    "unsorted/fun_00221980.c": [
+    "unsorted/GetTnOffsetScale.c": [
         (r"struct FOCUSOWNER \{[^}]*\};", '#include "tn.h"', 1),
         (r"struct FOCUSOWNER \*owner", "struct TN *owner", 1),
         (r"owner->pfocus->ratio", "((struct FOCUS *)owner->pstepCurrent)->ratio", 1),
@@ -884,8 +885,8 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
          r"    && __builtin_offsetof(struct EMITB, pxfr) == 0x100) ? 1 : -1];", 1),
     ],
     "missile-proxy/missile_proxy_12eb48.cpp": [
-        (r"void func_001A6CA8\(s32, s32\);", "void func_001A6CA8(void *, s32);", 1),
-        (r"void func_0012EB48\(s32 arg0\) \{", "void func_0012EB48(void *arg0) {", 1),
+        (r"void SetAloFreezeMode\(s32, s32\);", "void SetAloFreezeMode(void *, s32);", 1),
+        (r"void InitProxy\(s32 arg0\) \{", "void InitProxy(void *arg0) {", 1),
     ],
     # The object starts its first field (retail's 0xE0, where XFM ends) with the object as the argument: its place in a host's XFMOBJECT, not a sum.
     "button/InitXfmObject_file.cpp": [
@@ -933,27 +934,27 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     "new_1c90d0/MakeCloneId_file.cpp": [
         (r"    int field0C;\n    CNODE \*field10;", "    CNODE *field0C;\n    CNODE *field10;", 1),
     ],
-    "new_1e7a28/fun_001eae40.cpp": [
-        (r"B_003DCFF8 << 5;", "B_003DCFF8 * (int)sizeof(PALETTE);", 1),
+    "new_1e7a28/LoadPalettesFromBrx.cpp": [
+        (r"g_cpalette << 5;", "g_cpalette * (int)sizeof(PALETTE);", 1),
     ],
     # The rebase of the bitmap and palette data after the shader block is read: the offsets the stream holds sit in the pad before each record's pointer slot.
-    "new_1e7a28/fun_001ea568.cpp": [
-        (r"void func_001EA568\(int dpv\)", "void func_001EA568(sptr dpv)", 1),
-        (r"extern \"C\" MATERIAL \*B_003DCFF4;", 'extern "C" char *B_003DCFF4;', 1),
-        (r"MATERIAL \*pmaterial = B_003DCFF4;", "char *pmaterial = B_003DCFF4;", 1),
+    "new_1e7a28/RelocatePalettes.cpp": [
+        (r"void RelocatePalettes\(int dpv\)", "void RelocatePalettes(sptr dpv)", 1),
+        (r"extern \"C\" MATERIAL \*g_abmp;", 'extern "C" char *g_abmp;', 1),
+        (r"MATERIAL \*pmaterial = g_abmp;", "char *pmaterial = g_abmp;", 1),
         (r"if \(pmaterial->kind == 1\)\n                pmaterial->pdata = dpv \+ pmaterial->pdata;\n            pmaterial\+\+;",
          "if (((MATERIAL *)pmaterial)->kind == 1)\n                *(sptr *)(pmaterial + 0x18) = dpv + ((MATERIAL *)pmaterial)->pdata;\n            pmaterial += 0x30;", 1),
     ],
-    "new_1e7a28/fun_001ea8a8.cpp": [
+    "new_1e7a28/LoadPaletteFromBrx.cpp": [
         (r"(ReadBufferedStreamBytes\(pbis, 0x10, ppalette\);\n)", r"\1    ppalette->pdata = (unsigned *)(sptr) * (unsigned *)((char *)ppalette + 0xC);\n", 1),
     ],
     # The drafts of the two id table adders store an entry's address in an `int` slot; the host's tables (InitIdHashTables) hold pointers.
     # the unit's host form declares the second id table as entry pointers, and AddToIdTableB still stores an int in it
     "new_1ed1a8/new_1ed1a8_1ed3a8.c": [
-        (r"B_003DD018\[index\] = \(int\)entry;", "B_003DD018[index] = entry;", 2),
+        (r"g_apidTableB\[index\] = \(int\)entry;", "g_apidTableB[index] = entry;", 2),
     ],
     # Retail reads the reference count of a null block (address 0 is readable on the console, and holds a word below 2): the emitter has no block yet.
-    "suv-end/fun_002590f0.cpp": [
+    "suv-end/PemitbEnsureSuv.cpp": [
         (r"(        emitter->ensured = ensk;\n)", r"\1        if (emitter->pemitb == 0) return 0;\n", 1),
     ],
     # GetOrCreateSoundParams keeps a retail-layout view of the explosion (a word at 0xF0) and returns the sound description as an `int`: on a host that is
@@ -977,9 +978,9 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
         (r"LO \*PloCloneLo\(LO \*plo, int arg1\)", "LO *PloCloneLo(LO *plo, void *arg1)", 1),
     ],
     # The stack of transforms a clone's nested objects are loaded under keeps each as an `int` (PxfFromRef reads it back as an XF *).
-    "vec-alo/fun_0022d670.cpp": [
-        (r"extern int B_004437A8\[\];", "extern void *B_004437A8[];", 1),
-        (r"void func_0022D670\(int pxf\)", "void func_0022D670(void *pxf)", 1),
+    "vec-alo/PushXfStack.cpp": [
+        (r"extern int g_apxfStack\[\];", "extern void *g_apxfStack[];", 1),
+        (r"void PushXfStack\(int pxf\)", "void PushXfStack(void *pxf)", 1),
     ],
     # CFrame_AddParent hands its second argument (the parent frame) on to the slot's assignment in a register retail leaves untouched; a host must pass it.
     "splice-eval-splice-frame/bevy_splice_frame_set_parent_file.cpp": [
@@ -989,8 +990,8 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     ],
     # The setter takes the emitter as an `int`, which cuts a host pointer to 32 bits.
     "suv-end/SetSuvSuvgk.cpp": [
-        (r"struct EMITPARAMS \*func_00259330\(int, int\);", "struct EMITPARAMS *func_00259330(void *, int);", 1),
-        (r"struct EMITPARAMS \*func_002593B8\(int, int\);", "struct EMITPARAMS *func_002593B8(void *, int);", 1),
+        (r"struct EMITPARAMS \*PemitblipEnsureSuv\(int, int\);", "struct EMITPARAMS *PemitblipEnsureSuv(void *, int);", 1),
+        (r"struct EMITPARAMS \*PemitripEnsureSuv\(int, int\);", "struct EMITPARAMS *PemitripEnsureSuv(void *, int);", 1),
         (r"void SetSuvSuvgk\(int arg0, int arg1\)", "void SetSuvSuvgk(void *arg0, int arg1)", 1),
     ],
     # The loader keeps its own views of the emitter and its block (`u8 unknown_0x0[0xE4]; EMITB *pemitb;`): the block pointer sits at 0xE4 only on the console.
@@ -1077,7 +1078,7 @@ extern "C" CRef func_002013D8(CRef *list, int otyp, int unused, int *pcArg, int 
     ],
     # The language table (D_002BFBD0) holds a count and a pointer per entry, now typed as pointers (8 bytes on a host); its reader takes the
     # entries as pairs of 32-bit words and writes the pointer through an `s32 *`.
-    "ub-light/fun_001a2c48.cpp": [
+    "ub-light/GetLanguageSet.cpp": [
         (r"struct INTPAIR \{ s32 first; s32 second; \};", "struct INTPAIR { sptr first; sptr second; };", 1),
         (r"\*pfirst = pentry->first;", "*pfirst = (s32)pentry->first;", 1),
         (r"\*psecond = pentry->second;", "*(sptr *)psecond = pentry->second;", 1),
@@ -1142,8 +1143,8 @@ TYPED_EDITS["include/fbsprite.h"] = [
 
 # The root list is SW + 0x2C and the root slots SW + 0x398C at retail: the host's are other places (SW's members, not base +- retail offsets).
 TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"].extend([
-    (r"RemoveSwRoot\(base - 0x2C, lo->proot\);", "RemoveSwRoot((void *)&B_003DD490, lo->proot);", 1),
-    (r"FreeSlotheapPv\(base \+ 0x3960, lo->proot\);", "FreeSlotheapPv((void *)&((SW *)&B_003DD490)->slotheapRoot, lo->proot);", 1),
+    (r"RemoveSwRoot\(base - 0x2C, lo->proot\);", "RemoveSwRoot((void *)&g_sw, lo->proot);", 1),
+    (r"FreeSlotheapPv\(base \+ 0x3960, lo->proot\);", "FreeSlotheapPv((void *)&((SW *)&g_sw)->slotheapRoot, lo->proot);", 1),
 ])
 
 TYPED_EDITS["new_1ed1a8/new_1ed1a8_1ed7a8.cpp"] = [
@@ -1166,9 +1167,9 @@ TYPED_EDITS["new_167320/LoadGlobsetBndTreeFromBrx_file.cpp"].extend([
     (r"(?m)^    int dmaOut;", "    void *dmaOut;", 3),
     # the instances of a glob are the host's (glob_services.cpp): the draft is kept under another name, so the loaders of this unit call the host's,
     # and the bound, the counts of the strips and the strips themselves are pointers
-    (r'extern "C" void func_001699E8\(void \*arg0,', "static void func_001699E8RetailLayout(void *arg0,", 1),
-    (r'extern "C" void func_001699E8\(void \*, GLOBREC \*, GLOBINFO \*, A18 \*, int, int, int, int, BufferedStream \*\);',
-     'extern "C" void func_001699E8(void *, GLOBREC *, GLOBINFO *, A18 *, int, int, int *, void *, BufferedStream *);', 2),
+    (r'extern "C" void LoadGlobDuplicatesFromBrx\(void \*arg0,', "static void func_001699E8RetailLayout(void *arg0,", 1),
+    (r'extern "C" void LoadGlobDuplicatesFromBrx\(void \*, GLOBREC \*, GLOBINFO \*, A18 \*, int, int, int, int, BufferedStream \*\);',
+     'extern "C" void LoadGlobDuplicatesFromBrx(void *, GLOBREC *, GLOBINFO *, A18 *, int, int, int *, void *, BufferedStream *);', 2),
     (r'void func_001699E8_16CAA0\(void \*, REC \*, REC2 \*, int, int, int, int, int, BufferedStream \*\);',
      "void func_001699E8_16CAA0(void *, REC *, REC2 *, void *, int, int, int *, void *, BufferedStream *);", 1),
     (r"REC \*rec, REC2 \*rec2, int unused, int arg4, int arg5,", "REC *rec, REC2 *rec2, void *unused, void *arg4, int arg5,", 1),
@@ -1194,8 +1195,8 @@ TYPED_EDITS["emitter-font/PdlFromSwOid_file.cpp"] = TYPED_EDITS.get("emitter-fon
 TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] = TYPED_EDITS.get("so-sm/so_sm_1f77c0.cpp", []) + [
     (r"s32 PloFindSwObject_thunk\(s32 \*, s32, s32, s32\); /\* extern \*/", "void *PloFindSwObject_thunk(void *, s32, s32, void *); /* extern */", 1),
     (r"s32 PloNew\(s32, s32, s32, s32\);     /\* extern \*/", "void *PloNew(s32, void *, s32, s32);     /* extern */", 1),
-    (r"s32 func_001F7B98\(s32 arg0\) \{\n    s32 plo = PloFindSwObject_thunk\(&B_003DD490, 2, 0x187, arg0\);\n    if \(plo == 0\) \{\n        plo = PloNew\(0x12, arg0, 0x187, -1\);\n    \}\n    return plo;\n\}",
-     "void *func_001F7B98(void *arg0) {\n    void *plo = PloFindSwObject_thunk(&B_003DD490, 2, 0x187, arg0);\n    if (plo == 0) {\n        plo = PloNew(0x12, arg0, 0x187, -1);\n    }\n    return plo;\n}", 1),
+    (r"s32 func_001F7B98\(s32 arg0\) \{\n    s32 plo = PloFindSwObject_thunk\(&g_sw, 2, 0x187, arg0\);\n    if \(plo == 0\) \{\n        plo = PloNew\(0x12, arg0, 0x187, -1\);\n    \}\n    return plo;\n\}",
+     "void *func_001F7B98(void *arg0) {\n    void *plo = PloFindSwObject_thunk(&g_sw, 2, 0x187, arg0);\n    if (plo == 0) {\n        plo = PloNew(0x12, arg0, 0x187, -1);\n    }\n    return plo;\n}", 1),
 ]
 # An act's clone: the act's own vtable table keeps retail's words as pointers (slot k: delta at 16k, function at 16k + 8: the clone's slot 6 is at 0x60),
 # the act base is 56 bytes (the vptr at 48) and the kind's own fields follow it, the object and the transform are pointers.
@@ -1205,16 +1206,16 @@ TYPED_EDITS["alo-missile/PactNew_file.cpp"] = TYPED_EDITS.get("alo-missile/PactN
     (r"ACT \*PactClone\(ACT \*pactSource, s32 arg1, s32 arg2\) \{", "ACT *PactClone(ACT *pactSource, void *arg1, void *arg2) {", 1),
 ]
 TYPED_EDITS["emitter-lookat/CloneAct.cpp"] = TYPED_EDITS.get("emitter-lookat/CloneAct.cpp", []) + [
-    (r"CopyAb__FPvT0Ui\(plookatDest->unknown_0x18 \+ 4, plookatSource->unknown_0x18 \+ 4, B_003DD490\.slotheapAct\.cb - 0x1C\);",
-     "CopyAb__FPvT0Ui((char *)plookatDest + 56, (char *)plookatSource + 56, B_003DD490.slotheapAct.cb - 56);", 1),
+    (r"CopyAb__FPvT0Ui\(plookatDest->unknown_0x18 \+ 4, plookatSource->unknown_0x18 \+ 4, g_sw\.slotheapAct\.cb - 0x1C\);",
+     "CopyAb__FPvT0Ui((char *)plookatDest + 56, (char *)plookatSource + 56, g_sw.slotheapAct.cb - 56);", 1),
 ]
 # The acts of a limb (kind 7) and of a segment (kind 3) keep a pointer after the act, which their clone takes from the new transform: the clone's other
 # arguments reach CloneAct in retail's registers, and the segment's pointer went through a 32-bit word.
 add_typed_edits({
     "binoc-joy/binoc_joy_186610.cpp": [
         (r'extern "C" void CloneAct\(void \*\);', 'extern "C" void CloneAct(void *, void *, void *, void *);', 1),
-        (r"void func_00186610\(ACT1 \*pact\)\n\{\n    CloneAct\(pact\);",
-         "void func_00186610(ACT1 *pact, void *pactSource, void *palo, void *pxf)\n{\n    CloneAct(pact, pactSource, palo, pxf);", 1),
+        (r"void CloneAct1\(ACT1 \*pact\)\n\{\n    CloneAct\(pact\);",
+         "void CloneAct1(ACT1 *pact, void *pactSource, void *palo, void *pxf)\n{\n    CloneAct(pact, pactSource, palo, pxf);", 1),
     ],
     "break-text/break_text_21c820.cpp": [
         (r"\*\(s32 \*\)&dst->tGoal = \*\(s32 \*\)&src->tArrive;", "*(struct XFMIRROR **)(&dst->act + 1) = src->pxfmirror;", 1),
@@ -1227,17 +1228,17 @@ TYPED_EDITS["alo-lo/LoadAloFromBrx.cpp"] = TYPED_EDITS.get("alo-lo/LoadAloFromBr
     (r"u8 unknown_0x0\[0xAC\];\n    /\* 0xAC \*/ s16 limitLo;", "u8 unknown_0x0[200];\n    /* 200 on the host (retail's 0xAC) */ s16 limitLo;", 1),
 ]
 # The emitter option target: the host EMITTER and its record's flag word (the shared header's, not a retail-offset view).
-TYPED_EDITS["new_258658/fun_00258b38.cpp"] = TYPED_EDITS.get("new_258658/fun_00258b38.cpp", []) + [
+TYPED_EDITS["new_258658/PemitcurveEnsureEmitter.cpp"] = TYPED_EDITS.get("new_258658/PemitcurveEnsureEmitter.cpp", []) + [
     (r'#include "types.h"\nstruct EMITTER \{ u8 unknown_0x0\[0xE4\]; char \*pemitb; \};', '#include "emitter.h"', 1),
     (r"return \(int \*\)\(pemitter->pemitb \+ 0x10\);", "return (int *)&pemitter->pemitb->emitok;", 1),
 ]
-TYPED_EDITS["new_258658/fun_00258ac8.cpp"] = TYPED_EDITS.get("new_258658/fun_00258ac8.cpp", []) + TYPED_EDITS["new_258658/fun_00258b38.cpp"]
+TYPED_EDITS["new_258658/PemitpointEnsureEmitter.cpp"] = TYPED_EDITS.get("new_258658/PemitpointEnsureEmitter.cpp", []) + TYPED_EDITS["new_258658/PemitcurveEnsureEmitter.cpp"]
 # The missile family's loader passes the object and the stream on (retail's registers carried them), the property list by address.
 TYPED_EDITS["ac-rog/InitMissile_file.cpp"] = TYPED_EDITS.get("ac-rog/InitMissile_file.cpp", []) + [
     (r"s32 CSo_LoadFromBrx\(\);( *)/\* extern \*/", "extern \"C\" s32 CSo_LoadFromBrx(void *, void *);\\1/* extern */", 1),
     (r"void SetSoProperties\(s32, s32, s32 \*\);( *)/\* extern \*/", "extern \"C\" void SetSoProperties(void *, s32, void *);\\1/* extern */", 1),
-    (r"void func_001B1E00\(s32 arg0\) \{\n    CSo_LoadFromBrx\(\);\n    SetSoProperties\(arg0, 1, &D_002C0258\);",
-     "void func_001B1E00(void *pso, void *pbis) {\n    CSo_LoadFromBrx(pso, pbis);\n    SetSoProperties(pso, 1, (void *)&D_002C0258);", 1),
+    (r"void LoadMissileFromBrx\(s32 arg0\) \{\n    CSo_LoadFromBrx\(\);\n    SetSoProperties\(arg0, 1, &D_002C0258\);",
+     "void LoadMissileFromBrx(void *pso, void *pbis) {\n    CSo_LoadFromBrx(pso, pbis);\n    SetSoProperties(pso, 1, (void *)&D_002C0258);", 1),
 ]
 # A geom array holds one record more than retail's count says: a class adds a hull or a rider record after the load (CloneStepHullGeom, Swarm_PostLoad)
 # and the retail extra-count slot says 0 for the classes whose tables the host dispatches to the default.
@@ -1286,11 +1287,11 @@ TYPED_EDITS["suv-end/SetSuvSuvs.cpp"] = TYPED_EDITS.get("suv-end/SetSuvSuvs.cpp"
 ]
 # A camera policy's C initialiser stores retail's vtable; the host's policies are C++ objects whose constructor has set their own.
 for _unit in ("cm-tn/InitCplcy.c", "tn-rip/InitCpman.c", "tn-rip/fun_00151208.c", "tn-rip/InitCplook.c", "tn-rip/fun_00151610.c", "tn-rip/fun_001518c8.c",
-              "tn-rip/fun_00150728.c", "tn/InitCptn.c"):
+              "tn-rip/InitK30Cam.c", "tn/InitCptn.c"):
     TYPED_EDITS[_unit] = TYPED_EDITS.get(_unit, []) + [(r"    \w+->vtable = D_\w+;\n", "", 1)]
 # The emitter's block is larger on a host than retail's 0x100 bytes: its allocations and its copy-on-write copies take its size.
 for _unit, _request in (("new_2584a8/LoadEmitterFromBrx.cpp", "allocreq"), ("new_258658/LoadExploFromBrx.cpp", "allocreq"),
-                        ("suv-end/fun_002590f0.cpp", "request"), ("new_258658/PemitbEnsureEmitter.cpp", "request")):
+                        ("suv-end/PemitbEnsureSuv.cpp", "request"), ("new_258658/PemitbEnsureEmitter.cpp", "request")):
     TYPED_EDITS[_unit] = TYPED_EDITS.get(_unit, []) + [(r"%s\.cb = 0x100;" % _request, "%s.cb = (int)sizeof(EMITB);" % _request, 1)]
 # The colours of a blip emitter: a pointer behind the block on a host (see include/emitter.h above).
 for _unit in ("new_2584a8/LoadEmitblipColorsFromBrx.cpp", "new_258658/LoadEmitblipColors.cpp"):
@@ -1299,35 +1300,14 @@ TYPED_EDITS["blip/ApplySpawnRecordLook.cpp"] = TYPED_EDITS.get("blip/ApplySpawnR
     (r"record->params\.table;", "record->table;", 1),
 ]
 # An option target that returns the address the emitter's block holds as an `int`, which cuts a host pointer to 32 bits.
-TYPED_EDITS["suv-end/fun_00259598.cpp"] = TYPED_EDITS.get("suv-end/fun_00259598.cpp", []) + [
-    (r"int func_00259598\(", "sptr func_00259598(", 1),
+TYPED_EDITS["suv-end/PemitboxEnsureSuv.cpp"] = TYPED_EDITS.get("suv-end/PemitboxEnsureSuv.cpp", []) + [
+    (r"int PemitboxEnsureSuv\(", "sptr PemitboxEnsureSuv(", 1),
 ]
 # The bitmap upload builds GS packets (GIFS/VIFS/DMAS records at retail's layouts) for the console's GS: a host draws from the bitmaps itself
 # (host/gs_services.cpp), so the staged draft is renamed out of the way.
 TYPED_EDITS["gs/PqwVifsBitmapUpload__Fi.cpp"] = TYPED_EDITS.get("gs/PqwVifsBitmapUpload__Fi.cpp", []) + [
     (r"extern \"C\" int PqwVifsBitmapUpload__Fi\(GSB \*gsb, int group\)", "extern \"C\" int PqwVifsBitmapUploadRetailLayout(GSB *gsb, int group)", 1),
 ]
-# ROPESIM: ConstructRopeSim defines the whole object (pointer fields, quadword anchors) and the shared header a retail-offset view of its first fields, which
-# on a host are somewhere else: the readers took the curve from the wrong place. One definition, the full one, in the header.
-TYPED_EDITS["include/ropesim.h"] = [
-    (r"struct ROPESIM \{(?s:.*?)\n\};\n",
-     "struct ROPESIM {\n    int g0; int g4; float gz; u8 unknown_0xC[0x20 - 0xC]; QW anchor0; QW anchor1; void *pxf0; void *pxf1; struct CRV *pcrv; int mode; int field_0x50;\n"
-     "    QW *apos; QW *avel; f32 *as; float drag; u8 unknown_0x64[0x6C - 0x64]; float k6c; float k70; u8 unknown_0x74[0x84 - 0x74]; int capacity; float dsNode;\n};\n", 1),
-]
-TYPED_EDITS["new_1e7a28/ConstructRopeSim.cpp"] = [
-    (r"struct ROPESIM \{(?s:.*?)\n\};\n", '#include "ropesim.h"\n', 1),
-]
-
-
-# The member vtables' last slot (host/member_services.cpp) is a function that returns the object its delta found, retail's address of the owner: an `s32`
-# on a host, which cuts the pointer to 32 bits.
-for _thunk in ("2599f0", "259a00", "259a10", "259a20", "259a30", "259a40", "259a70", "259af8", "259b08", "259c08"):
-    TYPED_EDITS["suv-end/fun_00%s.c" % _thunk] = [
-        (r"s32 (func_00%s)\(s32 arg0\) \{" % _thunk.upper(), r"void *\1(void *arg0) {", 1),
-    ]
-
-
-
 # Units with entries of the constructor list: every one has to compile, or the program stops before the game's main. Each edit below is a pointer
 # retail holds in 32 bits, or a signature a whole-file unit declares two ways.
 for _file, _edits in {
@@ -1345,8 +1325,8 @@ for _file, _edits in {
     ],
         "sw/FreeSwMqList_file.cpp": [(r"(void PxpAdd\(SW \*, GEOM \*, GEOM \*, QW, QW, float, int, )int, int, XP \*\*\);", r"\1sptr, sptr, XP **);", 1)],
         "cnvo-steppipe/bevy_player_p15_binoc_default_file.cpp": [
-        (r'extern "C" void func_0019D948\(\);', 'struct BINOCHUD_19D948;\nextern "C" void func_0019D948(BINOCHUD_19D948 *);', 1),
-        (r"func_0019D948\(\);\n    int previous", "func_0019D948((BINOCHUD_19D948 *)phud);\n    int previous", 1),
+        (r'extern "C" void FindBinocHudTask\(\);', 'struct BINOCHUD_19D948;\nextern "C" void FindBinocHudTask(BINOCHUD_19D948 *);', 1),
+        (r"FindBinocHudTask\(\);\n    int previous", "FindBinocHudTask((BINOCHUD_19D948 *)phud);\n    int previous", 1),
     ],
     # the filter is a function, passed where the declaration says `void *`
         "new_1942f0/StartJmpDirectionAseg_file.cpp": [(r"(FFindJtObstruction_19B110\(pjmp, dt, )(FFilterOxa|func_0019B0A8_19B110),", r"\1(void *)\2,", 9)],
@@ -1363,7 +1343,7 @@ for _file, _edits in {
         (r"        FinishProduct\(&world\.row\[0\].*\n", "", 1),
         (r"(/\* product of two transforms)", r'extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);\n\1', 1),
     ],
-        "button-cd/fun_0014aa30.cpp": [(r"(?m)^struct LM \{ float gMin; float gMax; \};\n", '#include "lm.h"\n', 1)],
+        "button-cd/GoalPatrol_InodeChooseTarget.cpp": [(r"(?m)^struct LM \{ float gMin; float gMax; \};\n", '#include "lm.h"\n', 1)],
         "new_167320/LoadGlobsetBndTreeFromBrx_file.cpp": [(r"(?m)^extern s32 g_2deb50;", 'extern "C" s32 g_2deb50;', 2)],
 }.items():
     TYPED_EDITS[_file] = TYPED_EDITS.get(_file, []) + _edits
@@ -1388,8 +1368,8 @@ TYPED_EDITS["new_2271f8/new_2271f8_227bb8.cpp"] = [
     (r"preq->cb = clamped \* 12;", "preq->cb = clamped * (int)(3 * sizeof(BSP *));", 1),
     # the blocker's list: the object and the list are pointers, and the base's hooks take the object
     (r"void (AppendDlEntry|RemoveDlEntry)\(s32 \*, s32\);", r"void \1(void *, void *);", 2),
-    (r"void (func_001A6178|RemoveAloHierarchy)\(\);", r"void \1(void *);", 2),
-    (r"void func_00227E20\(s32 arg0\) \{\n    func_001A6178\(\);", "void func_00227E20(void *arg0) {\n    func_001A6178(arg0);", 1),
+    (r"void (AddLoGrfEntry|RemoveAloHierarchy)\(\);", r"void \1(void *);", 2),
+    (r"void func_00227E20\(s32 arg0\) \{\n    AddLoGrfEntry\(\);", "void func_00227E20(void *arg0) {\n    AddLoGrfEntry(arg0);", 1),
     (r"void func_00227E58\(s32 arg0\) \{\n    RemoveAloHierarchy\(\);", "void func_00227E58(void *arg0) {\n    RemoveAloHierarchy(arg0);", 1),
 ]
 TYPED_EDITS["new_154180/NNextSensorState.cpp"] = TYPED_EDITS.get("new_154180/NNextSensorState.cpp", []) + [
@@ -1420,7 +1400,7 @@ TYPED_EDITS["alarm-button/FAbsorbButtonWkr_file.cpp"] = [
     (r"s32 func_00149420\(s32 \*arg0, s32 \*arg1\) \{\n    return [^\n]*\n",
      "s32 func_00149420(s32 *arg0, s32 *arg1) {\n    sptr first = *(sptr *)arg0, second = *(sptr *)arg1;\n    return (first > second) - (first < second);\n", 1),
     (r"\(int\)pvolbtn->cploPush \* 4\);", "(int)pvolbtn->cploPush * sizeof(LO *));", 1),
-    (r"B_003DD490\.clo \* 4\);", "B_003DD490.clo * sizeof(LO *));", 1),
+    (r"g_sw\.clo \* 4\);", "g_sw.clo * sizeof(LO *));", 1),
     (r"qsort\(aplo, clo, 4, func_00149420\);", "qsort(aplo, clo, sizeof(LO *), func_00149420);", 1),
     (r"aploIn, cploIn \* 4\);", "aploIn, cploIn * sizeof(LO *));", 1),
 ]
@@ -1482,7 +1462,7 @@ TYPED_EDITS["rip/FBounceLeaf_file.cpp"] = TYPED_EDITS.get("rip/FBounceLeaf_file.
 TYPED_EDITS["new_1715f0/PsenseFindNotice.cpp"] = TYPED_EDITS.get("new_1715f0/PsenseFindNotice.cpp", []) + [
     (r"struct LSG \{ QW pos; char rest\[0x50\]; \};", "struct LSG { QW pos; char rest[0x70]; };", 1)]
 TYPED_EDITS["new_1c0920/ClsgClipEdgeToPathzoneObstacles.cpp"] = [(r"struct LSG \{ u8 unknown_0x0\[0x60\]; \};", "struct LSG { QW unknown_0x0[8]; };", 1)]
-TYPED_EDITS["new_1c0920/fun_001c0b50.cpp"] = TYPED_EDITS.get("new_1c0920/fun_001c0b50.cpp", []) + [
+TYPED_EDITS["new_1c0920/FSnapPosToPathzone.cpp"] = TYPED_EDITS.get("new_1c0920/FSnapPosToPathzone.cpp", []) + [
     (r"struct LSG \{ QW pos1; QW pos2; u8 unknown_0x20\[0x40\]; \};", "struct LSG { QW pos1; QW pos2; u8 unknown_0x20[0x60]; };", 1)]
 TYPED_EDITS["stephide/MatchJtXmgRail__FP2JTP3XMGP6ACTADJ.cpp"] = TYPED_EDITS.get("stephide/MatchJtXmgRail__FP2JTP3XMGP6ACTADJ.cpp", []) + [
     (r"(QW posClip;\n    u8 unknown_0x20)\[0x40\];", r"\1[0x60];", 1)]
@@ -1553,7 +1533,7 @@ TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] = TYPED_EDITS.get("lig
 # The matrix is the fourth argument of the caller (RefCallXfRefSetGoalEulerWorld), handed on in its register.
 TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] = TYPED_EDITS.get("so-sm/so_sm_1f77c0.cpp", []) + [
     (r"ROWS3 ConvertXfMat\(int, XF \*\);", "ROWS3 ConvertXfMat(int, XF *, const void *);", 1),
-    (r"void func_001F8AD8\(XFREF \*obj, int a, int b\)", "void func_001F8AD8(XFREF *obj, int a, int b, const void *rows)", 1),
+    (r"void XfRef_SetGoalEulerWorld\(XFREF \*obj, int a, int b\)", "void XfRef_SetGoalEulerWorld(XFREF *obj, int a, int b, const void *rows)", 1),
     (r"ConvertXfMat\(0, obj->xf->pxfParent\);", "ConvertXfMat(0, obj->xf->pxfParent, rows);", 1),
 ]
 
@@ -1578,20 +1558,20 @@ TYPED_EDITS["path/InitPathzone.cpp"] = TYPED_EDITS.get("path/InitPathzone.cpp", 
     (r'#include "pathzone\.h"\n', '#include "pathzone.h"\n#include "link.h"\n', 1),
     (r"&ppathzone->dlItem, 0x60\)", "&ppathzone->dlItem, __builtin_offsetof(LINK, dle))", 1)]
 TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] += [(r"req\.cb = 0x70;(?=[^}]*?LINK \*plink)", "req.cb = sizeof(LINK);", 1)]
-TYPED_EDITS["so-po/fun_001f37c8.cpp"] = [(r"struct LINK \{ u8 unknown_0x0\[0x10\];", "struct LINK { u8 unknown_0x0[0x18];", 1)]
-TYPED_EDITS["so-po/fun_001f3868.c"] = [
+TYPED_EDITS["so-po/SetSoPathzone.cpp"] = [(r"struct LINK \{ u8 unknown_0x0\[0x10\];", "struct LINK { u8 unknown_0x0[0x18];", 1)]
+TYPED_EDITS["so-po/UpdateSoPathzone.c"] = [
     (r"QW PosLoWorld\(\);", "QW PosLoWorld(void *);", 1), (r"s32 PpathzoneFindPos\(", "void *PpathzoneFindPos(", 1),
-    (r"void func_001F37C8\(s32, s32\);", "void func_001F37C8(void *, void *);", 1), (r"void func_001F3868\(s32 arg0\)", "void func_001F3868(void *arg0)", 1),
+    (r"void SetSoPathzone\(s32, s32\);", "void SetSoPathzone(void *, void *);", 1), (r"void UpdateSoPathzone\(s32 arg0\)", "void UpdateSoPathzone(void *arg0)", 1),
     (r"PosLoWorld\(\), 1", "PosLoWorld(arg0), 1", 1)]
 TYPED_EDITS["sm-so/AddSoLoHierarchy.cpp"] = TYPED_EDITS.get("sm-so/AddSoLoHierarchy.cpp", []) + [
-    (r"void func_001F37C8\(SO \*, int\);", "void func_001F37C8(SO *, void *);", 1), (r"int PpathzoneFindPos\(QW, int\);", "void *PpathzoneFindPos(QW, int);", 1)]
+    (r"void SetSoPathzone\(SO \*, int\);", "void SetSoPathzone(SO *, void *);", 1), (r"int PpathzoneFindPos\(QW, int\);", "void *PpathzoneFindPos(QW, int);", 1)]
 TYPED_EDITS["sm-so/RemoveSoLoHierarchy.cpp"] = TYPED_EDITS.get("sm-so/RemoveSoLoHierarchy.cpp", []) + [
-    (r"void func_001F37C8\(SO \*, int\);", "void func_001F37C8(SO *, void *);", 1)]
+    (r"void SetSoPathzone\(SO \*, int\);", "void SetSoPathzone(SO *, void *);", 1)]
 TYPED_EDITS["new_1c90d0/MakeCloneId_file.cpp"] = TYPED_EDITS.get("new_1c90d0/MakeCloneId_file.cpp", []) + [
     (r"void func_001F37C8_1CB5D0\(void \*, int\);", "void func_001F37C8_1CB5D0(void *, void *);", 1)]
-TYPED_EDITS["new_17dd70/fun_0017e0e0.cpp"] = TYPED_EDITS.get("new_17dd70/fun_0017e0e0.cpp", []) + [
+TYPED_EDITS["new_17dd70/GoalFlee_PickFleePoint.cpp"] = TYPED_EDITS.get("new_17dd70/GoalFlee_PickFleePoint.cpp", []) + [
     (r"struct LINK \{ u8 unknown_0x0\[0x10\];", "struct LINK { u8 unknown_0x0[0x18];", 1)]
-TYPED_EDITS["new_144b58/fun_001459c0.cpp"] = TYPED_EDITS.get("new_144b58/fun_001459c0.cpp", []) + [
+TYPED_EDITS["new_144b58/GoalPartnerFollow_FShouldWarp.cpp"] = TYPED_EDITS.get("new_144b58/GoalPartnerFollow_FShouldWarp.cpp", []) + [
     (r"struct Link \{ u8 unknown_0x0\[0x10\];", "struct Link { u8 unknown_0x0[0x18];", 1)]
 TYPED_EDITS["new_144b58/GoalPartnerFollow_PpathzoneTarget.cpp"] = TYPED_EDITS.get("new_144b58/GoalPartnerFollow_PpathzoneTarget.cpp", []) + [
     (r"(struct LINK \{[^\n]*\n    u8 unknown_0x0\[)0x10\]", r"\g<1>0x18]", 1)]
@@ -1600,19 +1580,19 @@ TYPED_EDITS["new_1715f0/GoalFollowCrv_Update.cpp"] = TYPED_EDITS.get("new_1715f0
     (r"unsigned func_001BD718\(QW, int, ", "unsigned func_001BD718(QW, sptr, ", 1), (r"\b(?:int|s32) id = 0;", "sptr id = 0;", 1)]
 TYPED_EDITS["new_1715f0/GoalFollowCrv_Steer.cpp"] = TYPED_EDITS.get("new_1715f0/GoalFollowCrv_Steer.cpp", []) + [
     (r"\*\(LINKENTRY \*\*\)&unknown_0x14\[0x4C\]", "(LINKENTRY *)dle.next", 1)]
-TYPED_EDITS["unsorted/fun_00259b20.cpp"] = TYPED_EDITS.get("unsorted/fun_00259b20.cpp", []) + [
+TYPED_EDITS["unsorted/GetSoPathzone.cpp"] = TYPED_EDITS.get("unsorted/GetSoPathzone.cpp", []) + [
     (r"u8 unknown_0x0\[0x10\];\n    s32 field_0x10;", "u8 unknown_0x0[0x18];\n    sptr field_0x10;", 1),
     (r'extern "C" s32 func_00259B18', 'extern "C" sptr func_00259B18', 1), (r"s32 result = 0;", "sptr result = 0;", 1)]
 TYPED_EDITS["mpeg-memcard/UpdateMurray.cpp"] = TYPED_EDITS.get("mpeg-memcard/UpdateMurray.cpp", []) + [(r"int FAsegaGone\(int\);", "int FAsegaGone(sptr);", 1)]
-TYPED_EDITS["new_17dd70/fun_0017f550.cpp"] = TYPED_EDITS.get("new_17dd70/fun_0017f550.cpp", []) + [(r"s32 FAsegaGone\(s32\);", "s32 FAsegaGone(sptr);", 1)]
+TYPED_EDITS["new_17dd70/SoHit_FAnimDone.cpp"] = TYPED_EDITS.get("new_17dd70/SoHit_FAnimDone.cpp", []) + [(r"s32 FAsegaGone\(s32\);", "s32 FAsegaGone(sptr);", 1)]
 
 # Murray's jumper is the last thing in a part the class keeps as bytes: a host's is 0xA0 bytes, not 0x70.
 TYPED_EDITS["include/murray.h"] += [(r"u8 part1850\[0xB8\];", "u8 part1850[0xB8 + 0x40];", 1)]
 # The jumper of a guard or of Murray is an object of its own: its table at the host's place, its state where JUMPER has it.
 TYPED_EDITS["steprun-stream/InitJumper.cpp"] = [
-    (r"a->vt=D_002DAA10; a->f10=-1; a->f0=0; a->f4=0;",
-     "sly2_host_set_vptr_sized(a, (void *const *)D_002DAA10, 16); ((JUMPER *)a)->state = -1;", 1),
-    (r"extern char D_002DAA10\[\];", 'extern char D_002DAA10[];\nextern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);', 1),
+    (r"a->vt=g_vtableJumper; a->f10=-1; a->f0=0; a->f4=0;",
+     "sly2_host_set_vptr_sized(a, (void *const *)g_vtableJumper, 16); ((JUMPER *)a)->state = -1;", 1),
+    (r"extern char g_vtableJumper\[\];", 'extern char g_vtableJumper[];\nextern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);', 1),
     (r"\A", '#include "sly2.h"\n#include "guard.h"\n', 1),
 ]
 
@@ -1623,23 +1603,17 @@ TYPED_EDITS["step-rwm/ResetGuardAnimrefArrays.c"] = [
     (r"void ResetAnimrefArray\(\);[^\n]*", "void ResetAnimrefArray(struct STEPGUARDVIEW *, struct ANIMREF *);", 1),
     (r"ResetGuardAnimrefArrays\(s32 arg0\)", "ResetGuardAnimrefArrays(struct STEPGUARDVIEW *arg0)", 1),
     (r"arg0 \+ 0xC10", "arg0->aarefC", 1), (r"arg0 \+ 0x8D0", "arg0->aarefA", 1), (r"arg0 \+ 0xA70", "arg0->aarefB", 1)]
-for guard_source, guard_array in (("fun_00207ff8", "aarefC"), ("fun_00208018", "aarefC"), ("fun_00208038", "aarefB"), ("fun_00208058", "aarefB"),
-                                  ("fun_00208078", "aarefA")):
-    TYPED_EDITS["step-rwm/%s.cpp" % guard_source] = [
-        (r"\A", GUARD_HEADERS, 1),
-        (r"(func_00207\w+\([^;{]*, )(int|char \*)\);", r"\1void *);", 1),
-        (r"a0 \+ 0x\w+", "((STEPGUARD *)a0)->" + guard_array, 1)]
 for guard_source in ("ResetAnimrefArray", "BindAnimrefArray"):
     TYPED_EDITS["step-rwm/%s.cpp" % guard_source] = [
         (r"struct Animref \{[^}]*\};", '#include "sly2.h"\n#include "guard.h"\ntypedef ANIMREF Animref;', 1)]
 TYPED_EDITS["step-rwm/CloneAnimrefArray.cpp"] = [
     (r"struct Animref \{ int pad\[4\]; \};", '#include "sly2.h"\n#include "guard.h"\ntypedef ANIMREF Animref;', 1)]
-TYPED_EDITS["step-rwm/fun_00207eb8.cpp"] = [
+TYPED_EDITS["step-rwm/SetGuardAnimrefs.cpp"] = [
     (r"struct ANIMREF \{[^}]*\};", '#include "sly2.h"\n#include "guard.h"', 1), (r"aanimref->n = n;", "aanimref->grf = n;", 1)]
 # The block of a jump animation holds a pointer, and the set of direction animations starts with one: both are copied and cleared by retail's sizes.
 TYPED_EDITS["step-rwm/CloneAnimref.cpp"] = [
     (r"struct ANIMREF \{[^}]*\};", '#include "guard.h"', 1),
-    (r"func_0020C010\(0x40\); CopyAb\(n, p->pdata, 0x40\)", "func_0020C010(sizeof(JUMPANIM)); CopyAb(n, p->pdata, sizeof(JUMPANIM))", 1)]
+    (r"PvAllocJumpAnim\(0x40\); CopyAb\(n, p->pdata, 0x40\)", "PvAllocJumpAnim(sizeof(JUMPANIM)); CopyAb(n, p->pdata, sizeof(JUMPANIM))", 1)]
 TYPED_EDITS["stream-chkpnt/Sw_Construct.cpp"] = TYPED_EDITS.get("stream-chkpnt/Sw_Construct.cpp", []) + [
     (r"(&this_->field_0x4648, )0x40", r"\1sizeof(JUMPANIM)", 1), (r"\A", '#include "sly2.h"\n#include "guard.h"\n', 1)]
 TYPED_EDITS["steprun-stream/StartJumpAnim.c"] = [(r"memset\(pjumper, 0, 0x70\)", "memset(pjumper, 0, sizeof *pjumper)", 2)]
@@ -1667,7 +1641,7 @@ TYPED_EDITS["steprun-stream/StartDirAnim.cpp"] = [
     (r"(?s)struct DIRANIMS \{.*?\n\};", "struct DIRANIMS;", 1),
     (r"memset\(pdiranim, 0, 0x40\)", "memset((void *)pdiranim, 0, sizeof *pdiranim)", 2),
     (r"pdiranim->pdiranims = pdiranims;", "pdiranim->achoice = (DIRCHOICE *)pdiranims;", 1), (r"pdiranim->palo = palo;", "pdiranim->proot = palo;", 1),
-    (r"pdiranim->pvtable = D_002DA9D0;", "sly2_host_set_vptr_sized(pdiranim, (void *const *)D_002DA9D0, 16);", 1),
+    (r"pdiranim->pvtable = g_vtableDirAnim;", "sly2_host_set_vptr_sized(pdiranim, (void *const *)g_vtableDirAnim, 16);", 1),
     (r"    pdiranim->field_0x[04] = 0;\n", "", 2), (r"pdiranims->paseg, palo, grfapl, &pdiranim->pasega", "pdiranim->achoice[1].paseg, palo, grfapl, &pdiranim->phandle", 1),
     (r"SubscribeLoObject\(pdiranim->pasega, ", "SubscribeLoObject(pdiranim->phandle, ", 1),
     (r"pdiranim->ppasegCurrent = &pdiranims->paseg;", "pdiranim->pchoice = &pdiranim->achoice[1];", 1)]
@@ -1681,12 +1655,12 @@ TYPED_EDITS["steprun-stream/steprun_stream_20ca48.cpp"] = TYPED_EDITS.get("stepr
     (r"object->field_0x34", "object->fPrimary", 2), (r"object->field_0x38", "object->fSecondary", 2)]
 TYPED_EDITS["hide-puffer/GoalFollowCrvAnim_Update.cpp"] = TYPED_EDITS.get("hide-puffer/GoalFollowCrvAnim_Update.cpp", []) + [
     (r"struct DIRANIM \{[^}]*\};", '#include "sly2_host_diranim.h"', 1), (r"panimref->pinst\)->pasega", "panimref->pinst)->phandle", 1)]
-TYPED_EDITS["step-rwm/fun_00209618.cpp"] = TYPED_EDITS.get("step-rwm/fun_00209618.cpp", []) + [
+TYPED_EDITS["step-rwm/ApplyAnimrefMotion.cpp"] = TYPED_EDITS.get("step-rwm/ApplyAnimrefMotion.cpp", []) + [
     (r"struct AnimrefObjectInstance \{[^}]*\};", '#include "sma.h"\ntypedef SMA AnimrefObjectInstance;', 1),
     (r"struct AnimrefDirectionInstance \{[^}]*\};", '#include "sly2_host_diranim.h"', 1),
     (r"\(\(AnimrefDirectionInstance \*\)ref->pinst\)->vel", "((DIRANIM *)ref->pinst)->direction", 1)]
 # The animation a reference plays, and the events it sends: message 9 carries the animation, a time and the event's value, each a pointer's width on a host.
-ANIMATION_OF_REFERENCE = "step-rwm/fun_00209518.cpp"
+ANIMATION_OF_REFERENCE = "step-rwm/PasegaFromAnimref.cpp"
 TYPED_EDITS[ANIMATION_OF_REFERENCE] = [
     (r"struct OBJHOLDER \{[^}]*\};\nstruct OBJREF \{[^}]*\};", '#include "sly2.h"\n#include "guard.h"\n#include "sma.h"\n#include "sly2_host_diranim.h"\ntypedef ANIMREF OBJREF;', 1),
     (r"return \(char \*\)pref->pholder;", "return (char *)pref->pinst;", 1), (r"pref->pholder->field_0x30", "(char *)((SMA *)pref->pinst)->pasega", 1),
@@ -1698,18 +1672,14 @@ TYPED_EDITS["new_1715f0/GoalAnim_FHandleMessage.cpp"] = [
     (r"fn\(self, world\);", "pguard->Slot35(world);", 1)]
 TYPED_EDITS["hide-puffer/GoalAnimLeap_FHandleMessage.cpp"] = TYPED_EDITS.get("hide-puffer/GoalAnimLeap_FHandleMessage.cpp", []) + [
     (r"u8 unknown_0x4\[0x4\];\n    /\* 0x8 \*/ s32 label;", "u8 unknown_0x4[0x8];\n    sptr label;", 1)]
-for goal_source in ("fun_001750e0", "fun_001752f0"):
-    TYPED_EDITS["new_1715f0/%s.cpp" % goal_source] = TYPED_EDITS.get("new_1715f0/%s.cpp" % goal_source, []) + [
-        (r'extern "C" int func_00209518\(void \*\);', 'extern "C" sptr func_00209518(void *);', 1), (r"== pmsg\[0\]", "== ((sptr *)pmsg)[0]", 1),
-        (r"switch \(pmsg\[2\]\)", "switch (((sptr *)pmsg)[2])", 1)]
 # The guard's fall check and damage watch start with a pointer: retail's 0x10 and 0x14 bytes do not hold them.
 TYPED_EDITS["step-rwm/PostGuardLoad.cpp"] = TYPED_EDITS.get("step-rwm/PostGuardLoad.cpp", []) + [
     (r"__builtin_new\(0x10\)", "__builtin_new(sizeof(FALLCHECK))", 1), (r"__builtin_new\(0x14\)", "__builtin_new(sizeof(GUARDDAMAGE))", 1)]
-TYPED_EDITS["steprun-stream/fun_0020ce28.cpp"] = [
-    (r"(?s)\Avoid func_0020CE28\(void\* a0, int a1\)\n\{.*\}",
-     '#include "sly2.h"\n#include "guard.h"\nvoid func_0020CE28(void *pv, void *pguard)\n{\n    FALLCHECK *pfallcheck = (FALLCHECK *)pv;\n'
+TYPED_EDITS["steprun-stream/InitFallCheck.cpp"] = [
+    (r"(?s)\Avoid InitFallCheck\(void\* a0, int a1\)\n\{.*\}",
+     '#include "sly2.h"\n#include "guard.h"\nvoid InitFallCheck(void *pv, void *pguard)\n{\n    FALLCHECK *pfallcheck = (FALLCHECK *)pv;\n'
      "    pfallcheck->pguard = (STEPGUARD *)pguard;\n    pfallcheck->state = -1;\n    pfallcheck->fEnabled = 1;\n}", 1)]
-TYPED_EDITS["steprun-stream/fun_0020ce40.cpp"] = [
+TYPED_EDITS["steprun-stream/ResetFallCheck.cpp"] = [
     (r"struct Guard \{[^}]*\};", '#include "sly2.h"\n#include "guard.h"\ntypedef FALLCHECK Guard;', 1),
     (r"guard->unk0x4", "guard->state", 1), (r"guard->unk0xC", "guard->fEnabled", 1)]
 TYPED_EDITS["sdk/fun_0024c670.cpp"] = TYPED_EDITS.get("sdk/fun_0024c670.cpp", []) + [
@@ -1719,7 +1689,7 @@ TYPED_EDITS["sdk/fun_0024c670.cpp"] = TYPED_EDITS.get("sdk/fun_0024c670.cpp", []
 # word there; one that is an address, or is only copied, is as wide as a pointer.
 SCRIPT_WORD = "__attribute__((aligned(8)))"
 SCRIPT_CELL = [(r"(struct \w+ \{ int tagk?; )int (n|value);", r"\1__INTPTR_TYPE__ \2;", 1)]
-for script_cell_file in ("RefOpFindCameraObject", "RefOpHitTestObjects", "RefOpHitTestObjectsFirst", "fun_00124690"):
+for script_cell_file in ("RefOpFindCameraObject", "RefOpHitTestObjects", "RefOpHitTestObjectsFirst"):
     TYPED_EDITS["splice-bif-splice-eval/%s.cpp" % script_cell_file] = SCRIPT_CELL
 TYPED_EDITS["splice-bif-splice-eval/RefOpIsPukAcquired.cpp"] = [(r"s32 tag; s32 value;", "s32 tag; %s s32 value;" % SCRIPT_WORD, 1)]
 TYPED_EDITS["splice-bif-splice-eval/RefOpSetPukAcquired.cpp"] = [
@@ -1730,7 +1700,7 @@ TYPED_EDITS["splice-bif-splice-eval/RefOpStartSound.cpp"] = [
     (r"s32 argument;", "void *argument;", 1),
 ]
 TYPED_EDITS["unsorted/fun_00123668.cpp"] = [(r"(s32 tag; )([sf]32 value;)", r"\1%s \2" % SCRIPT_WORD, 2)]
-TYPED_EDITS["unsorted/fun_00123a08.c"] = [(r"(s32 tag; )(f32 value;)", r"\1%s \2" % SCRIPT_WORD, 1)]
+TYPED_EDITS["unsorted/RefOpCurrentTime.c"] = [(r"(s32 tag; )(f32 value;)", r"\1%s \2" % SCRIPT_WORD, 1)]
 for script_cell_file in ("emitter-font/UpdateEpsel.cpp", "emitter-font/IrowLastEpselReplay.cpp", "new_161458/bevy_game_app_job_level_loaded.cpp"):
     TYPED_EDITS[script_cell_file] = TYPED_EDITS.get(script_cell_file, []) + [
         (r"(struct \w+ \{ int \w+; )(union \{ float g; int n; \};)", r"\1%s \2" % SCRIPT_WORD, 1)]
@@ -1742,11 +1712,11 @@ TYPED_EDITS["lo/OnLoAdd_file.cpp"] = TYPED_EDITS.get("lo/OnLoAdd_file.cpp", []) 
 # A call's procedure, method or list comes out of the value that names it; only a builtin's number is a word.
 TYPED_EDITS["splice-eval-splice-frame/RefEvalApply.cpp"] = [
     (r"    int tagk;\n    int n;\n", "    int tagk;\n    __INTPTR_TYPE__ n;\n", 1),
-    (r"D_002BBB90\[kind\.n\]", "D_002BBB90[(int)kind.n]", 1),
+    (r"g_arefopEntry\[kind\.n\]", "g_arefopEntry[(int)kind.n]", 1),
     (r"struct CALLEE \{ int pad0; int pad4; int data; CRef \(\*fn\)\(int, int, CRef \*\); int count; \};",
      "struct CALLEE { int pad0; int pad4; void *data; CRef (*fn)(void *, int, CRef *); int count; };", 1),
 ]
-# RefSetArgsFromSplice and func_001D8B20 (save values) take a variable number of arguments, which a host passes in another place than named ones: their
+# RefSetArgsFromSplice and SetSaveValueByName (save values) take a variable number of arguments, which a host passes in another place than named ones: their
 # callers in the by-address form call them as they are defined.
 TYPED_EDITS["unsorted/fun_00100228.cpp"] = [
     (r'(?s)#include "sly2\.h"\n.*\Z', """#include "sly2.h"
@@ -1767,15 +1737,15 @@ CRef RefCallFIsBasicDerivedFrom(void *object, int count, CRef *arguments)
 }
 }
 """, 1)]
-for script_cell_file in ("RestartAtTask", "fun_00165280"):
+for script_cell_file in ("RestartAtTask",):
     TYPED_EDITS["sensor-geom/%s.cpp" % script_cell_file] = TYPED_EDITS.get("sensor-geom/%s.cpp" % script_cell_file, []) + [
         (r"(struct CRefX \{ int tagk; )int n;", r"\1__INTPTR_TYPE__ n;", 1),
-        (r"void func_001D8B20\(CRefX \*, CRefX \*, const char \*, int\);", "CRefX func_001D8B20(const CRefX &, const char *, ...);", 1),
+        (r"void SetSaveValueByName\(CRefX \*, CRefX \*, const char \*, int\);", "CRefX SetSaveValueByName(const CRefX &, const char *, ...);", 1),
         (r"        CRefX result;\n", "", 1),
-        (r"func_001D8B20\(&result, &arg, RO_002A5238, 0\);", "CRefX result = func_001D8B20(arg, RO_002A5238, (const char *)0);", 1),
+        (r"SetSaveValueByName\(&result, &arg, RO_002A5238, 0\);", "CRefX result = SetSaveValueByName(arg, RO_002A5238, (const char *)0);", 1),
     ]
 # The coercions copy a value that already has the right kind: retail leaves the two addresses in their registers.
-for script_cell_file in ("CRef_RefCoerceS32.cpp", "CRef_RefCoerceF32.c"):
+for script_cell_file in ("CRef_RefCoerceS32.cpp",):
     TYPED_EDITS["splice-ref-splice-sidebag/" + script_cell_file] = [
         (r"void \*CopyScriptValue\(\);", "void *CopyScriptValue(struct CRef *, struct CRef *);", 1),
         (r"        CopyScriptValue\(\);", "        CopyScriptValue(result, source);", 1),
@@ -1830,10 +1800,10 @@ TYPED_EDITS["so-sm/so_sm_1f77c0.cpp"] += [(r"void CFramePtr_Assign\(Sm \*, ", "v
 # The handle of a playing animation: its own size and vtable, and the size of its part links.
 TYPED_EDITS["aseg/ApplyAseg.cpp"] += [
     (r"memset\(pasega, 0, 0x60\);", "memset(pasega, 0, sizeof(ASEGA));", 1),
-    (r"\(\(ASEGAVTABLE \*\)pasega\)->vtable = D_002CAF48;", "sly2_host_set_vptr_sized(pasega, D_002CAF48, 16);", 1),
+    (r"\(\(ASEGAVTABLE \*\)pasega\)->vtable = g_vtableAsega;", "sly2_host_set_vptr_sized(pasega, g_vtableAsega, 16);", 1),
     (r"float GetSuck\(void \*\);", "void sly2_host_set_vptr_sized(void *, void *const *, int);\nfloat GetSuck(void *);", 1),
     (r"PvAllocAct\(0x2C\)", "PvAllocAct(sizeof(ACTASEG))", 1),
-    (r"func_0012CE50\(0x14\)", "func_0012CE50(sizeof(PARTLINK))", 1),
+    (r"PvAllocSwPartLink\(0x14\)", "PvAllocSwPartLink(sizeof(PARTLINK))", 1),
 ]
 # Two walks over the acts of a transform with their own view of both: the act's fields in act.h's order (then ACTADJ::pactBase), the transform's list by xf.h.
 for unit, view in (("emitter-lookat/FLookatInList.cpp", r"u8 unknown_0xC\[0x4\]; LOOKAT \*plookatNext;"),
@@ -1858,8 +1828,8 @@ add_typed_edits({
         (r"PvAllocSw\(&request, csmg \* 8, 0x10\)", "PvAllocSw(&request, csmg * (int)sizeof(SMDIST), 0x10)", 1),
         (r"struct SMAHEAP \{ DL dl; int heap; \};", "struct SMAHEAP { DL dl; SLOTHEAP heap; };", 1),
         (r"memset\(psma, 0, 0x50\);", "memset(psma, 0, sizeof(SMA));", 1),
-        (r'extern "C" char D_002D9768\[\];', 'extern "C" void *D_002D9768[16];\nextern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);', 1),
-        (r"\(\(SMAVIEW \*\)psma\)->vtable = &D_002D9768;", "sly2_host_set_vptr_sized(psma, D_002D9768, 16);", 1),
+        (r'extern "C" char g_vtableSma\[\];', 'extern "C" void *g_vtableSma[16];\nextern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);', 1),
+        (r"\(\(SMAVIEW \*\)psma\)->vtable = &g_vtableSma;", "sly2_host_set_vptr_sized(psma, g_vtableSma, 16);", 1),
         (r'extern "C" void PostLoLoad\(\);', 'extern "C" void PostLoLoad(LO *);', 1),
         (r"(?m)^    PostLoLoad\(\);", "    PostLoLoad(psm);", 1),
         (r"s32 IsmsFindSmOptional__FP2SM3OID_1F0438\(\);", "s32 IsmsFindSmOptional__FP2SM3OID_1F0438(SM *, int);", 1),
@@ -1973,11 +1943,11 @@ add_typed_edits({
          "struct Act_144640 {\n    /* 0x0 */ JT *jt;\n    /* 0x10 */ QW pos;\n    /* 0x20 */ float distance;\n    /* 0x24 */ float tNext;\n    /* 0x28 */ int flag;\n};", 1),
     ],
     "new_19e110/fun_0019f3e8.c": [(r"s32 \*arg0, s32 arg1", "void **arg0, void *arg1", 1)],
-    "rwm-steprun/fun_0020b840.cpp": [
+    "rwm-steprun/InitRunBlend.cpp": [
         (r"struct Owner \{ int unk0; u8 unknown_0x4\[0x8C\];", "struct Owner { void *unk0; u8 unknown_0x8[0x88];", 1),
         (r"Owner \*owner, int first,", "Owner *owner, void *first,", 1),
     ],
-    "new_1942f0/fun_001959c0.cpp": [
+    "new_1942f0/PostLoadJmp.cpp": [
         (r'#include "types\.h"\n', '#include "types.h"\n}\n#include "jmp.h"\nextern "C" {\n', 1),
         (r"s32 \*arg0", "JMP *pjmp", 1),
         (r"    char \*base = \(char \*\)arg0;\n", "", 1),
@@ -2017,6 +1987,9 @@ add_typed_edits({
          "struct JT { OBJ *pobj; char pad[4]; int state; char pad2[8]; SOB *pso; __INTPTR_TYPE__ pad3; float u; };", 1),
     ],
 })
+
+# A unit with a file in port/sly2/edits takes its edits from there, not from above.
+TYPED_EDITS.update(sly2_edit_blocks.load())
 
 
 def widen_pointer_arrays(text):
@@ -2087,7 +2060,7 @@ BY_VALUE_RETURNS = ((FOUR_ROWS, "InvertMatrix4Affine"), (THREE_ROWS, "LoadRotate
                     (THREE_ROWS, "LoadRotateMatrix"), (THREE_ROWS, "LoadRotateMatrixEuler__FP6VECTORP7MATRIX3"),
                     (THREE_ROWS, "LoadRotateMatrixPanTilt"), (THREE_ROWS, "LoadLookAtMatrix"),
                     (THREE_ROWS, "ConvertXfMat"), (FOUR_ROWS, "GetXfLocalRateMatrix"), (FOUR_ROWS, "func_0011C288"),
-                    (FOUR_ROWS, "func_0022D148"), (FOUR_ROWS, "BuildXfLocalMatrix"), (FOUR_ROWS, "LoadMatrixFromPosRotScale"),
+                    (FOUR_ROWS, "GetXfChainRateMatrix"), (FOUR_ROWS, "BuildXfLocalMatrix"), (FOUR_ROWS, "LoadMatrixFromPosRotScale"),
                     # the game itself defines these by value: its definition takes the by-value name and the host has the pointer form
                     (THREE_ROWS, "BuildOrthonormalMatrixY__FP6VECTORT0P7MATRIX3"), (THREE_ROWS, "BuildRotateVectorsMatrix"),
                     (THREE_ROWS, "MatMulMatTransMat"), (FOUR_ROWS, "BuildXfSpinRateMatrix"), (FOUR_ROWS, "ConvertAloMat"))
@@ -2112,8 +2085,9 @@ def inverse_by_value(text):
     return text, total + count
 
 
-VTABLE_STORE = re.compile(r"(?:pvtbl|vtable|vtbl)\s*=\s*(D_[0-9A-F]{8})\s*;")
-VTABLE_DEFINITION = re.compile(r"^void \*(D_[0-9A-F]{8})\[(\d+)\]", re.M)
+VTABLE_NAME = r"(?:D_[0-9A-F]{8}|g_vtable\w+)"  # a table by its address, or as the decompilation names it
+VTABLE_STORE = re.compile(r"(?:pvtbl|vtable|vtbl)\s*=\s*&?(%s)\s*;" % VTABLE_NAME)
+VTABLE_DEFINITION = re.compile(r"^void \*(%s)\[(\d+)\]" % VTABLE_NAME, re.M)
 FACTORY_ALLOCATION = re.compile(r"__builtin_new\((0x[0-9A-Fa-f]+|\d+)\)")
 FACTORY_RETURN = re.compile(r"^([ \t]*)return (\w+);", re.M)
 HOST_FACTORY_DECLARATIONS = (
@@ -2152,7 +2126,7 @@ def host_factory(text, lengths):
 # The animation curve and strip objects (PacrNew, PacpNew) are plain structs with retail's vtable at 0 (`*pobject = &D_xxxxxxxx;`): on a host the vptr is
 # built from retail's table, and the object, whose fields are pointer-wide, is allocated twice as large.
 HOST_VPTR_FILES = {"new_12ae28/PacrNew.cpp", "ac/PacpNew__F4ACVK.cpp"}
-VPTR_STORE = re.compile(r"\*(\w+) = &(D_[0-9A-F]{8});")
+VPTR_STORE = re.compile(r"\*(\w+) = &?(%s);" % VTABLE_NAME)
 OBJECT_SIZE = re.compile(r"allocreq\.cb = (0x[0-9A-Fa-f]+|\d+);")
 
 
@@ -2236,7 +2210,7 @@ void *%(factory)s(void)
 # The chains the decompilation keeps in a function of their own (NewSly calls ConstructSly): the class's table is the one the factory stores, or the last
 # one that function does. What the chain also builds inside the object, the host's sly2_host_construct_* do on its layout.
 CONSTRUCTOR_CALL = re.compile(r"\b(Construct(?:Sly|Murray|Guard))\((?:__builtin_new|pobject)")
-CONSTRUCTOR_TABLE = re.compile(r"\bp?(?:vtbl|vptr) = &?(D_[0-9A-F]{8})\s*;")
+CONSTRUCTOR_TABLE = re.compile(r"\bp?(?:vtbl|vptr) = &?(%s)\s*;" % VTABLE_NAME)
 CONSTRUCTOR_PARTS = {"ConstructMurray": "sly2_host_construct_murray", "ConstructGuard": "sly2_host_construct_guard"}
 
 
@@ -2307,7 +2281,7 @@ UNNAMED_TYPE = re.compile(r"^((?:extern |const )*(?:struct|union))(?=\s*\{)", re
 
 
 def named_data_types(text):
-    """(text, count): the globals of an unnamed struct (`struct { ... } D_002C49D4 = {...};`) with their type named after them. A C++ global whose
+    """(text, count): the globals of an unnamed struct (`struct { ... } g_preent = {...};`) with their type named after them. A C++ global whose
     type has no name is private to its source for Clang, so the linker never saw the data and gave its readers zeros."""
     pieces, position, count = [], 0, 0
     for match in UNNAMED_TYPE.finditer(text):
@@ -2390,7 +2364,7 @@ def adapt_unit(text, relative):
     return text, counts
 
 
-# Retail's class table (D_002BAAE8, 199 records of 0x14 bytes: parent, id, a bound, size, factory) is written as one global per record, each
+# Retail's class table (g_aclassinfo, 199 records of 0x14 bytes: parent, id, a bound, size, factory) is written as one global per record, each
 # five 32-bit words or pointers. On a host the records differ in size and sit in separate objects, so indexing the table by class id
 # (PloNew, FIsCidDerivedFrom) reads the wrong bytes. The staging replaces the record files by one generated array of CLASSINFO and
 # aliases every record's retail name to its element. The last record (class 198) is a longer structure of its own (BSPCLASSDATA, kept as it
@@ -2400,7 +2374,9 @@ CLASS_TABLE_SIZE = 0x14
 CLASS_TABLE_COUNT = 199
 CLASS_HOST_RECORD_SIZE = 0x20  # a host's CLASSINFO: two pointers, three words and the padding before the second pointer
 CLASS_TABLE_FILE = "data/host_class_table.cpp"
-CLASS_RECORD = re.compile(r"^(?:void \*|unsigned int )D_([0-9A-F]{8})\[5\] = \{(.*)\};", re.MULTILINE)
+CLASS_RECORD = re.compile(r"^(?:void \*|unsigned int )(\w+)\[5\] = \{(.*)\};", re.MULTILINE)
+SYMBOL_ADDRESS_FILES = ("config/matching/symbol_addrs.txt", "config/recovered/provisional_symbol_addrs.txt")
+SYMBOL_ADDRESS = re.compile(r"^\s*([A-Za-z_]\w*)\s*=\s*0x([0-9A-Fa-f]+)\s*;", re.MULTILINE)
 CLASS_LAST_RECORD = re.compile(r"^BSPCLASSDATA D_002BBA60 = \{\{((?:[^,]*,){4}[^,]*),", re.MULTILINE)
 
 
@@ -2436,7 +2412,7 @@ def option_table_unit(text):
 CLASS_OFFSETS_FILE = "data/host_class_offsets.cpp"
 CLASS_OFFSET_STRUCT = re.compile(r"^struct (\w+)(?:\s*:\s*(?:public\s+)?(\w+))?\s*\{", re.MULTILINE)
 CLASS_OFFSET_MEMBER = re.compile(r"^\s+/\*\s*(0x[0-9A-Fa-f]+)\s*\*/\s+[A-Za-z_][\w \*&:<>,]*?[\s\*&](\w+)(?:\[[^\]]*\])*\s*;", re.MULTILINE)
-CLASS_OFFSET_TABLE = re.compile(r"^void \*(D_[0-9A-F]{8})\[(\d+)\] = \{(.*)\};", re.MULTILINE)
+CLASS_OFFSET_TABLE = re.compile(r"^void \*(%s)\[(\d+)\] = \{(.*)\};" % VTABLE_NAME, re.MULTILINE)
 CLASS_OFFSET_SLOTS = (7, 14, 15)
 
 CLASS_OFFSET_PRELUDE = """// Generated by port/tools/stage_sly2.py: the host offsets of the members the headers annotate with retail's.
@@ -2448,7 +2424,7 @@ struct ClassOffsets { const ClassOffsetEntry *entries; int count; const ClassOff
 
 def cplusplus_view(text):
     """The text as a host C++ compile sees it: `__cplusplus` defined, `__mips__` not, other conditions taken as true."""
-    known = {"__cplusplus": True, "__mips__": False}
+    known = {"__cplusplus": True, "__mips__": False, "VERSION_EU": False}
     output = []
     stack = []  # (active before this block, this branch's value, whether a branch was already taken)
     active = True
@@ -2576,6 +2552,19 @@ def lay_out_unit_views(staged_root, offset_map, class_headers):
     return len(changed)
 
 
+def without_named_members(body):
+    """A class body without the insides of `struct { ... } name;` and `union { ... } name;`: those members belong to `name`, not to the class."""
+    opened = []
+    for match in re.finditer(r"[{}]", body):
+        if match.group() == "{":
+            opened.append((match.end(), bool(re.search(r"\b(?:union|struct)\s*$", body[:match.start()]))))
+        elif opened:
+            start, anonymous_form = opened.pop()
+            if anonymous_form and re.match(r"\s*(?!__attribute__)[A-Za-z_]", body[match.end():]):
+                body = body[:start] + re.sub(r"[^\n{}]", " ", body[start:match.start()]) + body[match.start():]
+    return body
+
+
 def class_offset_units(staged_root):
     """{relative file: source} of the generated class offset units, and the names of the structs they define."""
     include_dir = staged_root / "include"
@@ -2602,7 +2591,7 @@ def class_offset_units(staged_root):
             seen = set()
             blocks_open = []  # whether each open nested block is an anonymous union or struct (its members belong to this struct)
             top_level = []
-            for line in text[match.end():end - 1].split("\n"):
+            for line in without_named_members(text[match.end():end - 1]).split("\n"):
                 if all(blocks_open):
                     top_level.append(line)
                 for character_index, character in enumerate(line):
@@ -2740,28 +2729,48 @@ def class_offset_map_unit(staged_root, defined):
     return "\n".join(lines) + "\n"
 
 
-def class_record_words(text):
-    """[(address, [five words])] of the class records a data file defines (the words as written, casts and all)."""
+def symbol_addresses(source):
+    """{name: address} of the decompilation's symbol files; the first that names a symbol wins."""
+    addresses = {}
+    for file in SYMBOL_ADDRESS_FILES:
+        if (source / file).is_file():
+            for name, address in SYMBOL_ADDRESS.findall((source / file).read_text(errors="replace")):
+                addresses.setdefault(name, int(address, 16))
+    return addresses
+
+
+def address_of(name, addresses):
+    """The retail address a symbol names: from the symbol files, or in the name itself (D_<address>); None otherwise."""
+    if name in addresses:
+        return addresses[name]
+    return int(name[2:], 16) if re.fullmatch(r"D_[0-9A-F]{8}", name) else None
+
+
+def class_record_words(text, addresses=None):
+    """[(address, name, [five words])] of the class records a data file defines (the words as written, casts and all)."""
     found = []
     for match in CLASS_RECORD.finditer(text):
-        address = int(match.group(1), 16)
-        if CLASS_TABLE_ADDRESS <= address < CLASS_TABLE_ADDRESS + CLASS_TABLE_SIZE * CLASS_TABLE_COUNT:
-            found.append((address, [word.strip() for word in match.group(2).split(",")]))
+        address = address_of(match.group(1), addresses or {})
+        if address is not None and CLASS_TABLE_ADDRESS <= address < CLASS_TABLE_ADDRESS + CLASS_TABLE_SIZE * CLASS_TABLE_COUNT:
+            found.append((address, match.group(1), [word.strip() for word in match.group(2).split(",")]))
     return found
 
 
-def class_table_unit(records, last_record_words):
-    """The text of the generated class table: records is {address: five words}; last_record_words is the BSP class's first five."""
+def class_table_unit(records, last_record_words, names=None, addresses=None):
+    """The text of the generated class table: records is {address: five words}; last_record_words is the BSP class's first five;
+    names is {address: the record's symbol} (D_<address> when absent)."""
     records = dict(records)
+    names, addresses = names or {}, addresses or {}
     last = CLASS_TABLE_ADDRESS + CLASS_TABLE_SIZE * (CLASS_TABLE_COUNT - 1)
     records[last] = last_record_words
     assert sorted(records) == [CLASS_TABLE_ADDRESS + CLASS_TABLE_SIZE * index for index in range(CLASS_TABLE_COUNT)], "the class table has a gap"
+    table = names.get(CLASS_TABLE_ADDRESS, "D_%08X" % CLASS_TABLE_ADDRESS)
     functions = set()
     rows = []
     for address in sorted(records):
         parent, cid, bound, size, factory = [word.replace("(void *)", "").strip() for word in records[address]]
-        if parent.startswith("D_"):
-            parent = "&D_002BAAE8[%d]" % ((int(parent[2:], 16) - CLASS_TABLE_ADDRESS) // CLASS_TABLE_SIZE)
+        if not parent[0].isdigit():
+            parent = "&%s[%d]" % (table, (address_of(parent, addresses) - CLASS_TABLE_ADDRESS) // CLASS_TABLE_SIZE)
         if not factory[0].isdigit():
             functions.add(factory)
             factory = "(void *(*)(void))" + factory
@@ -2769,15 +2778,16 @@ def class_table_unit(records, last_record_words):
     lines = ['// SPDX-License-Identifier: GPL-3.0-or-later', '// Generated by port/tools/stage_sly2.py: retail\'s class table as one array of host-sized records.',
              '#include "classinfo.h"', 'extern "C" {']
     lines += ["void %s(void);" % name for name in sorted(functions)]
-    lines += ["CLASSINFO D_002BAAE8[%d] = {" % CLASS_TABLE_COUNT] + rows + ["};", "}",
+    lines += ["CLASSINFO %s[%d] = {" % (table, CLASS_TABLE_COUNT)] + rows + ["};", "}",
               "/* the aliases below assume this record size (checked by a typedef: the units build as C++98) */",
               "typedef char class_record_size_check[sizeof(CLASSINFO) == %d ? 1 : -1];" % CLASS_HOST_RECORD_SIZE]
     lines += ['#ifdef __APPLE__', '#define SLY2_PREFIX "_"', '#else', '#define SLY2_PREFIX ""', '#endif']
     for address in sorted(records):
         index = (address - CLASS_TABLE_ADDRESS) // CLASS_TABLE_SIZE
         if 0 < index < CLASS_TABLE_COUNT - 1:
-            lines.append('__asm__(".globl " SLY2_PREFIX "D_%08X\\n.set " SLY2_PREFIX "D_%08X, " SLY2_PREFIX "D_002BAAE8+%d");'
-                         % (address, address, index * CLASS_HOST_RECORD_SIZE))
+            name = names.get(address, "D_%08X" % address)
+            lines.append('__asm__(".globl " SLY2_PREFIX "%s\\n.set " SLY2_PREFIX "%s, " SLY2_PREFIX "%s+%d");'
+                         % (name, name, table, index * CLASS_HOST_RECORD_SIZE))
     return "\n".join(lines) + "\n"
 
 
@@ -2855,18 +2865,24 @@ def stage(source, out, classified):
         else:
             staged_data.append(file)
 
-    class_records = {}
+    class_records, class_names = {}, {}
+    addresses = symbol_addresses(source)
+    class_names[CLASS_TABLE_ADDRESS] = next((name for name, address in addresses.items() if address == CLASS_TABLE_ADDRESS),
+                                            "D_%08X" % CLASS_TABLE_ADDRESS)
     for file in list(staged_data):
-        records = class_record_words(read_source(file))
+        records = class_record_words(read_source(file), addresses)
         if records:
-            class_records.update(records)
+            for address, name, words in records:
+                class_records[address] = words
+                class_names[address] = name
             staged_data.remove(file)
     class_unit = None
     if class_records:
         last_record = CLASS_LAST_RECORD.search(read_source("data/puffer-slotheap_2bba60.cpp"))
         if last_record is None:
             raise RuntimeError("expected the BSP class record in data/puffer-slotheap_2bba60.cpp")
-        class_unit = class_table_unit(class_records, [word.strip() for word in last_record.group(1).split(",")])
+        class_unit = class_table_unit(class_records, [word.strip() for word in last_record.group(1).split(",")],
+                                      class_names, addresses)
 
     for file in HOST_SOUND_UNITS:
         if file in staged_files:

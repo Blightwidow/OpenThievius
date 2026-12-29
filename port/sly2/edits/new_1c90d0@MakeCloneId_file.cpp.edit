@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c90d0/MakeCloneId_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void SetSoPathzone_1CB5D0(void *, int);
+=======
+void SetSoPathzone_1CB5D0(void *, void *);
+>>>>>>> new

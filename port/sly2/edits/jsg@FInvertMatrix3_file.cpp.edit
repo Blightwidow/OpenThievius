@@ -1,0 +1,52 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jsg/FInvertMatrix3_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 FInvertMatrix__FiPfT1(s32, s32, s32, s32); /* extern */
+=======
+extern "C" int FInvertMatrix__FiPfT1(int, int, float *, float *); /* extern */
+>>>>>>> new
+<<<<<<< old
+int FInvertMatrix3__FP7MATRIX3T0(s32 source, s32 inverse) {
+    return FInvertMatrix__FiPfT1(4, 3, source, inverse);
+=======
+int FInvertMatrix3__FP7MATRIX3T0(void *source, void *inverse) {
+    return FInvertMatrix__FiPfT1(4, 3, (float *)source, (float *)inverse);
+>>>>>>> new
+<<<<<<< old
+
+extern "C" MATRIX4 c11C168__ml__FRC7MATRIX4T0(const MATRIX4 &first, const MATRIX4 &second) return __ret;
+=======
+
+extern "C" void c169AC8__ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);
+extern "C" MATRIX4 c11C168__ml__FRC7MATRIX4T0(const MATRIX4 &first, const MATRIX4 &second) return __ret;
+>>>>>>> new
+<<<<<<< old
+    LoadProductFirst(first.row[0], first.row[1], first.row[2], first.row[3]);
+    LoadProductSecond(second.row[0], second.row[1], second.row[2], second.row[3]);
+    StartProduct();
+    FinishProduct(&__ret.row[0], &__ret.row[1], &__ret.row[2], &__ret.row[3]);
+=======
+    c169AC8__ml__FRC7MATRIX4T0(&__ret, &first, &second);
+>>>>>>> new
+<<<<<<< old
+void FInvertMatrix4__FP7MATRIX4T0(s32 source, s32 inverse) {
+    FInvertMatrix__FiPfT1(4, 4, source, inverse);
+=======
+void FInvertMatrix4__FP7MATRIX4T0(void *source, void *inverse) {
+    FInvertMatrix__FiPfT1(4, 4, (float *)source, (float *)inverse);
+>>>>>>> new
+<<<<<<< old
+MATRIX4 InvertMatrix4Affine(int);
+void __ml__FRC7MATRIX4T0(MATRIX4 *, int, MATRIX4 *);
+void CalculateDmat4(int matrixFrom, int matrixTo, MATRIX4 *out) {
+=======
+MATRIX4 InvertMatrix4Affine(sptr);
+void __ml__FRC7MATRIX4T0(MATRIX4 *, const MATRIX4 *, const MATRIX4 *);
+void CalculateDmat4(sptr matrixFrom, sptr matrixTo, MATRIX4 *out) {
+>>>>>>> new
+<<<<<<< old
+    __ml__FRC7MATRIX4T0(&product, matrixTo, &inverse);
+=======
+    __ml__FRC7MATRIX4T0(&product, (const MATRIX4 *)matrixTo, &inverse);
+>>>>>>> new

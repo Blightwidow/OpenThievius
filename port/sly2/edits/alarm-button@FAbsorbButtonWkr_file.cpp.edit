@@ -1,0 +1,39 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of alarm-button/FAbsorbButtonWkr_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0xE0[0x50];
+=======
+    u8 unknown_0xE0[0x70];
+>>>>>>> new
+<<<<<<< old
+        req.cb = 0x100;
+=======
+        req.cb = 0x40 * (int)sizeof(LO *);
+>>>>>>> new
+<<<<<<< old
+    return *pplo0 - *pplo1;
+=======
+    sptr first = (sptr)*pplo0, second = (sptr)*pplo1;
+    return (first > second) - (first < second);
+>>>>>>> new
+<<<<<<< old
+        CopyAb(aplo, pvolbtn->aploPush, (int)pvolbtn->cploPush * 4);
+=======
+        CopyAb(aplo, pvolbtn->aploPush, (int)pvolbtn->cploPush * sizeof(LO *));
+>>>>>>> new
+<<<<<<< old
+            CopyAb(&aplo[clo], g_sw.aplo, g_sw.clo * 4);
+=======
+            CopyAb(&aplo[clo], g_sw.aplo, g_sw.clo * sizeof(LO *));
+>>>>>>> new
+<<<<<<< old
+            qsort(aplo, clo, 4, func_00149420);
+=======
+            qsort(aplo, clo, sizeof(LO *), func_00149420);
+>>>>>>> new
+<<<<<<< old
+                CopyAb(pvolbtn->aploInside, aploIn, cploIn * 4);
+=======
+                CopyAb(pvolbtn->aploInside, aploIn, cploIn * sizeof(LO *));
+>>>>>>> new

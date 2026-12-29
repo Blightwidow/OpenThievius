@@ -1,0 +1,28 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of steprun-stream/StartDirAnim.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern char g_vtableDirAnim[];
+extern "C" void ApplyAsegToHandle(ASEG *paseg, ALO *paloRoot, float tLocal, float svtLocal, int grfapl, ASEGA **ppasega);
+=======
+extern char g_vtableDirAnim[];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+extern "C" void ApplyAsegToHandle(ASEG *paseg, ALO *paloRoot, float tLocal, float svtLocal, int grfapl, ASEGA **ppasega);
+>>>>>>> new
+<<<<<<< old
+    memset(pdiranim, 0, 0x40);
+    memset(pdiranim, 0, 0x40);
+=======
+    memset((void *)pdiranim, 0, sizeof *pdiranim);
+    memset((void *)pdiranim, 0, sizeof *pdiranim);
+>>>>>>> new
+<<<<<<< old
+    pdiranim->pvtable = g_vtableDirAnim;
+=======
+    sly2_host_set_vptr_sized(pdiranim, (void *const *)g_vtableDirAnim, 16);
+>>>>>>> new
+<<<<<<< old
+    pdiranim->field_0x0 = 0;
+    pdiranim->field_0x4 = 0;
+=======
+>>>>>>> new

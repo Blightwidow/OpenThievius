@@ -20,12 +20,12 @@
 #include "xfm.h"
 
 extern "C" {
-extern void *D_002D1B20[], *D_002D1B60[], *D_002D1D00[], *D_002D1EA8[], *D_002D1EE8[], *D_002D2090[], *D_002D20D0[], *D_002D2338[], *D_002D2378[];
+extern void *D_002D1B20[], *D_002D1B60[], *D_002D1D00[], *D_002D1EA8[], *D_002D1EE8[], *D_002D2090[], *g_vtableHbsk[], *D_002D2338[], *D_002D2378[];
 extern void *D_002D2518[], *D_002D2558[], *D_002D26F8[], *D_002D2738[], *D_002D56B8[], *D_002D56F8[], *D_002D6FA8[], *D_002D6FE8[];
 void InitXfm(void *);
 void InitSo(void *);
 void SetAloInteract(void *, int, int);
-void func_001A6CA8(void *, int);
+void SetAloFreezeMode(void *, int);
 }
 
 namespace {
@@ -92,7 +92,7 @@ const Entry *Registry(int *count) {
         {D_002D1B60, D_002D1B20, __builtin_offsetof(ATTACHZONE, member)},
         {D_002D1D00, D_002D1EA8, __builtin_offsetof(LIFTPT, attachpt.member)},
         {D_002D1EE8, D_002D1EA8, __builtin_offsetof(ATTACHPT, member)},
-        {D_002D20D0, D_002D2090, __builtin_offsetof(HBSK, member)},
+        {g_vtableHbsk, D_002D2090, __builtin_offsetof(HBSK, member)},
         {D_002D2378, D_002D2338, __builtin_offsetof(ATTACHFLAT, member)},
         {D_002D2558, D_002D2518, __builtin_offsetof(ATTACHCYL, member)},
         {D_002D2738, D_002D26F8, __builtin_offsetof(ATTACHCRV, member)},
@@ -147,7 +147,7 @@ extern "C" void sly2_host_member_start(MEMBER *member) {
     member->field_0x8 = 3.4028235e38f;
     member->field_0x1C = 7;
     void *owner = member->Slot6();
-    func_001A6CA8(owner, 3);
+    SetAloFreezeMode(owner, 3);
 }
 
 // The constructors of the attachment classes that retail's matched C writes against its own layout (the C files of src/pzo-hide and src/hide).

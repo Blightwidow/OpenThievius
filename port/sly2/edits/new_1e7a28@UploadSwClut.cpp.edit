@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1e7a28/UploadSwClut.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s64 AllocZpr(int, int);
+=======
+s64 AllocZpr(sptr, int);
+>>>>>>> new
+<<<<<<< old
+void UploadSwClut(SW *self, int arg1)
+=======
+void UploadSwClut(SW *self, sptr arg1)
+>>>>>>> new

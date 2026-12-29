@@ -2,7 +2,7 @@
 """A GIF packet from the game's own DMA chain, through the host GIF channel, onto a window through the port's direct renderer.
 
 Needs a sly2-decomp checkout (OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-decomp) and clang. The game's DMAS builds the chain (a cnt run
-carrying the packet, then an end), its func_00241728 starts it, the device walks it, and port/runtime/gs_stream.cpp decodes the
+carrying the packet, then an end), its _SendDmaChain starts it, the device walks it, and port/runtime/gs_stream.cpp decodes the
 packet into draws that the direct renderer draws into a hidden window's frame, read back with glReadPixels.
 """
 
@@ -59,7 +59,7 @@ int main(int, char **argv) {
     void *first = nullptr;
     DetachPacketBuffer(g_dmas, &count, &first);
     volatile uint32_t *gif = static_cast<volatile uint32_t *>(sceDmaGetChan(2));
-    func_00241728(const_cast<uint32_t *>(gif), first);
+    _SendDmaChain(const_cast<uint32_t *>(gif), first);
     for (int attempt = 0; attempt < 2000 && (*gif & 0x100); attempt++) std::this_thread::sleep_for(std::chrono::milliseconds(1));
     sly2_host_mmio_stop();
 

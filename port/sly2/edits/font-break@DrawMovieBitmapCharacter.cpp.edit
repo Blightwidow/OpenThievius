@@ -1,0 +1,42 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of font-break/DrawMovieBitmapCharacter.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "bitmapcharacter.h"
+=======
+#include "rogwindow.h"
+
+/* bitmapcharacter.h at the host's layout */
+/* a bitmap of a movie: its quadword count and the GIF data */
+struct MOVIEBITMAP { u8 unknown_0x0[__builtin_offsetof(ROGWINDOW, cqwTexture)]; s32 cqw; void *pqw; };
+/* a bitmap character of a movie: DrawMovieCharacter's kinds 6 (pbitmap) and 7 (its own data) */
+struct BITMAPCHARACTER {
+    s32 idChar;
+    s32 kind;
+    BLOT *pblot;
+    union {
+        struct { s32 idObject; MOVIEBITMAP *pbitmap; s32 cqwWindow; void *pvWindow; }; /* kind 6 */
+        struct { s32 idShader; s32 cqwBitmap; void *pvBitmap; s32 field_0x1C; void *pqw; }; /* kind 7: its packet, then its texture's */
+    };
+};
+>>>>>>> new
+<<<<<<< old
+        if (pcharacter->packetSize == 0)
+=======
+        if (pcharacter->field_0x1C == 0)
+>>>>>>> new
+<<<<<<< old
+        AddDirect(&g_2dea28, pcharacter->packetSize, pcharacter->pqw);
+=======
+        AddDirect(&g_2dea28, pcharacter->field_0x1C, pcharacter->pqw);
+>>>>>>> new
+<<<<<<< old
+        pentry->nExtra = pcharacter->packetSize;
+=======
+        pentry->nExtra = (s32)DMA_ADDRESS(pcharacter->pvWindow);
+>>>>>>> new
+<<<<<<< old
+        pentry->nExtra = pcharacter->field_0x18;
+=======
+        pentry->nExtra = (s32)DMA_ADDRESS(pcharacter->pvBitmap);
+>>>>>>> new

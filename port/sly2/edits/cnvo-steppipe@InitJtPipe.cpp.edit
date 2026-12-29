@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of cnvo-steppipe/InitJtPipe.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void InitJtPipe(JtPipe *pipe, int pjt)
+=======
+extern "C" void InitJtPipe(JtPipe *pipe, void *pjt)
+>>>>>>> new

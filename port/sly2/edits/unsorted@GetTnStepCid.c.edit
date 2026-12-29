@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/GetTnStepCid.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+#include "focusowner.h"
+s32 GetTnStepCid(struct FOCUSOWNER *owner) {
+    return *(s32 *)owner->pfocus;
+=======
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include "types.h"
+#include "tn.h"
+
+s32 GetTnStepCid(struct TN *owner) {
+    return *(s32 *)owner->pstepCurrent;
+>>>>>>> new

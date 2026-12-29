@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/InitMurray.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "murray.h"
+/* JT's fields 0x10A8 to 0x10B4, addressed from the first */
+=======
+#include "murray.h"
+#include "runblend.h"
+/* the offsets murray.h spells out for a host run blend */
+typedef char check_host_RUNBLEND[(sizeof(RUNBLEND) == 0xE0 && __builtin_offsetof(RUNBLEND, abl[0].paseg) == 40
+    && __builtin_offsetof(RUNBLEND, abl[1].paseg) == 120) ? 1 : -1];
+/* JT's fields 0x10A8 to 0x10B4, addressed from the first */
+>>>>>>> new

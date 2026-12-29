@@ -1,0 +1,85 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1942f0/StartJmpDirectionAseg_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern QW g_2a2dd0;
+=======
+extern "C" QW g_2a2dd0;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x0[0x108];
+    float xLow;      /* 0x108 */
+    float zLow;      /* 0x10C */
+    float zMid;      /* 0x110 */
+    float xHigh;     /* 0x114 */
+    float zHigh;     /* 0x118 */
+    float zTop;      /* 0x11C */
+=======
+    /* 0x108 */ float xLow;
+    /* 0x10C */ float zLow;
+    /* 0x110 */ float zMid;
+    /* 0x114 */ float xHigh;
+    /* 0x118 */ float zHigh;
+    /* 0x11C */ float zTop;
+>>>>>>> new
+<<<<<<< old
+                if (FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vLaunch.q, posAim.q, vAim.q, 0))
+=======
+                if (FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vLaunch.q, posAim.q, vAim.q, 0))
+>>>>>>> new
+<<<<<<< old
+                FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vLaunch.q, posAim.q, vAim.q, 0))
+=======
+                FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vLaunch.q, posAim.q, vAim.q, 0))
+>>>>>>> new
+<<<<<<< old
+                if (FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, &posTarget))
+=======
+                if (FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, &posTarget))
+>>>>>>> new
+<<<<<<< old
+                FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
+=======
+                FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
+>>>>>>> new
+<<<<<<< old
+                if (FFindJtObstruction_19B110(pjmp, dt, FFilterObstructionPartner_19B110, &filter, posJt.q, vLaunch.q, posAim.q, vAim.q, 0))
+=======
+                if (FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterObstructionPartner_19B110, &filter, posJt.q, vLaunch.q, posAim.q, vAim.q, 0))
+>>>>>>> new
+<<<<<<< old
+            FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, &posTarget))
+=======
+            FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, &posTarget))
+>>>>>>> new
+<<<<<<< old
+        vAim.v.z = vJt.v.z + dt * pjmp->pjt->pphys->gravity[2];
+        if (pobj != ploForce &&
+            FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
+            continue;
+        jtbsBest = 12;
+=======
+        vAim.v.z = vJt.v.z + dt * pjmp->pjt->pphys->gravity[2];
+        if (pobj != ploForce &&
+            FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
+            continue;
+        jtbsBest = 12;
+>>>>>>> new
+<<<<<<< old
+        vAim.v.z = vJt.v.z + dt * pjmp->pjt->pphys->gravity[2];
+        if (pobj != ploForce &&
+            FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
+            continue;
+        jtbsBest = 11;
+=======
+        vAim.v.z = vJt.v.z + dt * pjmp->pjt->pphys->gravity[2];
+        if (pobj != ploForce &&
+            FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
+            continue;
+        jtbsBest = 11;
+>>>>>>> new
+<<<<<<< old
+            if (FFindJtObstruction_19B110(pjmp, dt, FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
+=======
+            if (FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
+>>>>>>> new

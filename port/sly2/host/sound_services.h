@@ -39,7 +39,7 @@ int snd_FlushSoundCommands(void);           /* 1 while callbacks were waiting, 0
 int snd_GotReturns__Fv(void);               /* 1: every command has its result */
 void snd_PostMessage__Fv(void);
 int snd_BankLoadByLoc(int location, int second);
-int func_002325E0(int command, int size, void *payload);                     /* a command that waits for its result */
+int snd_SendIOPCommandAndWait(int command, int size, void *payload);                     /* a command that waits for its result */
 int snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int command, int size, char *data, void (*callback)(int, uint64_t), uint64_t argument);
 int snd_StreamSafeCdSync(int mode);         /* the CD library's sync: the sound module streams nothing here */
 

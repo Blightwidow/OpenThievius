@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of suv-end/Hnd_GetLo.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 Hnd_GetLo(s32 arg0) {
+=======
+void *Hnd_GetLo(void *arg0) {
+>>>>>>> new

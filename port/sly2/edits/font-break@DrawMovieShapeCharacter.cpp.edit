@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of font-break/DrawMovieShapeCharacter.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    pentry->nExtra = pcharacter->call;
+=======
+    pentry->nExtra = (s32)DMA_ADDRESS(pcharacter->call);
+>>>>>>> new

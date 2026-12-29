@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sw/FreeSwMqList_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void PxpAdd(SW *psw, GEOM *pgeomA, GEOM *pgeomB, QW pos, QW normal, float gScale, int kind, int nUser, int arg8, XP **ppxpHead);
+=======
+extern "C" void PxpAdd(SW *psw, GEOM *pgeomA, GEOM *pgeomB, QW pos, QW normal, float gScale, int kind, sptr nUser, sptr arg8, XP **ppxpHead);
+>>>>>>> new
+<<<<<<< old
+        PxpAdd(psw, pgeomSphere, pgeomBsp, pos, normal, distance, psbi->xpk, 0, psbi->cookie, ppxpFirst);
+=======
+        PxpAdd(psw, pgeomSphere, pgeomBsp, pos, normal, distance, psbi->xpk, 0, (sptr)psbi->psurf /* host: the cookie's word is as wide as its pointers */, ppxpFirst);
+>>>>>>> new
+<<<<<<< old
+        int iface = alsg[0].aiface[0];
+=======
+        sptr iface = alsg[0].aiface[0];
+>>>>>>> new
+<<<<<<< old
+        int cookie = (grfB & GEOM_SPHERE) ? 0 : iface;
+=======
+        sptr cookie = (grfB & GEOM_SPHERE) ? 0 : iface;
+>>>>>>> new

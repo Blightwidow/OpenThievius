@@ -1,0 +1,52 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of screen-font/LoadMovieCharacter.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0xC[4];
+=======
+>>>>>>> new
+<<<<<<< old
+            int packetQuadwords;
+            int packet;
+        } shape;
+=======
+            int packetQuadwords;
+            void *packet;
+        } shape;
+>>>>>>> new
+<<<<<<< old
+            int characters;
+=======
+            void *characters;
+>>>>>>> new
+<<<<<<< old
+            int window;
+            int packetQuadwords;
+            int packet;
+        } window;
+=======
+            void *window;
+            int packetQuadwords;
+            void *packet;
+        } window;
+>>>>>>> new
+<<<<<<< old
+            int packetQuadwords;
+            int packet;
+        } bitmap;
+=======
+            int packetQuadwords;
+            void *packet;
+        } bitmap;
+>>>>>>> new
+<<<<<<< old
+} __attribute__((packed));
+#define KIND2_RECORD_BYTES 0x18
+=======
+} __attribute__((packed));
+/* a character is 0x80 bytes on the host: its header holds the owner pointer and its payload pointers, retail's `int` words */
+#undef MOVIE_CHARACTER_BYTES
+#define MOVIE_CHARACTER_BYTES 0x80
+typedef char CHARACTER_FITS[sizeof(MOVIECHARACTER) <= MOVIE_CHARACTER_BYTES ? 1 : -1];
+#define KIND2_RECORD_BYTES 0x18
+>>>>>>> new

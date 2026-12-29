@@ -1,0 +1,26 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of shdanim-sm/InitSm_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    InitDl__FP2DLi(&psm->dlsma, 0x14);
+=======
+    InitDl__FP2DLi(&psm->dlsma, (int)__builtin_offsetof(SMA, psmaNext));
+>>>>>>> new
+<<<<<<< old
+struct SMAHEAP { DL dl; int heap; };
+=======
+struct SMAHEAP { DL dl; SLOTHEAP heap; };
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableSma[];
+
+=======
+extern "C" char g_vtableSma[];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+
+>>>>>>> new
+<<<<<<< old
+    ((BASICVPTR *)psma)->vtable = &g_vtableSma;
+=======
+    sly2_host_set_vptr_sized(psma, (void *const *)g_vtableSma, 16);
+>>>>>>> new

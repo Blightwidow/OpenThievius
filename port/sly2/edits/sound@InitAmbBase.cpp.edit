@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sound/InitAmbBase.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "basicvptr.h"
+extern "C" {
+=======
+#include "basicvptr.h"
+extern "C" void sly2_host_set_vptr(void *, void *const *);
+extern "C" {
+>>>>>>> new
+<<<<<<< old
+    ((BASICVPTR *)pamb)->vtable = D_002D9D00;
+=======
+    sly2_host_set_vptr(pamb, (void *const *)D_002D9D00);
+>>>>>>> new

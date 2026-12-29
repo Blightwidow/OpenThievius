@@ -27,7 +27,7 @@ int main(int, char **argv) {
     const char *scenario = argv[1];
     if (!strcmp(scenario, "start_resets")) {
         int volume[2] = {1, 99};
-        func_002325E0(9, 8, volume);
+        snd_SendIOPCommandAndWait(9, 8, volume);
         snd_BankLoadByLoc(1, 0);
         snd_StartSoundSystem(3);
         printf("volume %d banks %d flags %u commands %d\n", sly2_host_sound_master_volume(1), sly2_host_sound_banks_loaded(),
@@ -42,13 +42,13 @@ int main(int, char **argv) {
     } else if (!strcmp(scenario, "handles")) {
         snd_StartSoundSystem(0);
         int play[6] = {0};
-        int first = func_002325E0(0x3B, 24, play), second = func_002325E0(0x3B, 24, play);
+        int first = snd_SendIOPCommandAndWait(0x3B, 24, play), second = snd_SendIOPCommandAndWait(0x3B, 24, play);
         printf("sounds %d %d bank %d %d\n", first, second, snd_BankLoadByLoc(0, 0), snd_BankLoadByLoc(0, 0));
     } else if (!strcmp(scenario, "other")) {
         snd_StartSoundSystem(0);
         printf("returns %d post-message-flush %d cd sync %d\n", snd_GotReturns__Fv(), (snd_PostMessage__Fv(), 0), snd_StreamSafeCdSync(7));
         char big[2000]; memset(big, 1, sizeof big);
-        printf("oversized command %d\n", func_002325E0(5, 2000, big));
+        printf("oversized command %d\n", snd_SendIOPCommandAndWait(5, 2000, big));
     }
     return 0;
 }

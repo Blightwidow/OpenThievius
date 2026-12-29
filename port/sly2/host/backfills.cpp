@@ -36,7 +36,7 @@ void StaticInitClock(void) {
     InitClock(reinterpret_cast<int*>(g_2dded0));
 }
 
-void func_001A7630(void) {}
+void StartupIop(void) {}
 
 int FInvertMatrix__FiPfT1(int stride, int count, float* source, float* inverse) {
     constexpr int kMaximumCount = 4;
@@ -111,7 +111,7 @@ void InvertMatrix4Affine(float* inverse, const float* matrix) {
     std::memcpy(inverse, out, sizeof out);
 }
 
-void func_0015CD48(void) {}
+void expl__static_initialization_and_destruction_0_thunk(void) {}
 void InitStaticBitmapB_thunk(void) {}
 
 int Vif1InterruptHandler(int) { return -1; }

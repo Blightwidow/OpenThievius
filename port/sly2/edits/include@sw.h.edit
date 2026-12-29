@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/sw.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void *memset(void *, int, unsigned int); /* as sly2.h declares it: UploadSwClut has a VECTOR of its own and cannot take that header */
+=======
+
+#if __cplusplus >= 202002L
+#include <string.h>
+#else
+extern "C" void *memset(void *, int, unsigned int);
+#endif
+
+>>>>>>> new

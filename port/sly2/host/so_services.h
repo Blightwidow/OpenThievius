@@ -27,7 +27,7 @@ void FUN_0012a860(struct ALO *object, int id);
 /* the loader of one clone set's entry in a level's object list (LoadSwObjectsFromBrx calls it): a prototype object that is created and given its options,
    or an instance of an earlier set, which is cloned, patched with option records, and given the objects loaded after it. The decompiled draft reads the world,
    the clone set and the object through retail's offsets. The sink takes what is made (objects for a new prototype, the clones then the loaded objects). */
-void func_001C9B08(struct SW *world, struct LO *parent, int cid, int oid, int isplice, void *stream, class CPloSink *sink);
+void LoadCloneObjectFromBrx(struct SW *world, struct LO *parent, int cid, int oid, int isplice, void *stream, class CPloSink *sink);
 
 /* a solid object's clone (CloneAloHierarchy calls it): the copy of the template gets its own transforms, acts, collision shapes and physics block, and the
    pointers it kept into the template are moved into it. The decompiled draft reads the object through retail's layout. */
@@ -37,7 +37,7 @@ void CSo_Clone(struct SO *object, struct SO *base);
 void sly2_host_clone_segments(struct SO *object, struct SO *base, struct XF *transform);
 
 /* SO slot 52 (relocate a transform pointer from a template to its clone); a pointer that is none of the two objects' transforms is left alone */
-void func_001F4CA0(struct SO *object, struct SO *source, struct XF **reference);
+void RemapSoXfRef(struct SO *object, struct SO *source, struct XF **reference);
 
 /* a world contact record's teardown (RemoveSoGeomFromOxa calls it when the object's last geometry leaves): the pairs it is in are unbound and freed, it leaves
    the world's lists and its bounds leave the three axis lists */

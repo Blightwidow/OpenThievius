@@ -6,41 +6,10 @@
 struct MATRIX4 { float element[16]; };
 struct MATRIX3Q { __int128 row[3]; };
 
-// the rotation from a rotation vector, and from Euler angles: the same convention
-extern "C" void* LoadRotateMatrix(void* matrix, __int128 rotation);
-extern "C" void* LoadRotateMatrixEuler__FP6VECTORP7MATRIX3(void* matrix, __int128 angles);
-
-extern "C" MATRIX3Q LoadRotateMatrixByValue(__int128 rotation) {
-    MATRIX3Q rows;
-    LoadRotateMatrix(&rows, rotation);
-    return rows;
-}
-
-extern "C" MATRIX3Q LoadRotateMatrixEuler__FP6VECTORP7MATRIX3ByValue(__int128 angles) {
-    MATRIX3Q rows;
-    LoadRotateMatrixEuler__FP6VECTORP7MATRIX3(&rows, angles);
-    return rows;
-}
 
 // the same for the other matrix builders that callers declare by value
-extern "C" void* LoadRotateMatrixPanTilt(void* matrix, float pan, float tilt);
-extern "C" void* LoadLookAtMatrix(void* matrix, __int128 forward);
 extern "C" void* ConvertXfMat(void* matrix, void* from, void* to, const void* rows);
 extern "C" void* GetXfLocalRateMatrix(void* matrix, void* transform);
-extern "C" void* func_0011C288(void* matrix, __int128 position, const void* rows, float scale);
-extern "C" void* func_0022D148(void* matrix, void* first, void* end);
-
-extern "C" MATRIX3Q LoadRotateMatrixPanTiltByValue(float pan, float tilt) {
-    MATRIX3Q rows;
-    LoadRotateMatrixPanTilt(&rows, pan, tilt);
-    return rows;
-}
-
-extern "C" MATRIX3Q LoadLookAtMatrixByValue(__int128 forward) {
-    MATRIX3Q rows;
-    LoadLookAtMatrix(&rows, forward);
-    return rows;
-}
 
 extern "C" MATRIX3Q ConvertXfMatByValue(void* from, void* to, const void* source) {
     MATRIX3Q rows;
@@ -54,34 +23,8 @@ extern "C" MATRIX4 GetXfLocalRateMatrixByValue(void* transform) {
     return matrix;
 }
 
-extern "C" MATRIX4 func_0011C288ByValue(__int128 position, const void* rows, float scale) {
-    MATRIX4 matrix;
-    func_0011C288(&matrix, position, rows, scale);
-    return matrix;
-}
 
-extern "C" MATRIX4 func_0022D148ByValue(void* first, void* end) {
-    MATRIX4 matrix;
-    func_0022D148(&matrix, first, end);
-    return matrix;
-}
-
-
-extern "C" void* BuildXfLocalMatrix(void* matrix, void* transform, __int128 position);
-extern "C" void* LoadMatrixFromPosRotScale(void* matrix, __int128 position, void* rotation, float* scale);
 extern "C" float* InvertMatrix3(float* inverse, const float* matrix);
-
-extern "C" MATRIX4 BuildXfLocalMatrixByValue(void* transform, __int128 position) {
-    MATRIX4 matrix;
-    BuildXfLocalMatrix(&matrix, transform, position);
-    return matrix;
-}
-
-extern "C" MATRIX4 LoadMatrixFromPosRotScaleByValue(__int128 position, void* rotation, float* scale) {
-    MATRIX4 matrix;
-    LoadMatrixFromPosRotScale(&matrix, position, rotation, scale);
-    return matrix;
-}
 
 extern "C" MATRIX3Q InvertMatrix3ByValue(const float* matrix) {
     MATRIX3Q rows;
@@ -107,4 +50,54 @@ extern "C" void* BuildXfSpinRateMatrix(void* matrix, void* transform, const void
 extern "C" void* ConvertAloMat(void* converted, void* from, void* to, const void* matrix) {
     *static_cast<MATRIX4*>(converted) = ConvertAloMatByValue(from, to, matrix);
     return converted;
+}
+
+// The decompilation now defines these by value too.
+extern "C" MATRIX4 func_0011C288ByValue(__int128 position, const void* rows, float scale);
+extern "C" void* func_0011C288(void* matrix, __int128 position, const void* rows, float scale) {
+    *static_cast<MATRIX4*>(matrix) = func_0011C288ByValue(position, rows, scale);
+    return matrix;
+}
+extern "C" MATRIX3Q LoadRotateMatrixEuler__FP6VECTORP7MATRIX3ByValue(__int128 angles);
+extern "C" MATRIX3Q LoadRotateMatrixPanTiltByValue(float pan, float tilt);
+extern "C" MATRIX4 GetXfChainRateMatrixByValue(void* first, void* end);
+extern "C" MATRIX4 BuildXfLocalMatrixByValue(void* transform, __int128 position);
+extern "C" MATRIX4 LoadMatrixFromPosRotScaleByValue(__int128 position, void* rotation, float* scale);
+
+extern "C" void* LoadRotateMatrixEuler__FP6VECTORP7MATRIX3(void* matrix, __int128 angles) {
+    *static_cast<MATRIX3Q*>(matrix) = LoadRotateMatrixEuler__FP6VECTORP7MATRIX3ByValue(angles);
+    return matrix;
+}
+
+extern "C" void* LoadRotateMatrixPanTilt(void* matrix, float pan, float tilt) {
+    *static_cast<MATRIX3Q*>(matrix) = LoadRotateMatrixPanTiltByValue(pan, tilt);
+    return matrix;
+}
+
+extern "C" void* GetXfChainRateMatrix(void* matrix, void* first, void* end) {
+    *static_cast<MATRIX4*>(matrix) = GetXfChainRateMatrixByValue(first, end);
+    return matrix;
+}
+
+extern "C" void* BuildXfLocalMatrix(void* matrix, void* transform, __int128 position) {
+    *static_cast<MATRIX4*>(matrix) = BuildXfLocalMatrixByValue(transform, position);
+    return matrix;
+}
+
+extern "C" void* LoadMatrixFromPosRotScale(void* matrix, __int128 position, void* rotation, float* scale) {
+    *static_cast<MATRIX4*>(matrix) = LoadMatrixFromPosRotScaleByValue(position, rotation, scale);
+    return matrix;
+}
+
+extern "C" MATRIX3Q LoadRotateMatrixByValue(__int128 rotation);
+extern "C" MATRIX3Q LoadLookAtMatrixByValue(__int128 forward);
+
+extern "C" void* LoadRotateMatrix(void* matrix, __int128 rotation) {
+    *static_cast<MATRIX3Q*>(matrix) = LoadRotateMatrixByValue(rotation);
+    return matrix;
+}
+
+extern "C" void* LoadLookAtMatrix(void* matrix, __int128 forward) {
+    *static_cast<MATRIX3Q*>(matrix) = LoadLookAtMatrixByValue(forward);
+    return matrix;
 }

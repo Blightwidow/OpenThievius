@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of break-text/break_text_21c820.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void CloneAct(ACTSEG *, int, int, XF *);
+=======
+extern "C" void CloneAct(ACTSEG *, sptr, sptr, XF *);
+>>>>>>> new
+<<<<<<< old
+extern "C" void func_0021C820(ACTSEG *pactDest, int pactSource, int palo, XF *pxf)
+=======
+extern "C" void func_0021C820(ACTSEG *pactDest, sptr pactSource, sptr palo, XF *pxf)
+>>>>>>> new

@@ -1,0 +1,29 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of screen-font/BuildBitmapTexturePacket.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "bitmapcharacter.h"
+=======
+
+/* bitmapcharacter.h at the host's layout (LoadMovieCharacter's record): the owner pointer and the payload pointers are 8 bytes */
+struct BITMAPCHARACTER {
+    s32 idChar;
+    s32 kind;
+    BLOT *pblot;
+    s32 shaderId;
+    s32 bitmapPacketSize;
+    void *bitmapPacket;
+    s32 packetSize;
+    void *pqw;
+};
+>>>>>>> new
+<<<<<<< old
+extern "C" void DMAS_DetachCopy(GIFS *, void *, int *, int, int *);
+=======
+extern "C" void DMAS_DetachCopy(GIFS *, void *, int *, void **, void **);
+>>>>>>> new
+<<<<<<< old
+            DMAS_DetachCopy(&gifs, blot->palloc, &character->packetSize, 0, (int *)&character->pqw);
+=======
+            DMAS_DetachCopy(&gifs, blot->palloc, &character->packetSize, 0, &character->pqw);
+>>>>>>> new

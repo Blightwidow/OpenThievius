@@ -57,7 +57,7 @@ void AddDmaCnt__4DMAS(void *);
 void AppendPacketQuadwords(void *, int, void *);
 void AddDmaEndTag(void *);
 void DetachPacketBuffer(void *, unsigned *, void **);
-void func_00241728(void *channel, void *tag);
+void _SendDmaChain(void *channel, void *tag);
 }
 void StartupGs(void);
 void SwapGsBuffers(void);
@@ -97,7 +97,7 @@ static void Guest() {
         unsigned count = 0;
         void *first = nullptr;
         DetachPacketBuffer(g_dmas, &count, &first);
-        func_00241728(const_cast<uint32_t *>(gif), first);
+        _SendDmaChain(const_cast<uint32_t *>(gif), first);
         SwapGsBuffers();   // waits for the vertical blank, swaps the display environments, waits for the GIF path
         PopBackMemoryMark();
         g_frames_built = frame + 1;

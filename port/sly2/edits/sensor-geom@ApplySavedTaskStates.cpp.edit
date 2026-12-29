@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sensor-geom/ApplySavedTaskStates.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        SetSaveValueByName(CRef(oidPo, TAGK_S32), RO_002A5238, 0);
+=======
+        SetSaveValueByName(CRef(oidPo, TAGK_S32), RO_002A5238, (const char *)0);
+>>>>>>> new

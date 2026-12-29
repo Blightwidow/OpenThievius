@@ -16,7 +16,7 @@ PROGRAM = r"""
 #include <stdint.h>
 #include "sly2_host_varargs.h"
 
-// the game's own way of reading a slot (sdk/fun_00235b08.c): 8 bytes per argument
+// the game's own way of reading a slot (sdk/_vformat.c): 8 bytes per argument
 #define VA_ARG(arguments, type) (*(type *)((arguments += 8) - 8))
 
 // a source file that declares its own va_list, as text/WriteTft_file.cpp does

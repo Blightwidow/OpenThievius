@@ -1,0 +1,7 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of cm-tn/InitCplcy.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    policy->vtable = g_vtableCplcy;
+=======
+>>>>>>> new

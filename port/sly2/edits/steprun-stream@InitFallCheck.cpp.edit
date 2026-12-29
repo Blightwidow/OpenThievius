@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of steprun-stream/InitFallCheck.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void InitFallCheck(void* pvFallcheck, int pguard)
+=======
+extern "C" void InitFallCheck(void* pvFallcheck, void *pguard)
+>>>>>>> new

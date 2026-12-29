@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of dzg-emitter/InitEmitb_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 GetOrCreateSoundParams(EXPLS *spawner) {
+=======
+void *GetOrCreateSoundParams(EXPLS *spawner) {
+>>>>>>> new
+<<<<<<< old
+    return (s32)(sptr)spawner->pambdesc;
+=======
+    return spawner->pambdesc;
+>>>>>>> new

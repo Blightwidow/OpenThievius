@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of slotheap/PvAllocSlotheapClearImpl_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+// SPDX-License-Identifier: GPL-3.0-or-later
+=======
+extern "C" void sly2_host_set_vptr(void *, void *const *);
+// SPDX-License-Identifier: GPL-3.0-or-later
+>>>>>>> new
+<<<<<<< old
+    arena->vt = g_vtableGlobalArena;
+=======
+    sly2_host_set_vptr(arena, (void *const *)g_vtableGlobalArena);
+>>>>>>> new
+<<<<<<< old
+        g_2dd590.field_0x0 = &g_vtableSwArena;
+=======
+        sly2_host_set_vptr(&g_2dd590, (void *const *)&g_vtableSwArena);
+>>>>>>> new

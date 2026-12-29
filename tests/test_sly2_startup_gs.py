@@ -38,8 +38,8 @@ extern "C" int sly1_native_get_texture_records(uint32_t, uint32_t, uint32_t, Nat
 namespace openrac::renderer { unsigned readable(const RenderTarget &target) { return target.framebuffer; } }
 
 extern "C" {
-extern unsigned char B_002DEBD0[], B_002DECC0[], B_002DEB80[], B_002DEDC0[], B_002DF260[], B_002DF010[], B_002DF4B0[], B_002DF700[], B_002DF720[], B_002DF740[],
-    B_002DF800[], B_002DF880[], B_002DF940[], B_002DF9C0[], B_002DFA80[];
+extern unsigned char B_002DEBD0[], B_002DECC0[], g_dbuff[], g_aqwClearScreenGifs[], g_aqwClearFrameGifs[], g_gifsClearDepth[], g_aqwClearColorGifs[], g_aqwFbaOnGif[], g_aqwFbaOffGif[], g_aqwDrawEnvGifs[],
+    g_aqwDrawEnvVif[], B_002DF880[], B_002DF940[], B_002DF9C0[], B_002DFA80[];
 extern unsigned int D_002C66F0[8];
 void InitDmaChannels(void);
 }
@@ -67,10 +67,10 @@ int main() {
     printf("returned\n");
     printf("vblanks %d\n", int(driver.vblanks() > 0));
     printf("mode %d %d %d %d\n", int16_t(D_002C66F0[0]), int16_t(D_002C66F0[0] >> 16), int16_t(D_002C66F0[1]), int16_t(D_002C66F0[1] >> 16));
-    Words("disp0", B_002DEB80, 5);
-    Words("disp1", B_002DEB80 + 0x28, 5);
-    Words("clear_gifs", B_002DEDC0, 8);
-    Words("draw0", B_002DEB80 + 0x60, 16);   // sceGsSetDefDBuff's first draw environment: a register value and its address, eight times
+    Words("disp0", g_dbuff, 5);
+    Words("disp1", g_dbuff + 0x28, 5);
+    Words("clear_gifs", g_aqwClearScreenGifs, 8);
+    Words("draw0", g_dbuff + 0x60, 16);   // sceGsSetDefDBuff's first draw environment: a register value and its address, eight times
     Words("draw_a", B_002DEBD0, 20);          // the two draw environments the game's chains name (BlastAqwGifsBothFrames), after
     Words("draw_b", B_002DECC0, 20);          // sceGsSetHalfOffset and the swap
     driver.stop();

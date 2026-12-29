@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/GetTnOffsetScale.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "focusowner.h"
+
+=======
+#include "focusowner.h"
+#include "tn.h"
+
+>>>>>>> new
+<<<<<<< old
+    return owner->pfocus->ratio;
+=======
+    /* host: the owner is a TN (retail's word at 0x118 is its current camera step), laid out wider here */
+    return ((struct FOCUS *)((struct TN *)owner)->pstepCurrent)->ratio;
+>>>>>>> new
