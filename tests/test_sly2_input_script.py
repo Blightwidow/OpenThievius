@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Tests for the controller script of the Sly 2 program (port/sly2/host/input_script.cpp)."""
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROGRAM = r"""
+#include <cstdio>
+#include <cstdlib>
+#include "input_script.h"
+int main(int count, char **arguments) {
+    sly2::host::InputScript script;
+    std::string error;
+    if (!script.parse(arguments[1], error)) { std::printf("%s\n", error.c_str()); return 0; }
+    for (int index = 2; index < count; index++) {
+        const auto pad = script.pad(std::atoi(arguments[index]));
+        std::printf("%04x cross %d stick %d %d camera %d %d\n", 0xFFFF & ~pad.buttons, pad.pressure[6], pad.left_x, pad.left_y, pad.right_x, pad.right_y);
+    }
+}
+"""
+
+
+@unittest.skipUnless(shutil.which("clang++"), "needs clang++")
+class InputScriptTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.build = Path(tempfile.mkdtemp())
+        (cls.build / "program.cpp").write_text(PROGRAM)
+        done = subprocess.run(["clang++", "-std=c++20", "-w", "-I", str(ROOT / "port" / "sly2" / "host"), "-I", str(ROOT / "port"),
+                               str(cls.build / "program.cpp"), str(ROOT / "port" / "sly2" / "host" / "input_script.cpp"),
+                               str(ROOT / "port" / "platform" / "pad.cpp"), "-o", str(cls.build / "program")], capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr[:2000]
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.build, ignore_errors=True)
+
+    def run_script(self, text, *reads):
+        done = subprocess.run([str(self.build / "program"), text, *map(str, reads)], capture_output=True, text=True, timeout=20)
+        return done.stdout.splitlines()
+
+    def test_a_button_is_held_for_its_reads_only(self):
+        self.assertEqual(self.run_script("# confirm\n10 2 cross\n", 9, 10, 11, 12),
+                         ["0000 cross 0 stick 128 128 camera 128 128", "4000 cross 255 stick 128 128 camera 128 128",
+                          "4000 cross 255 stick 128 128 camera 128 128", "0000 cross 0 stick 128 128 camera 128 128"])
+
+    def test_lines_that_overlap_are_held_together(self):
+        self.assertEqual(self.run_script("0 9 stick 128 0\n4 1 start camera 255 1", 4), ["0008 cross 0 stick 128 0 camera 255 1"])
+
+    def test_an_unknown_button_is_named_with_its_line(self):
+        self.assertEqual(self.run_script("0 1 cross\n1 1 jump"), ["line 2: no button is called jump"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,12 +2,14 @@
 // The Sly 2 native program: opens the window, starts the display driver and the host services, then runs the game's own main
 // (renamed sly2_game_main by the staging) on a guest thread until it returns or dies.
 //
-//     sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm]
+//     sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm]
 //
 // --disc (or SLY2_DISC) is the retail disc image the game's loader reads; --show (or SLY2_SHOW) opens a visible window and plays
 // the sound (SLY2_SPEAKERS plays it without a window); SLY2_AUDIO_FILE names a WAV file that gets the sound while the program
 // runs; --seconds stops the program after N seconds (the default is to run until the game ends); --screenshot writes the last
 // frame that drew anything (a binary PPM) each second (the program may die of a crash, which skips the end).
+// --card (or SLY2_CARD) puts a memory card in the first slot, kept in that directory; --input (or SLY2_INPUT) holds the controller as
+// a script says (host/input_script.h).
 // tools/build_sly2.py builds this file with every staged unit of sly2-decomp (it puts the double-buffer data aliases of
 // tests/sly2_window_build.py in front of it). The game defines printf, so this file writes its own messages with write.
 #include <stdint.h>
@@ -34,9 +36,12 @@
 #include "display_window.h"
 #include "dma_address.h"
 #include "gs_bridge.h"
+#include "input_script.h"
 #include "kernel.h"
+#include "memcard_services.h"
 #include "mmio.h"
 #include "openrac/native_gs.h"
+#include "pad_source.h"
 #include "platform/audio.h"
 #include "renderer/renderer.h"
 #include "sly2_host_mmio.h"
@@ -84,6 +89,8 @@ int main(int argument_count, char **arguments) {
     long long seconds = 0;
     bool threads = false;
     const char *calls = nullptr;
+    const char *card = getenv("SLY2_CARD");
+    const char *input = getenv("SLY2_INPUT");
     const char *screenshot = nullptr;
     for (int index = 1; index < argument_count; index++) {
         if (!strcmp(arguments[index], "--disc") && index + 1 < argument_count) disc = arguments[++index];
@@ -91,8 +98,10 @@ int main(int argument_count, char **arguments) {
         else if (!strcmp(arguments[index], "--threads")) threads = true;
         else if (!strcmp(arguments[index], "--calls") && index + 1 < argument_count) calls = arguments[++index];
         else if (!strcmp(arguments[index], "--screenshot") && index + 1 < argument_count) screenshot = arguments[++index];
+        else if (!strcmp(arguments[index], "--card") && index + 1 < argument_count) card = arguments[++index];
+        else if (!strcmp(arguments[index], "--input") && index + 1 < argument_count) input = arguments[++index];
         else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
-        else { say("usage: sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm] [--threads] [--calls FILE]%s%lld\n", "", 0); return 2; }
+        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--threads] [--calls FILE]%s%lld\n", "", 0); return 2; }
     }
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
@@ -101,6 +110,16 @@ int main(int argument_count, char **arguments) {
     sly2_host_mmio_start();
     if (disc) say("disc %s: %lld\n", disc, sly2_host_cd_open(disc));
     if (disc) say("globals filled from the disc%s: %lld\n", "", sly2_host_load_disc_data());
+    if (card && sly2_host_memcard_insert(0, 0, card, 1) != 0) { say("%s is not a memory card: %lld\n", card, 0); return 2; }
+    static sly2::host::InputScript script;
+    if (input) {
+        std::string reason;
+        if (!script.load(input, reason)) { say("the input script: %s%lld\n", reason.c_str(), 0); return 2; }
+        sly2::host::use_platform_pad([](int port, int slot) {
+            static std::atomic<uint64_t> reads{0};
+            return port == 0 && slot == 0 ? script.pad(reads++) : openrac::platform::Pad{};
+        }, {});
+    }
     static sly2::host::SoundMixer mixer([](uint32_t first, uint32_t count, void *buffer) {
         return sly2_host_cd_read_sectors(first, count, buffer) != 0;
     });
