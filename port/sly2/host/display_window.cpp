@@ -6,6 +6,8 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <span>
 #include <utility>
 
@@ -113,6 +115,32 @@ void DisplayWindow::connect() {
 
 void DisplayWindow::disconnect() { sly2_host_gs_set_renderer(nullptr, nullptr); }
 
+// SLY2_TRACE_DRAWS set in the environment: what each draw of a frame is, in order, to find what covers a picture or why a draw does not show.
+static void trace_draws(const openrac::renderer::GifInterpreter& interpreter, bool accepted) {
+    const auto& vertices = interpreter.vertices();
+    std::fprintf(stderr, "frame: %zu draws, %zu vertices, accepted %d %s\n", interpreter.draws().size(), vertices.size(), accepted, interpreter.error().c_str());
+    for (const auto& draw : interpreter.draws()) {
+        if (draw.count == 0 || draw.first + draw.count > vertices.size()) continue;
+        float low_x = vertices[draw.first].x, high_x = low_x, low_y = vertices[draw.first].y, high_y = low_y;
+        for (std::uint32_t index = draw.first; index < draw.first + draw.count; ++index) {
+            low_x = std::min(low_x, vertices[index].x);
+            high_x = std::max(high_x, vertices[index].x);
+            low_y = std::min(low_y, vertices[index].y);
+            high_y = std::max(high_y, vertices[index].y);
+        }
+        const auto& state = draw.state;
+        const auto& vertex = vertices[draw.first];
+        std::fprintf(stderr,
+                     "  draw %u+%u x %.2f..%.2f y %.2f..%.2f z %.4f rgba %u,%u,%u,%u fog %.2f texture %u target %#x source %#x blend %d(%d%d%d%d,%d) "
+                     "alpha test %d/%d ref %d fail %d date %d/%d depth test %d write %d mask %#x\n",
+                     draw.first, draw.count, low_x, high_x, low_y, high_y, vertex.z, vertex.rgba[0], vertex.rgba[1], vertex.rgba[2], vertex.rgba[3],
+                     vertex.fog, state.textured ? static_cast<unsigned>(state.texture) : 0u, state.target, state.source, state.blend, int(state.alpha.a),
+                     int(state.alpha.b), int(state.alpha.c), int(state.alpha.d), int(state.alpha.fix), int(state.test.ate), int(state.test.atst),
+                     int(state.test.aref), int(state.test.afail), int(state.test.date), int(state.test.datm), int(state.test.ztst), int(state.depth_write),
+                     state.fbmsk);
+    }
+}
+
 std::size_t DisplayWindow::present(const std::function<void()>& after_draw) {
     using namespace openrac::gl;
     std::vector<std::uint8_t> packets;
@@ -139,6 +167,7 @@ std::size_t DisplayWindow::present(const std::function<void()>& after_draw) {
         const bool accepted = m_impl->direct->submit(packets);
         m_impl->draws = m_impl->direct->interpreter().draws().size();
         m_impl->vertices = m_impl->direct->interpreter().vertices().size();
+        if (std::getenv("SLY2_TRACE_DRAWS") != nullptr) trace_draws(m_impl->direct->interpreter(), accepted);
         if (accepted) m_impl->direct->flush(state);
         m_impl->direct->set_frame_input(nullptr);
     }
