@@ -26,6 +26,7 @@
 
 #include "call_trace.h"
 #include "cd_services.h"
+#include "disc_data.h"
 #include "display_driver.h"
 #include "display_window.h"
 #include "dma_address.h"
@@ -93,6 +94,7 @@ int main(int argument_count, char **arguments) {
     sly2_host_gs_connect();
     sly2_host_mmio_start();
     if (disc) say("disc %s: %lld\n", disc, sly2_host_cd_open(disc));
+    if (disc) say("globals filled from the disc%s: %lld\n", "", sly2_host_load_disc_data());
     std::string error;
     sly2::host::DisplayWindowConfig config;
     config.hidden = !show;

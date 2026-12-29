@@ -57,6 +57,16 @@ std::uint64_t sly2_host_cd_reads(std::uint64_t* sectors, std::uint32_t* last_lsn
     return g_read_calls;
 }
 
+int sly2_host_cd_find_file(const char* path, std::uint32_t* first_sector, std::uint32_t* byte_size) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_reader && g_reader->find_file(path, first_sector, byte_size);
+}
+
+int sly2_host_cd_read_sectors(std::uint32_t first_sector, std::uint32_t sectors, void* buffer) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    return g_reader && g_reader->read(first_sector, sectors, static_cast<std::uint8_t*>(buffer));
+}
+
 int sceCdRead(std::uint32_t lsn, std::uint32_t sectors, void* buffer, const void*) {
     std::lock_guard<std::mutex> lock(g_mutex);
     ++g_read_calls;  // diagnostics: what the game asked for, failures included

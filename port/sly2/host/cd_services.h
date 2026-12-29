@@ -24,6 +24,10 @@ void sly2_host_cd_close(void);
 uint32_t sly2_host_cd_sector_count(void);
 uint64_t sly2_host_cd_reads(uint64_t *sectors, uint32_t *last_lsn); /* calls of sceCdRead so far, the sectors asked for, the last start sector */
 
+/* the port's own reads, which the counts above leave out; 0 when there is no such file, no disc, or the read fails */
+int sly2_host_cd_find_file(const char *path, uint32_t *first_sector, uint32_t *byte_size);
+int sly2_host_cd_read_sectors(uint32_t first_sector, uint32_t sectors, void *buffer);
+
 /* the calls */
 int sceCdRead(uint32_t lsn, uint32_t sectors, void *buffer, const void *read_mode); /* the mode is three bytes (retries, spindle, data pattern) and unused */
 int sceCdSync(int mode);

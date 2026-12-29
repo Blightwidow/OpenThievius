@@ -22,6 +22,7 @@ HOST = ROOT / "port" / "sly2" / "host"
 RUNTIME = ROOT / "port" / "runtime"
 sys.path.insert(0, str(ROOT / "port" / "tools"))
 
+import disc_data  # noqa: E402
 import link_report  # noqa: E402
 import object_cache  # noqa: E402
 import sly2  # noqa: E402
@@ -60,7 +61,7 @@ def available():
 
 
 TABLES = ("DMACHANNEL *g_apdmachanRegisters[",)  # the DMA channels' register blocks, as staging wrote it into the SDK's data file
-HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST),
+HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("vif1", HOST), ("vu1", HOST), ("trap", HOST),
                 ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
 
 
@@ -369,7 +370,9 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     (empty / "src").mkdir(parents=True)
     result = link_report.analyse(source, mini, build / "objects", set())  # the checkout's own records name the overloads by address
     assert allow_failed or not result["failed"], result["failed"]
-    link_report.write_aliases(str(build / "aliases.c"), result)
+    # a global's suffixed copy is data: the report's aliases are jumps, which would make the object's address the address of code
+    data_names = {name for name, _ in data_aliases}
+    link_report.write_aliases(str(build / "aliases.c"), {**result, "missing": [row for row in result["missing"] if row["symbol"] not in data_names]})
     settled = (build / "aliases.c").read_text()  # a name the link report aliased itself (its function now builds) is not aliased twice
     still_missing = {row["symbol"] for row in result["missing"]}  # a name the decompilation now defines under the name callers use needs no alias
     aliases = tuple((name, target) for name, target in aliases if 'SLY2_ALIAS("%s"' % name not in settled
@@ -405,7 +408,8 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
             ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
     names = ["aliases.o", "program.o", "shaders.o"]
     for name, path in host_modules:
-        jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
+        optimize = ["-O2"] if name in ("vif1", "vu1") else []  # an interpreter: unoptimized it does not keep up with the frames
+        jobs.append(["clang++", "-std=c++20", "-w", *optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
     for source_file in RENDERER_SOURCES:
         out = source_file.replace("/", "_") + ".o"
@@ -434,10 +438,14 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
         with open(build / "stubs.c", "a") as handle:  # the base of a data alias that no source needs by itself: weak, so a definition wins
             for target in sorted({target for _, target in data_aliases} - stubbed):
                 handle.write("unsigned char %s[0x1000] __attribute__((weak, aligned(16)));\n" % target)
-        size_stand_ins(build / "stubs.c", retail_addresses(source))
+        addresses = retail_addresses(source)
+        size_stand_ins(build / "stubs.c", addresses)
         if sys.platform == "darwin":
             place_world_aliases(build / "stubs.c", sw_pairs, sw_size)
-        done = subprocess.run(["clang", "-c", "-w", "-fno-common", "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")], capture_output=True, text=True)  # no common symbols: an alias cannot name one
+        if ("disc_data", HOST) in host_modules:
+            texts = [path.read_text(errors="replace") for path in staged.rglob("*") if path.suffix in (".c", ".cpp", ".h")]
+            disc_data.write_table(build / "stubs.c", texts, lambda name: retail_address(name, addresses), addresses.values())
+        done = subprocess.run(["clang", "-c", "-w", "-fno-common", "-I", str(HOST), "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")], capture_output=True, text=True)  # no common symbols: an alias cannot name one
         assert done.returncode == 0, done.stderr[:2000]
         names.append("stubs.o")
     objects = sorted(str(path) for path in (build / "objects").rglob("*.o"))
