@@ -1,0 +1,71 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_12ae28/bevy_anim_keys_axis_segment.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct STATE_12C140 {
+    u8 unknown_0x0[0x80]; float t0; float t1; float *pcur; float *pnext; u8 unknown_0x90[0x9A - 0x90]; short flag;
+    u8 unknown_0x9C[0xC0 - 0x9C]; float a[4]; float q0[4]; float b[4]; float q1[4];
+};
+=======
+>>>>>>> new
+<<<<<<< old
+extern "C" void bevy_anim_keys_axis_segment(ACRAXIS *acr, STATE_12C140 *state)
+=======
+extern "C" void bevy_anim_keys_axis_segment(ACRAXIS *acr, XF *state)
+>>>>>>> new
+<<<<<<< old
+        ikey = IkeyFindAcrbAxis(acr, *state->pcur);
+        state->t0 = acr->atime[ikey - 1];
+        state->t1 = acr->atime[ikey];
+=======
+        ikey = IkeyFindAcrbAxis(acr, *state->ptMin);
+        state->tMin = acr->atime[ikey - 1];
+        state->tMax = acr->atime[ikey];
+>>>>>>> new
+<<<<<<< old
+        state->pcur = &state->t0;
+        state->t1 = 1.0f;
+        state->pnext = &state->t1;
+        state->t0 = 0.0f;
+=======
+        state->ptMin = &state->tMin;
+        state->tMax = 1.0f;
+        state->ptMax = &state->tMax;
+        state->tMin = 0.0f;
+>>>>>>> new
+<<<<<<< old
+            state->a[i] = prev->value;
+            state->q0[i] = prev->tanOut;
+            state->b[i] = key->value;
+            state->q1[i] = key->tanIn;
+=======
+            ((float *)&state->posGoal)[i] = prev->value;
+            ((float *)&state->velGoal)[i] = prev->tanOut;
+            ((float *)&state->field_0xE0)[i] = key->value;
+            ((float *)state->accel)[i] = key->tanIn;
+>>>>>>> new
+<<<<<<< old
+            state->a[i] = acr->adefault[i];
+            state->q0[i] = 0.0f;
+            state->b[i] = acr->adefault[i];
+            state->q1[i] = 0.0f;
+=======
+            ((float *)&state->posGoal)[i] = acr->adefault[i];
+            ((float *)&state->velGoal)[i] = 0.0f;
+            ((float *)&state->field_0xE0)[i] = acr->adefault[i];
+            ((float *)state->accel)[i] = 0.0f;
+>>>>>>> new
+<<<<<<< old
+    if (Near3(*(QW *)state->a, *(QW *)state->b)) {
+        if (Near3(g_2a2dd0, *(QW *)state->q0)) {
+            ok = Near3(g_2a2dd0, *(QW *)state->q1);
+=======
+    if (Near3(state->posGoal, state->field_0xE0)) {
+        if (Near3(g_2a2dd0, state->velGoal)) {
+            ok = Near3(g_2a2dd0, *(QW *)state->accel);
+>>>>>>> new
+<<<<<<< old
+    state->flag = ok ? 2 : 1;
+=======
+    state->sub = ok ? 2 : 1;
+>>>>>>> new

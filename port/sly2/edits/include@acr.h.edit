@@ -1,0 +1,30 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/acr.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct ACRB {
+    u8 unknown_0x0[4];
+    /* 0x04 */ s32 ckey;   /* IkeyFindAcrb */
+=======
+struct ACRB {
+    u8 unknown_0x0[sizeof(void *)]; /* the vtable pointer */
+    /* 0x04 */ s32 ckey;   /* IkeyFindAcrb */
+>>>>>>> new
+<<<<<<< old
+struct ACRBL {
+    u8 unknown_0x0[4];
+    /* 0x04 */ s32 ckey;    /* IkeyFindAcrbl */
+=======
+struct ACRBL {
+    u8 unknown_0x0[sizeof(void *)]; /* the vtable pointer */
+    /* 0x04 */ s32 ckey;    /* IkeyFindAcrbl */
+>>>>>>> new
+<<<<<<< old
+struct ACRAXIS {
+    u8 unknown_0x0[4];
+    /* 0x04 */ s32 ckey;        /* IkeyFindAcrblAxis, IkeyFindAcrbAxis */
+=======
+struct ACRAXIS {
+    u8 unknown_0x0[sizeof(void *)]; /* the vtable pointer */
+    /* 0x04 */ s32 ckey;        /* IkeyFindAcrblAxis, IkeyFindAcrbAxis */
+>>>>>>> new

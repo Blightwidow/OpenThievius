@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of emitter-lookat/EvaluateAcgb.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct ACGB { int pad0; int ckgb; KGB *akgb; };
+=======
+struct ACGB { void *vtable; int ckgb; KGB *akgb; };
+>>>>>>> new

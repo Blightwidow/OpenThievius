@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_12ae28/SetAcrcXfSegment.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x4];
+=======
+    u8 unknown_0x0[sizeof(void *)]; /* the vtable pointer */
+>>>>>>> new

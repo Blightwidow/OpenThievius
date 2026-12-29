@@ -1,3 +1,8 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/asega.h (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+    /* 0x5C */ s32 field_0x5C; /* ApplyAseg (0) */
+=======
+    /* 0x5C */ void *field_0x5C; /* ApplyAseg (0) */
+>>>>>>> new
