@@ -87,6 +87,20 @@ static inline void RunCull(void)
                 PushRenderNode(pstack, (sptr)prte->child);
 >>>>>>> new
 <<<<<<< old
+                if ((word & (1L << 50)) != 0) {
+                    break;
+                }
+                if (g_pdrawentryNext - g_adrawentry >= sizeof(g_adrawentry) / sizeof(g_adrawentry[0])) {
+=======
+                if ((word & (1L << 50)) != 0) {
+                    break;
+                }
+                if (prte->packet == 0) {
+                    break; /* host: this glob has no packet chain (glob_services.cpp builds none yet) */
+                }
+                if (g_pdrawentryNext - g_adrawentry >= sizeof(g_adrawentry) / sizeof(g_adrawentry[0])) {
+>>>>>>> new
+<<<<<<< old
                     pdrawentry->pqwPacket = (u32 *)prte->packet;
 =======
                     pdrawentry->pqwPacket = (u32 *)(uptr)prte->packet; /* already the address the DMA takes */

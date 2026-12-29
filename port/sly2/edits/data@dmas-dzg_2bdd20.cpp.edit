@@ -1,0 +1,47 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of data/dmas-dzg_2bdd20.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void BeginVu1ProgramA();
+
+=======
+extern "C" void BeginVu1ProgramA();
+extern "C" void AddBitmapUploads();
+extern "C" void AddVifFlushaPacket();
+extern "C" void DrawPassSetupCamera();
+extern "C" void EnsureBlipVu1Code();
+extern "C" void UploadRelightLights();
+extern "C" void func_0013A858();
+extern "C" void EndRelightLights();
+extern "C" void AddFrameCopyPacket();
+extern "C" void AddFrameCopyPacketTextured();
+extern "C" void BeginVu1ProgramB();
+extern "C" void BeginVu1ProgramBWithSetup();
+extern "C" void BeginVu1ProgramAWithSetup();
+extern "C" void BeginVu1ProgramBWithAlphaSetup();
+extern "C" void EnsureVu1ProgramC();
+extern "C" void DrawRogWindow0();
+extern "C" void DrawRogWindow1();
+extern "C" void func_00211A80();
+extern "C" void func_00211C10();
+
+>>>>>>> new
+<<<<<<< old
+void *g_apfnDzgPass = (void *)BeginVu1ProgramA;
+=======
+/* host: the whole table; retail's goes on in the next data file (D_002BDD8C), which a host links somewhere else */
+void *g_apfnDzgPass[24] = {
+    (void *)BeginVu1ProgramA, (void *)BeginVu1ProgramB,
+    (void *)EnsureVu1ProgramC, (void *)AddVifFlushaPacket,
+    (void *)EnsureBlipVu1Code, (void *)func_0013A858,
+    (void *)AddBitmapUploads, (void *)BeginVu1ProgramBWithSetup,
+    (void *)UploadRelightLights, (void *)EndRelightLights,
+    (void *)func_00211A80, (void *)func_00211C10,
+    (void *)AddFrameCopyPacket, (void *)AddFrameCopyPacketTextured,
+    (void *)AddFrameCopyPacket, (void *)AddFrameCopyPacketTextured,
+    (void *)DrawRogWindow0, (void *)BeginVu1ProgramB,
+    (void *)DrawRogWindow1, (void *)BeginVu1ProgramB,
+    (void *)DrawPassSetupCamera, (void *)BeginVu1ProgramB,
+    (void *)BeginVu1ProgramAWithSetup, (void *)BeginVu1ProgramBWithAlphaSetup,
+};
+>>>>>>> new

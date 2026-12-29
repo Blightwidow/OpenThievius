@@ -1,0 +1,40 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/blotsprite.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x14];
+=======
+    /* host: SPRITELABEL's layout (fbsprite.h), whose pointers are wider */
+    u16 ckey;
+    void *akey;
+    f32 dt;
+    void *pblot;
+    void *psprite;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x0[0x8];
+=======
+    /* host: SPRITEINST's layout */
+    s32 cslot;
+    void *aslot;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0xA[0xE];
+=======
+    s16 ikeyNext;
+    f32 t;
+    s32 fPaused;
+    void *pamb;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0xC[0x20];
+=======
+    /* host: SPRITE's layout */
+    u8 unknown_0xC[4];
+    u64 stamp;
+    f32 tStopped;
+    s32 ilabelStopped;
+    s32 ilabelPending;
+    void *pmovie;
+    s32 fRoot;
+>>>>>>> new

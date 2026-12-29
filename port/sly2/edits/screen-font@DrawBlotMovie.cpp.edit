@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of screen-font/DrawBlotMovie.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    vifs->pbCur = (u8 *)((uptr)vifs->pbCur | UNCACHED_ACCELERATED);
+    vifs->pbMax = (u8 *)((uptr)vifs->pbMax | UNCACHED_ACCELERATED);
+=======
+    /* host: no uncached alias of main memory; the cursor stays the pointer it is */
+>>>>>>> new
+<<<<<<< old
+    vifs->pbCur = (u8 *)EE_PHYSICAL((uptr)vifs->pbCur);
+    vifs->pbMax = (u8 *)EE_PHYSICAL((uptr)vifs->pbMax);
+=======
+    /* host: nothing to undo (see BeginUncached) */
+>>>>>>> new

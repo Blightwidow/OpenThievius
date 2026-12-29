@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of font-break/CMovieText_DrawGlyphs.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "dmas.h"
+#include "vifpacket.h"
+=======
+#include "dmas.h"
+#include "ee.h"
+#include "vifpacket.h"
+>>>>>>> new
+<<<<<<< old
+    pentry->pqwPacket = (u32 *)(packetStart & 0x0FFFFFFF);
+=======
+    pentry->pqwPacket = (u32 *)EE_PHYSICAL((uptr)packetStart);
+>>>>>>> new

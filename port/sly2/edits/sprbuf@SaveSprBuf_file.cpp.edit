@@ -1,0 +1,151 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sprbuf/SaveSprBuf_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct SPRBUFENTRY { int cb; unsigned pvSpr; };
+=======
+struct SPRBUFENTRY { int cb; uptr pvSpr; }; /* host: addresses at the host's width */
+>>>>>>> new
+<<<<<<< old
+struct SPRBUF { unsigned pdmatag; unsigned pvSpr; SPRBUFENTRY aentry[8]; int centry; int sprbs; };
+=======
+struct SPRBUF { uptr pdmatag; uptr pvSpr; SPRBUFENTRY aentry[8]; int centry; int sprbs; };
+>>>>>>> new
+<<<<<<< old
+{
+    SPRBUF *psprbuf = &B_003DD2C0[1 - g_2c3c5c];
+=======
+{
+    /* host: the scratchpad is ordinary memory, so each chunk is copied at once instead of by a chain of tags */
+    SPRBUF *psprbuf = &B_003DD2C0[1 - g_2c3c5c];
+>>>>>>> new
+<<<<<<< old
+    unsigned pvSpr = psprbuf->pvSpr;
+    if (psprbuf->sprbs == 3)
+        func_002417F0(g_2de59c, 0, 0);
+    psprbuf->sprbs = 1;
+    char *argp = (char *)__builtin_next_arg(cb) - 48;
+    unsigned pvSource = *(unsigned *)(argp - 8);
+=======
+    uptr pvSpr = psprbuf->pvSpr;
+    __builtin_va_list arguments;
+    __builtin_va_start(arguments, cb);
+    void *pvSource = __builtin_va_arg(arguments, void *);
+>>>>>>> new
+<<<<<<< old
+        argp += 8;
+        int cbNext = *(int *)(argp - 8);
+=======
+>>>>>>> new
+<<<<<<< old
+        psprbuf->aentry[centry].cb = cb;
+        pvSpr += cb;
+        argp += 8;
+        unsigned pvSourceNext = *(unsigned *)(argp - 8);
+        if (pvSource != 0) {
+            u64 *ptag = (u64 *)(centry * 16 + psprbuf->pdmatag);
+            u64 cqw = cb >> 4;
+            u64 tag = (u64)DMA_ADDRESS(pvSource) << 32;
+            if (pvSourceNext != 0) {
+                tag |= DMATAG_REF;
+                *ptag = cqw | tag;
+            } else {
+                *ptag = cqw | tag;
+            }
+        }
+=======
+        psprbuf->aentry[centry].cb = cb;
+        if (pvSource != 0)
+            __builtin_memcpy((void *)pvSpr, pvSource, cb);
+        pvSpr += cb;
+>>>>>>> new
+<<<<<<< old
+        pvSource = pvSourceNext;
+        cb = cbNext;
+    }
+    psprbuf->centry = centry;
+    DMACHANNEL *channel = g_2de5a0;
+    channel->control |= 0x40;
+    channel->scratchAddress = EE_PHYSICAL(psprbuf->pvSpr) | 0x80000000;
+    _SendDmaChain(channel, (void *)EE_PHYSICAL(psprbuf->pdmatag));
+=======
+        cb = __builtin_va_arg(arguments, int);
+        pvSource = cb != 0 ? __builtin_va_arg(arguments, void *) : 0;
+    }
+    __builtin_va_end(arguments);
+    psprbuf->centry = centry;
+    psprbuf->sprbs = 1;
+>>>>>>> new
+<<<<<<< old
+{
+    void *apvDest[8];
+    int ientry = 0;
+    SPRBUF *psprbuf = &B_003DD2C0[g_2c3c5c];
+    psprbuf->sprbs = 3;
+    func_002417F0(g_2de59c, 0, 0);
+    void *pv = pvDest;
+#ifdef __mips__
+    char *argp = (char *)__builtin_next_arg(pvDest) - 56;
+#else
+    va_list argp; /* host: the destinations after pvDest, up to a null one, through stdarg */
+    va_start(argp, pvDest);
+#endif
+    while (pv != 0) {
+        apvDest[ientry] = pv;
+#ifdef __mips__
+        argp += 8;
+        pv = *(void **)(argp - 8);
+#else
+        pv = va_arg(argp, void *);
+#endif
+        ientry++;
+=======
+{
+    /* host: as LoadSprBuf, the last chunks of the buffer copied to the destinations in order, up to the null one */
+    SPRBUF *psprbuf = &B_003DD2C0[g_2c3c5c];
+    void *apvDest[8];
+    int cdest = 0;
+    __builtin_va_list arguments;
+    __builtin_va_start(arguments, pvDest);
+    for (void *pv = pvDest; pv != 0; pv = __builtin_va_arg(arguments, void *))
+        apvDest[cdest++] = pv;
+    __builtin_va_end(arguments);
+    for (int idest = 0; idest < cdest; idest++) {
+        SPRBUFENTRY *pentry = &psprbuf->aentry[psprbuf->centry - cdest + idest];
+        __builtin_memcpy(apvDest[idest], (void *)pentry->pvSpr, pentry->cb);
+>>>>>>> new
+<<<<<<< old
+#ifndef __mips__
+    va_end(argp);
+#endif
+    ientry = psprbuf->centry - ientry;
+    int ipvDest = 0;
+    while (ientry < psprbuf->centry - 1) {
+        *(u64 *)(psprbuf->aentry[ientry].pvSpr - 0x10) = (u64)(psprbuf->aentry[ientry].cb >> 4) | DMATAG_CNT | ((u64)DMA_ADDRESS(apvDest[ipvDest]) << 32);
+        ientry++;
+        ipvDest++;
+    }
+    DMACHANNEL *channel = g_2de59c;
+    *(u64 *)(psprbuf->aentry[ientry].pvSpr - 0x10) = (u64)(psprbuf->aentry[ientry].cb >> 4) | DMATAG_END | ((u64)DMA_ADDRESS(apvDest[ipvDest]) << 32);
+    channel->control = channel->control & ~0x40;
+    channel->scratchAddress = EE_PHYSICAL(psprbuf->pvSpr) | 0x80000000;
+    func_002417A0(channel);
+    psprbuf = &B_003DD2C0[1 - g_2c3c5c];
+    if (psprbuf->sprbs == 3)
+        psprbuf->sprbs = 0;
+=======
+    psprbuf->sprbs = 0;
+>>>>>>> new
+<<<<<<< old
+inline unsigned UncachedAddress(void *pv) { return EE_UNCACHED(pv); }
+=======
+inline uptr UncachedAddress(void *pv) { return EE_UNCACHED(pv); }
+extern "C" void *sly2_host_scratchpad(void); /* host: the scratchpad's memory (dma_address.h) */
+>>>>>>> new
+<<<<<<< old
+    {UncachedAddress(g_abSprTransfer0), 0x70000000},
+    {UncachedAddress(g_abSprTransfer1), 0x70002000},
+=======
+    {UncachedAddress(g_abSprTransfer0), (uptr)sly2_host_scratchpad()},
+    {UncachedAddress(g_abSprTransfer1), (uptr)sly2_host_scratchpad() + 0x2000},
+>>>>>>> new

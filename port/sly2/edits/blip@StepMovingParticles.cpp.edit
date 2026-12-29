@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of blip/StepMovingParticles.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct SPRBUFENTRY { int cb; unsigned pvSpr; };
+struct SPRBUF { unsigned pdmatag; unsigned pvSpr; SPRBUFENTRY aentry[8]; int centry; int sprbs; };
+=======
+struct SPRBUFENTRY { int cb; uptr pvSpr; }; /* host: addresses at the host's width (as SaveSprBuf_file.cpp) */
+struct SPRBUF { uptr pdmatag; uptr pvSpr; SPRBUFENTRY aentry[8]; int centry; int sprbs; };
+>>>>>>> new
+<<<<<<< old
+static inline unsigned PvSprActive(int index)
+=======
+static inline uptr PvSprActive(int index)
+>>>>>>> new
+<<<<<<< old
+            SaveSprBuf__FPve(nextBank->pos, nextBank->vel, nextBank->row, 0);
+=======
+            SaveSprBuf__FPve(nextBank->pos, nextBank->vel, nextBank->row, (void *)0);
+>>>>>>> new

@@ -132,6 +132,11 @@ extern "C" void LoadGlobDuplicatesFromBrx(void *, GLOBREC *, GLOBINFO *, SUBGLOB
     int iweight = 0;
 >>>>>>> new
 <<<<<<< old
+struct Src { int pbMax; int pbBase; int pbCnt; int pbCur; };
+=======
+struct Src { u8 *pbMax; u8 *pbBase; u8 *pbCnt; u8 *pbCur; };
+>>>>>>> new
+<<<<<<< old
 extern "C" void AddDmaRet__4DMAS(DMAS *);
 
 extern "C" void LoadGlobDuplicatesFromBrx(void *, GLOBREC *, GLOBINFO *, SUBGLOB *, int, int, int, int, BufferedStream *);

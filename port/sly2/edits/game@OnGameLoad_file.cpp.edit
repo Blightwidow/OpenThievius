@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of game/OnGameLoad_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    memset(&g_pdrawentryNext->pqwPacket, 0, 8);
+=======
+    memset(&g_pdrawentryNext->pqwPacket, 0, sizeof(g_pdrawentryNext->pqwPacket) + sizeof(g_pdrawentryNext->nExtra));
+>>>>>>> new

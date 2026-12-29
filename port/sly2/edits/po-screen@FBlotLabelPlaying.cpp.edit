@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of po-screen/FBlotLabelPlaying.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "fbsprite.h"
+extern "C" {
+=======
+#include "fbsprite.h"
+/* host: the two headers' views of one record must agree */
+_Static_assert(sizeof(BLOTSPRITE) == sizeof(SPRITE) && sizeof(BLOTSPRITELABEL) == sizeof(SPRITELABEL) &&
+              sizeof(BLOTSPRITEINSTANCE) == sizeof(SPRITEINST) && __builtin_offsetof(BLOTSPRITELABEL, id) == __builtin_offsetof(SPRITELABEL, id) &&
+              __builtin_offsetof(BLOTSPRITEINSTANCE, state) == __builtin_offsetof(SPRITEINST, ilabel) &&
+              __builtin_offsetof(BLOTSPRITE, transform) == __builtin_offsetof(SPRITE, pxf), "BLOTSPRITE and SPRITE differ");
+extern "C" {
+>>>>>>> new
