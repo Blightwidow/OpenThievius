@@ -11,3 +11,8 @@ Host edits of include/lo.h (sly2-decomp, GPL-3.0-or-later).
 =======
     virtual __UINTPTR_TYPE__ FReturnFalse(int ipart) SLY2_HOST_TRAP /* 43: FReturnFalseLo; FindAsegPartTarget passes a part index and keeps the unsigned the ALO override returns */
 >>>>>>> new
+<<<<<<< old
+        u32 grfSw;
+=======
+        __UINTPTR_TYPE__ grfSw; /* host: as wide as the pointer it shares its place with */
+>>>>>>> new
