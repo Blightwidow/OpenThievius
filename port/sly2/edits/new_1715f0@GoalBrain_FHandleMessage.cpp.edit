@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/GoalBrain_FHandleMessage.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+/* the guard's vtable, as far as the entry where STEPGUARD overrides STEP::FLethalHit with a check that takes the hit */
+struct LETHALVTABLE { char pad[0x2B0]; short delta; short index; int (*FIsGuardWkrLethal)(void *, void *); };
+=======
+/* the guard's vtable, as far as the entry where STEPGUARD overrides STEP::FLethalHit with a check that takes the hit */
+extern "C" void *const *sly2_host_retail_table(void *object);
+struct LETHALVTABLE { char pad[0x2B0]; short delta; short index; int (*FIsGuardWkrLethal)(void *, void *); };
+>>>>>>> new
+<<<<<<< old
+        if (pview->pvtable->FIsGuardWkrLethal((char *)pview + pview->pvtable->delta, phit)) {
+=======
+        if (((int (*)(void *, void *))sly2_host_retail_table(pview)[2 * 86 + 1])(pview, phit)) {
+>>>>>>> new

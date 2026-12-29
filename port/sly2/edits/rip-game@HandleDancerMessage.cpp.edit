@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rip-game/HandleDancerMessage.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+                DANCERVTABLE *vtable = ((DANCERVTVIEW *)dancer)->vt;
+=======
+>>>>>>> new
+<<<<<<< old
+                char *self = (char *)dancer + vtable->delta;
+                void (*fn)(char *, QW) = vtable->fn;
+=======
+>>>>>>> new
+<<<<<<< old
+                fn(self, velocityWorld);
+=======
+                dancer->Slot35(velocityWorld);
+>>>>>>> new

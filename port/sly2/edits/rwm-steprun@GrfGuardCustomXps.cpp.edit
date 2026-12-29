@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rwm-steprun/GrfGuardCustomXps.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+/* the object in GUARDHEADING::field_0x0, class unknown, and the one virtual called here */
+struct XPSVT { u8 unknown_0x0[0x60]; short delta; short index; int (*fn)(void *); };
+=======
+/* the object in GUARDHEADING::field_0x0, class unknown, and the one virtual called here */
+extern "C" void *const *sly2_host_retail_table(void *object);
+struct XPSVT { u8 unknown_0x0[0x60]; short delta; short index; int (*fn)(void *); };
+>>>>>>> new
+<<<<<<< old
+        return pobj->vptr->fn((char *)pobj + pobj->vptr->delta);
+=======
+        return ((int (*)(void *))sly2_host_retail_table(pobj)[2 * 12 + 1])(pobj);
+>>>>>>> new

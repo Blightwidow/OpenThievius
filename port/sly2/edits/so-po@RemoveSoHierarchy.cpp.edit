@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so-po/RemoveSoHierarchy.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+/* SO::Slot49 takes an int; it is called here without one, through a view of the object's table */
+struct VTSLOT49 { u8 unknown_0x0[0x188]; short delta; void (*fn)(void *); };
+=======
+/* SO::Slot49 takes an int; it is called here without one, through a view of the object's table */
+extern "C" void *const *sly2_host_retail_table(void *object);
+struct VTSLOT49 { u8 unknown_0x0[0x188]; short delta; void (*fn)(void *); };
+>>>>>>> new
+<<<<<<< old
+            VTSLOT49 *vt = ((SOVIEW *)palo)->vptr;
+            vt->fn((char *)palo + vt->delta);
+=======
+            ((void (*)(void *))sly2_host_retail_table(palo)[2 * 49 + 1])(palo);
+>>>>>>> new

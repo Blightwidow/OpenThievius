@@ -1,0 +1,28 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/AddGuardPathAxisXps.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    case 2: {
+        SLOT82ENTRY *slot = &((VOBJ *)guard)->vt->slot;
+        char *self = (char *)guard + slot->delta;
+        QW pos = PosLoWorld((LO *)guard->ptargetPath);
+=======
+    case 2: {
+        QW pos = PosLoWorld((LO *)guard->ptargetPath);
+>>>>>>> new
+<<<<<<< old
+        slot->fn(self, 7, guard->ptargetPath, pos, dir, PosLoWorld((LO *)guard->prefPath));
+=======
+        guard->Slot82(7, guard->ptargetPath, pos, dir, PosLoWorld((LO *)guard->prefPath));
+>>>>>>> new
+<<<<<<< old
+    case 3: {
+        SLOT82ENTRY *slot = &((VOBJ *)guard)->vt->slot;
+        char *self = (char *)guard + slot->delta;
+        QW pos = PosLoWorld((LO *)guard->ptargetPath);
+        slot->fn(self, 7, guard->ptargetPath, pos, g_2a2da0, *guard->ppos);
+=======
+    case 3: {
+        QW pos = PosLoWorld((LO *)guard->ptargetPath);
+        guard->Slot82(7, guard->ptargetPath, pos, g_2a2da0, *guard->ppos);
+>>>>>>> new

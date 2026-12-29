@@ -1,0 +1,24 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c3df8/SetDprizeCharmDprizes.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+float GRandInRange(float, float);
+RIP *CreateEffect(SW *, int, RIPG *);
+=======
+float GRandInRange(float, float);
+void *const *sly2_host_retail_table(void *object);
+RIP *CreateEffect(SW *, int, RIPG *);
+>>>>>>> new
+<<<<<<< old
+            const RIPVTENTRY *pentry = &prip->pvtrip->slot1;
+=======
+>>>>>>> new
+<<<<<<< old
+            void *ptarget = (char *)prip + pentry->delta;
+=======
+>>>>>>> new
+<<<<<<< old
+            pentry->fn(ptarget, pos, 1.0f, 0);
+=======
+            ((void (*)(void *, QW, float, int))sly2_host_retail_table(prip)[2 * 1 + 1])(prip, pos, 1.0f, 0);
+>>>>>>> new

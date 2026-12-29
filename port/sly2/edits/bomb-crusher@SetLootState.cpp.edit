@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bomb-crusher/SetLootState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+static inline void PostLootMsg(SO *pso, s32 kind)
+=======
+
+extern "C" void *const *sly2_host_retail_table(void *object);
+
+static inline void PostLootMsg(SO *pso, s32 kind)
+>>>>>>> new
+<<<<<<< old
+    VT *pvt = *(VT **)((char *)pso + 0xC);
+    pvt->pfn((char *)pso + pvt->delta, &msg);
+=======
+    ((void (*)(void *, LOOTMSG *))sly2_host_retail_table(pso)[2 * 51 + 1])(pso, &msg);
+>>>>>>> new

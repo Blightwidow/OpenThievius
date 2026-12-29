@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_13f888/SetJtAttach9.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "jt.h"
+struct VT_142340 { u8 unknown_0x0[0x2C0]; short delta; short unused; void (*fn)(void *, int); };
+=======
+#include "jt.h"
+extern "C" void *const *sly2_host_retail_table(void *object);
+struct VT_142340 { u8 unknown_0x0[0x2C0]; short delta; short unused; void (*fn)(void *, int); };
+>>>>>>> new
+<<<<<<< old
+        VT_142340 *vt = ((JTVIEW *)pjt)->vt;
+=======
+>>>>>>> new
+<<<<<<< old
+        vt->fn((char *)pjt + vt->delta, 0);
+=======
+        ((void (*)(void *, int))sly2_host_retail_table(pjt)[2 * 88 + 1])(pjt, 0);
+>>>>>>> new

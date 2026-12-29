@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sm-so/EnsureSoOxa.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern char g_sw;
+
+=======
+extern char g_sw;
+void *const *sly2_host_retail_table(void *object);
+
+>>>>>>> new
+<<<<<<< old
+    const struct SOVT *vt;
+=======
+>>>>>>> new
+<<<<<<< old
+            vt = psoRoot->vt;
+            psoRoot->poxa = vt->pfnPoxaAlloc((char *)psoRoot + vt->deltaPoxaAlloc);
+=======
+            psoRoot->poxa = ((struct OXA * (*)(void *))sly2_host_retail_table(psoRoot)[2 * 53 + 1])(psoRoot);
+>>>>>>> new
