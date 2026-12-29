@@ -160,14 +160,14 @@ class GsBridgeTest(unittest.TestCase):
                    "-I", str(ROOT / "port" / "common"), "-I", str(ROOT / "port")]
         steps = [["clang", "-c", "-w", "-x", "c", str(cls.build / "aliases.c"), "-o", str(cls.build / "aliases.o")],
                  ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")]]
-        for name, path in (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_stream", RUNTIME)):
+        for name, path in (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("vif1", HOST), ("vu1", HOST), ("trap", HOST), ("gs_bridge", HOST), ("gs_stream", RUNTIME)):
             steps.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
         for step in steps:
             done = subprocess.run(step, capture_output=True, text=True)
             assert done.returncode == 0, done.stderr[:2000]
         objects = sorted(str(path) for path in (cls.build / "objects").rglob("*.o"))
         done = subprocess.run(["clang++", *objects, *(str(cls.build / name) for name in (
-            "aliases.o", "program.o", "mmio.o", "dmas_virtual.o", "kernel.o", "dma_address.o", "trap.o", "gs_bridge.o", "gs_stream.o")),
+            "aliases.o", "program.o", "mmio.o", "dmas_virtual.o", "kernel.o", "dma_address.o", "vif1.o", "vu1.o", "trap.o", "gs_bridge.o", "gs_stream.o")),
             "-o", str(cls.build / "game_gs")], capture_output=True, text=True)
         assert done.returncode == 0, done.stderr[:3000]
 

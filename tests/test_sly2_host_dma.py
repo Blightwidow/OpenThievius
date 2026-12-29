@@ -168,7 +168,7 @@ class DmaAddressTest(unittest.TestCase):
         cls.build = Path(tempfile.mkdtemp())
         (cls.build / "program.cpp").write_text(PROGRAM)
         command = ["clang++", "-std=c++20", "-Wno-everything", "-I", str(HOST), "-I", str(HOST / "include"),
-                   str(cls.build / "program.cpp"), str(HOST / "dma_address.cpp"), str(HOST / "mmio.cpp"), str(HOST / "kernel.cpp"),
+                   str(cls.build / "program.cpp"), str(HOST / "dma_address.cpp"), str(HOST / "vif1.cpp"), str(HOST / "vu1.cpp"), str(HOST / "mmio.cpp"), str(HOST / "kernel.cpp"),
                    str(HOST / "trap.cpp"), "-o", str(cls.build / "program")]
         result = subprocess.run(command, capture_output=True, text=True)
         assert result.returncode == 0, result.stderr[:2000]

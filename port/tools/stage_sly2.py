@@ -2303,6 +2303,22 @@ def named_data_types(text):
 PRODUCT_BY_ADDRESS = re.compile(r"\bvoid __ml__FRC7MATRIX4T0\(")
 
 
+# An entry point of a VU1 microprogram is an absolute symbol on the console, whose address is the offset in the VU's program memory
+# (`VU1_ENTRY_C0`: 0xC0, `VU1_START_0`: 0, `D_00003AB0`: 0x3AB0). A host's linker has no such symbol: a stand-in would give the address of the stand-in.
+VU1_ENTRY = r"\b(?:VU1_(?:START|ENTRY)_|D_0000)([0-9A-F]+)\b"
+VU1_ENTRY_DECLARATION = re.compile(r"^extern (?:\"C\" )?char [^;]*%s[^;]*;" % VU1_ENTRY, re.MULTILINE)
+
+
+def vu1_entry_points(text):
+    """(text, count): the microprogram entry points as the numbers they are."""
+    def without_entries(match):
+        head, names = match[0][:-1].split("char ", 1)
+        kept = [name for name in names.split(",") if not re.search(VU1_ENTRY, name)]
+        return "%schar %s;" % (head, ",".join(kept).strip()) if kept else ""
+
+    return re.subn(VU1_ENTRY, r"((char *)0x\1)", VU1_ENTRY_DECLARATION.sub(without_entries, text))
+
+
 def adapt_unit(text, relative):
     """(text, {rewrite: count}) of a staged source file with the mechanical fixes applied."""
     counts = {}
@@ -2313,6 +2329,9 @@ def adapt_unit(text, relative):
         text, count = named_data_types(text)
         if count:
             counts["data types named"] = count
+    text, count = vu1_entry_points(text)
+    if count:
+        counts["VU1 entry points"] = count
     text, count = inverse_by_value(text)
     if count:
         counts["by-value matrix inverse"] = count

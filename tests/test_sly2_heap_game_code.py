@@ -169,7 +169,7 @@ class HeapGameCodeTest(unittest.TestCase):
                 ["clang", "-c", "-w", "-x", "c", str(cls.build / "stubs.c"), "-o", str(cls.build / "stubs.o")],
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")]]
         names = ["aliases.o", "stubs.o", "program.o"]
-        for name in ("heap", "dma_address", "mmio", "kernel", "trap"):
+        for name in ("heap", "dma_address", "vif1", "vu1", "mmio", "kernel", "trap"):
             jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(HOST / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
             names.append(name + ".o")
         for job in jobs:

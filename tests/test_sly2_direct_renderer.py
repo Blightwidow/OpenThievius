@@ -188,7 +188,7 @@ class DirectRendererTest(unittest.TestCase):
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")],
                 ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(cls.build / "shaders.o")]]
         names = ["aliases.o", "program.o", "shaders.o"]
-        for name, path in (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("trap", HOST), ("gs_bridge", HOST), ("direct_display", HOST), ("gs_stream", RUNTIME)):
+        for name, path in (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("vif1", HOST), ("vu1", HOST), ("trap", HOST), ("gs_bridge", HOST), ("direct_display", HOST), ("gs_stream", RUNTIME)):
             jobs.append(["clang++", "-std=c++20", "-w", "-c", *include, str(path / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
             names.append(name + ".o")
         for source_file in RENDERER_SOURCES:

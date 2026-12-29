@@ -169,13 +169,13 @@ class DmaGameCodeTest(unittest.TestCase):
         include = ["-I", str(staged / "include"), "-I", str(HOST), "-I", str(HOST / "include")]
         steps = [["clang", "-c", "-w", "-x", "c", str(cls.build / "aliases.c"), "-o", str(cls.build / "aliases.o")],
                  ["clang++", "-std=c++20", "-w", "-c", *include, str(cls.build / "program.cpp"), "-o", str(cls.build / "program.o")]]
-        for name in ("mmio", "kernel", "dma_address", "trap", "dmas_virtual"):
+        for name in ("mmio", "kernel", "dma_address", "vif1", "vu1", "trap", "dmas_virtual"):
             steps.append(["clang++", "-std=c++20", "-w", "-c", *include, str(HOST / (name + ".cpp")), "-o", str(cls.build / (name + ".o"))])
         for step in steps:
             done = subprocess.run(step, capture_output=True, text=True)
             assert done.returncode == 0, done.stderr[:2000]
         objects = sorted(str(path) for path in (cls.build / "objects").rglob("*.o"))
-        done = subprocess.run(["clang++", *objects, *(str(cls.build / name) for name in ("aliases.o", "program.o", "mmio.o", "kernel.o", "dma_address.o", "trap.o", "dmas_virtual.o")),
+        done = subprocess.run(["clang++", *objects, *(str(cls.build / name) for name in ("aliases.o", "program.o", "mmio.o", "kernel.o", "dma_address.o", "vif1.o", "vu1.o", "trap.o", "dmas_virtual.o")),
                                "-o", str(cls.build / "game_dma")], capture_output=True, text=True)
         assert done.returncode == 0, done.stderr[:3000]
 

@@ -650,6 +650,16 @@ class TypedEditsTableTest(unittest.TestCase):
         self.assertEqual([key for key in set(keys) if keys.count(key) > 1], [])
 
 
+class Vu1EntryPointsTest(unittest.TestCase):
+    def test_an_entry_point_is_its_number(self):
+        self.assertEqual(stage_sly2.vu1_entry_points("Call(vifs, VU1_ENTRY_C0); Call(vifs, D_00003AB0);")[0],
+                         "Call(vifs, ((char *)0xC0)); Call(vifs, ((char *)0x3AB0));")
+
+    def test_its_declaration_goes_and_the_others_stay(self):
+        self.assertEqual(stage_sly2.vu1_entry_points("extern char VU1_START_0[], g_name[];\nextern char D_00001AA0[];\n")[0].split(),
+                         ["extern", "char", "g_name[];"])
+
+
 class ClassOffsetsTest(unittest.TestCase):
     def offsets_of(self, members):
         with tempfile.TemporaryDirectory() as directory:
