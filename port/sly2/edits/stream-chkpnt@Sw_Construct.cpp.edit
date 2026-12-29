@@ -32,6 +32,17 @@ extern "C" const int sly2_host_xfmobject_link, sly2_host_cnvo_link, sly2_host_xf
 /* Sw_Construct sets SW's vtable pointer by hand, as a constructor would. */
 >>>>>>> new
 <<<<<<< old
+extern char g_vtableSw[];
+=======
+extern void *g_vtableSw[22];
+void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+    ((BASICVPTR *)this_)->vtable = g_vtableSw;
+=======
+    sly2_host_set_vptr_sized(this_, g_vtableSw, 22);
+>>>>>>> new
+<<<<<<< old
     CreateSlotheapSwAlign(&this_->field_0x3E44, 0x30, 0x40, 0x10);
 =======
     CreateSlotheapSwAlign(&this_->field_0x3E44, sizeof(RO), 0x40, 0x10);

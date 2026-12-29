@@ -1,0 +1,238 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of shdanim-sm/GoalStack_Init_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+/* BASICVPTR under its own name, so PgoalConstruct keeps its symbol */
+=======
+
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+
+/* BASICVPTR under its own name, so PgoalConstruct keeps its symbol */
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalMurrayAi[];
+=======
+extern "C" void *g_vtableGoalMurrayAi[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalPartnerAttackSly[];
+=======
+extern "C" void *g_vtableGoalPartnerAttackSly[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalPartnerAttackBentley[];
+=======
+extern "C" void *g_vtableGoalPartnerAttackBentley[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalPartnerAttackMurray[];
+=======
+extern "C" void *g_vtableGoalPartnerAttackMurray[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalPartnerFollow[];
+=======
+extern "C" void *g_vtableGoalPartnerFollow[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002CC440[];
+=======
+extern "C" void *D_002CC440[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalFollowCrvVjoy[];
+=======
+extern "C" void *g_vtableGoalFollowCrvVjoy[34];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002CCE90[];
+=======
+extern "C" void *D_002CCE90[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002CDD40[];
+=======
+extern "C" void *D_002CDD40[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002CDDC0[];
+=======
+extern "C" void *D_002CDDC0[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGuardScriptBeh[];
+=======
+extern "C" void *g_vtableGuardScriptBeh[34];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableSearchBeh[];
+=======
+extern "C" void *g_vtableSearchBeh[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalSnapToPoint[];
+=======
+extern "C" void *g_vtableGoalSnapToPoint[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002CFCA0[];
+=======
+extern "C" void *D_002CFCA0[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalFlee[];
+=======
+extern "C" void *g_vtableGoalFlee[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002CFDA0[];
+=======
+extern "C" void *D_002CFDA0[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalGoto[];
+=======
+extern "C" void *g_vtableGoalGoto[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002CFF20[];
+=======
+extern "C" void *D_002CFF20[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002CFFA0[];
+=======
+extern "C" void *D_002CFFA0[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D0020[];
+=======
+extern "C" void *D_002D002C[29]; /* the table at 0x2D0020 without its first three words, which are zero */
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalGotoTarget[];
+=======
+extern "C" void *g_vtableGoalGotoTarget[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D0120[];
+=======
+extern "C" void *D_002D0120[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D01A0[];
+=======
+extern "C" void *D_002D01A0[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalStand[];
+=======
+extern "C" void *g_vtableGoalStand[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D02A0[];
+=======
+extern "C" void *D_002D02A0[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalJump[];
+=======
+extern "C" void *g_vtableGoalJump[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalGrab[];
+=======
+extern "C" void *g_vtableGoalGrab[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D0420[];
+=======
+extern "C" void *D_002D0420[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalBrain[];
+=======
+extern "C" void *g_vtableGoalBrain[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalIdle[];
+=======
+extern "C" void *g_vtableGoalIdle[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalNotice[];
+=======
+extern "C" void *g_vtableGoalNotice[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalReact[];
+=======
+extern "C" void *g_vtableGoalReact[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalFollowCrvAnim[];
+=======
+extern "C" void *g_vtableGoalFollowCrvAnim[34];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalTrack[];
+=======
+extern "C" void *g_vtableGoalTrack[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D0830[];
+=======
+extern "C" void *D_002D0830[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D08B0[];
+=======
+extern "C" void *D_002D08B0[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D0930[];
+=======
+extern "C" void *D_002D0930[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char D_002D0A30[];
+=======
+extern "C" void *D_002D0A30[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableGoalAnim[];
+=======
+extern "C" void *g_vtableGoalAnim[32];
+>>>>>>> new
+<<<<<<< old
+extern "C" char g_vtableZoneScriptBeh[];
+=======
+extern "C" void *g_vtableZoneScriptBeh[32];
+>>>>>>> new
+<<<<<<< old
+    memset(obj, 0, cb);                  \
+    (obj)->pframe = 0;                   \
+    (obj)->vtable = table;               \
+    (obj)->psidebag = 0
+=======
+    memset(obj, 0, (cb) * 2);            \
+    sly2_host_set_vptr_sized(obj, table, sizeof(table) / sizeof(void *)) /* host: pointers are 8 bytes and the vptr comes first */
+>>>>>>> new
+<<<<<<< old
+        memset(&((GOALBRAIN *)obj)->cmd, 0, 0x70);
+=======
+        memset(&((GOALBRAIN *)obj)->cmd, 0, sizeof(GOALCMD));
+>>>>>>> new
+<<<<<<< old
+        INIT_GOAL_MEMORY(obj, 0x40, D_002D0020);
+=======
+        static void *table[32];
+        memcpy(table + 3, D_002D002C, sizeof(D_002D002C));
+        INIT_GOAL_MEMORY(obj, 0x40, table);
+>>>>>>> new
+<<<<<<< old
+    return 0xF0;
+=======
+    return 0xF0 * 2; /* host: the goals hold pointers */
+>>>>>>> new

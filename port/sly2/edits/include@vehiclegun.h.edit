@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/vehiclegun.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x00 */ void *pframe;      /* the first words are BASIC's (lo.h), written by hand here: AddVehicleGun, CloneVehicle clear these two */
+    /* 0x04 */ void *psidebag;
+    u8 unknown_0x8[0x4];
+    /* 0x0C */ void *vtable;      /* the same two set it */
+=======
+    void *vptr; /* host: a BASIC (lo.h), its table first and its words as wide as pointers */
+    void *pframe;
+    void *psidebag;
+    void *psubFirst;
+>>>>>>> new

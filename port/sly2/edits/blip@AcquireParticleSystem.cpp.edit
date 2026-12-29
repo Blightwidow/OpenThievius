@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of blip/AcquireParticleSystem.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern char D_002CB5D8; /* BLIPG's vtable: game data, so it is stored as a pointer */
+=======
+extern void *D_002CB5D8[106];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int); /* BLIPG's vtable: game data, so it is stored as a pointer */
+>>>>>>> new
+<<<<<<< old
+    NEWBASIC *basic = (NEWBASIC *)blipg;
+    basic->field_0x0 = 0;
+    basic->psidebag = 0;
+    basic->pvtbl = &D_002CB5D8;
+=======
+    sly2_host_set_vptr_sized(blipg, D_002CB5D8, 106);
+>>>>>>> new

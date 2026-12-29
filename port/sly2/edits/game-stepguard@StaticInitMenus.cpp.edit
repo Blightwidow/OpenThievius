@@ -1,0 +1,22 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of game-stepguard/StaticInitMenus.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern char D_002CA490[];
+=======
+extern void *D_002CA490[16];
+void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+        g_hudlabel.vtable = D_002CA490;
+=======
+        sly2_host_set_vptr_sized(&g_hudlabel, D_002CA490, 16);
+>>>>>>> new
+<<<<<<< old
+        g_hudlabel.pframe = 0;
+=======
+>>>>>>> new
+<<<<<<< old
+        g_hudlabel.psidebag = 0;
+=======
+>>>>>>> new

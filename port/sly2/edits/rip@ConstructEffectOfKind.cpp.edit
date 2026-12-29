@@ -1,0 +1,72 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rip/ConstructEffectOfKind.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+/* Makes a cleared effect of a kind in a slot: each kind has its own size and virtual table. */
+=======
+
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+
+/* Makes a cleared effect of a kind in a slot: each kind has its own size and virtual table. */
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableProjectileEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableProjectileEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableHitMarkEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableHitMarkEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableSpinningEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableSpinningEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableDelayedEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableDelayedEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableFacingEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableFacingEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableCameraSpaceEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableCameraSpaceEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableTumblingEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableTumblingEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableFallingEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableFallingEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableRisingEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableRisingEffect, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = D_002D7788;
+=======
+        sly2_host_set_vptr_sized(slot, D_002D7788, 20);
+>>>>>>> new
+<<<<<<< old
+        ((RIPVIEW *)slot)->vtable = g_vtableEffect;
+=======
+        sly2_host_set_vptr_sized(slot, g_vtableEffect, 20);
+>>>>>>> new
+<<<<<<< old
+    effect->kind = kind;
+=======
+    ((RIP *)effect)->kind = kind;
+>>>>>>> new

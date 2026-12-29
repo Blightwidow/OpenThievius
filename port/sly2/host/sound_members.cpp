@@ -8,8 +8,8 @@
 
 #include <cstddef>
 
-static_assert(offsetof(SNDSYSTEM, heapAmb) == 40, "SNDSYSTEM::heapAmb moved: update the alias of g_slotheapAmb");
-static_assert(offsetof(SNDSYSTEM, heapStreamAmb) == 80, "SNDSYSTEM::heapStreamAmb moved: update the alias of g_slotheapStreamAmb");
+static_assert(offsetof(SNDSYSTEM, heapAmb) == 48, "SNDSYSTEM::heapAmb moved: update the alias of g_slotheapAmb");
+static_assert(offsetof(SNDSYSTEM, heapStreamAmb) == 88, "SNDSYSTEM::heapStreamAmb moved: update the alias of g_slotheapStreamAmb");
 static_assert(sizeof(SNDSYSTEM) <= 0x1000, "g_sndsystem is defined here with 0x1000 bytes");
 
 // The object itself: the aliases below are offsets from a symbol defined in this file (Mach-O cannot offset an undefined one).
@@ -24,5 +24,5 @@ alignas(64) unsigned char g_sndsystem[0x1000];
 #endif
 #define SLY2_DATA_ALIAS(name, target, offset) \
     __asm__(".globl " SLY2_SYMBOL(name) "\n.set " SLY2_SYMBOL(name) ", " SLY2_SYMBOL(target) "+" #offset)
-SLY2_DATA_ALIAS(g_slotheapAmb, g_sndsystem, 40);
-SLY2_DATA_ALIAS(g_slotheapStreamAmb, g_sndsystem, 80);
+SLY2_DATA_ALIAS(g_slotheapAmb, g_sndsystem, 48);
+SLY2_DATA_ALIAS(g_slotheapStreamAmb, g_sndsystem, 88);

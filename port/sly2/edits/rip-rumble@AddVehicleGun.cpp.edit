@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rip-rumble/AddVehicleGun.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" char D_002C94A0;
+=======
+extern "C" void *D_002C94A0[16];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+        gun->vtable = &D_002C94A0;
+=======
+        sly2_host_set_vptr_sized(gun, D_002C94A0, 16);
+>>>>>>> new

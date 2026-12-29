@@ -1,0 +1,24 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1cd9e0/PripgNew.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern char g_vtableSo[];
+extern char g_vtableRipg[];
+=======
+extern void *g_vtableRipg[154];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+    NEWSO *pnew = (NEWSO *)pripg;
+    pnew->basic.field_0x0 = 0;
+    pnew->basic.psidebag = 0;
+    pnew->basic.pvtbl = g_vtableSo;
+    __7GLOBSET(&pnew->globset);
+=======
+    sly2_host_set_vptr_sized(pripg, g_vtableRipg, 154);
+    __7GLOBSET(&pripg->globset);
+>>>>>>> new
+<<<<<<< old
+    pnew->basic.pvtbl = g_vtableRipg;
+=======
+>>>>>>> new

@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/sndsystem.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x00 */ s32 field_0x0;           /* SndSystem_Construct clears it */
+    /* 0x04 */ s32 field_0x4;           /* SndSystem_Construct clears it */
+    u8 unknown_0x8[4];
+    /* 0x0C */ void *vtable;            /* SndSystem_Construct */
+=======
+    void *vptr; /* host: a BASIC (lo.h), its table first and its words as wide as pointers */
+    void *field_0x0;
+    void *field_0x4;
+    void *psubFirst;
+>>>>>>> new
+<<<<<<< old
+                s32 words[8];           /* SndSystem_Construct and ResetSnd clear them */
+=======
+                __INTPTR_TYPE__ words[8]; /* host: they are the queue's pointers */           /* SndSystem_Construct and ResetSnd clear them */
+>>>>>>> new

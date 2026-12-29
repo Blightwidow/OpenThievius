@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/joy.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x0 */ s32 field_0x0;  /* VJOY_constructor clears it */
+    /* 0x4 */ s32 field_0x4;  /* VJOY_constructor clears it */
+    u8 unknown_0x8[0x4];
+    /* 0xC */ const void *pvtbl; /* VJOY_constructor stores retail's vtable (D_002CA240) here */
+=======
+    void *vptr; /* host: a BASIC (lo.h), its table first and its words as wide as pointers */
+    void *field_0x0;  /* VJOY_constructor clears it */
+    void *field_0x4;  /* the same */
+    void *psubFirst;
+>>>>>>> new

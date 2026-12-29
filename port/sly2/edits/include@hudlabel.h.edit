@@ -1,0 +1,11 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/hudlabel.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x10];
+=======
+    void *vptr; /* host: a BASIC (lo.h), its table first and its words as wide as pointers */
+    void *pframe;
+    void *psidebag;
+    void *psubFirst;
+>>>>>>> new

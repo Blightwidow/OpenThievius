@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c3df8/VJOY_constructor.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern char D_002CA240;
+=======
+extern void *D_002CA240[16];
+void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+    pjoy->pvtbl = &D_002CA240;
+=======
+    sly2_host_set_vptr_sized(pjoy, D_002CA240, 16);
+>>>>>>> new

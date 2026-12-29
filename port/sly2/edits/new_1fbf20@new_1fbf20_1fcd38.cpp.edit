@@ -2,7 +2,47 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of new_1fbf20/new_1fbf20_1fcd38.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+extern "C" char D_002CA510[];
+=======
+extern "C" void *D_002CA510[16];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+    psnd->vtable = D_002CA510;
+=======
+    sly2_host_set_vptr_sized(psnd, D_002CA510, 16);
+>>>>>>> new
+<<<<<<< old
+    int *word = psnd->words;
+=======
+    __INTPTR_TYPE__ *word = psnd->words;
+>>>>>>> new
+<<<<<<< old
     InitDl__FP2DLi(&psnd->dl, 0x38);
 =======
     InitDl__FP2DLi(&psnd->dl, (int)__builtin_offsetof(AMB, dleSnd));
+>>>>>>> new
+<<<<<<< old
+    STREAMAMB *amb;
+    ~STREAMAMBREF()
+=======
+    STREAMAMB *amb;
+    STREAMAMBREF() : amb(0) {} /* host */
+    ~STREAMAMBREF()
+>>>>>>> new
+<<<<<<< old
+extern "C" STREAMAMBREF UnqueueStream_1FE150(SNDSYSTEM *, int);
+=======
+extern "C" STREAMAMB **UnqueueStream_1FE150(STREAMAMB **, SNDSYSTEM *, int);
+>>>>>>> new
+<<<<<<< old
+    STREAMAMBREF taken = UnqueueStream_1FE150(snd, id);
+=======
+    STREAMAMBREF taken;
+    UnqueueStream_1FE150(&taken.amb, snd, id); /* host: the result's address is an argument, as its definition takes it */
+>>>>>>> new
+<<<<<<< old
+#define AMB_1FE478(snd, i) (*(STREAMAMB **)((char *)(snd) + 0x208 + (i) * 4))
+=======
+#define AMB_1FE478(snd, i) ((snd)->queue[i])
 >>>>>>> new
