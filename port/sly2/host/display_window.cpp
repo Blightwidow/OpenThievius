@@ -95,6 +95,8 @@ std::unique_ptr<DisplayWindow> DisplayWindow::open(const DisplayWindowConfig& co
     impl.repeat = config.repeat_last_frame;
     impl.window->drawable_size(width, height);
     openrac::renderer::RenderState state{*impl.textures, {0, width, height}};
+    // The game draws its frames in turn into two buffers, at GS block 0 and at this one (its FRAME registers): both are the picture.
+    openrac::renderer::g_draw_buffer_block = 0x700;
     impl.direct = std::make_unique<openrac::renderer::DirectRenderer>(
         "sly2-direct", openrac::renderer::Bucket::Hud,
         openrac::renderer::DirectConfig{config.picture_width, config.picture_height, 0}, openrac::renderer::DirectRenderer::Input::Gif);
