@@ -62,7 +62,7 @@ def available():
 
 TABLES = ("DMACHANNEL *g_apdmachanRegisters[",)  # the DMA channels' register blocks, as staging wrote it into the SDK's data file
 HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("vif1", HOST), ("vu1", HOST), ("trap", HOST),
-                ("gs_bridge", HOST), ("display_window", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
+                ("gs_bridge", HOST), ("display_window", HOST), ("software_gs", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
 
 
 # The game's draw environments are not separate objects: retail's data places them inside the double buffer's record (g_dbuff,
@@ -439,7 +439,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
             ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
     names = ["aliases.o", "program.o", "shaders.o"]
     for name, path in host_modules:
-        optimize = ["-O2"] if name in ("vif1", "vu1") else []  # an interpreter: unoptimized it does not keep up with the frames
+        optimize = ["-O2"] if name in ("vif1", "vu1", "software_gs") else []  # unoptimized they do not keep up with the frames
         jobs.append(["clang++", "-std=c++20", "-w", *optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
     for source_file in RENDERER_SOURCES:

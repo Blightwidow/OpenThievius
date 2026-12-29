@@ -100,6 +100,7 @@ int main(int argument_count, char **arguments) {
     config.hidden = !show;
     config.vsync = false;
     config.picture_width = 512;
+    config.software = getenv("SLY2_DIRECT_RENDERER") == nullptr;  // set it to compare with the GPU renderer
     auto window = sly2::host::DisplayWindow::open(config, error);
     if (!window) { say("no window: %s%lld\n", error.c_str(), 0); return 3; }
     window->connect();

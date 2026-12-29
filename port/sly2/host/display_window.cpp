@@ -12,11 +12,13 @@
 #include <utility>
 
 #include "gs_bridge.h"
+#include "mmio.h"
 #include "platform/window.h"
 #include "renderer/direct.h"
 #include "renderer/gl.h"
 #include "renderer/renderer.h"
 #include "renderer/texture_pool.h"
+#include "software_gs.h"
 
 namespace sly2::host {
 
@@ -29,12 +31,49 @@ struct DisplayWindow::Impl {
     std::vector<std::uint8_t> queued;
     std::vector<std::uint8_t> last;
     bool repeat = false;
+    std::unique_ptr<SoftwareGs> software;  // under `mutex`
+    std::uint64_t primitives_shown = 0;
+    unsigned picture = 0, picture_frame = 0;  // the software GS's picture, as a texture and a frame to copy it from
+    std::vector<std::uint8_t> pixels;
     std::size_t draws = 0;
     std::size_t vertices = 0;
     // the frame is drawn into a target of the window's size and then copied to the window, so it can be read back whatever the
     // window's state (a hidden window's buffer is not drawn on every system)
     unsigned frame = 0, frame_colour = 0, frame_depth = 0;
     int frame_width = 0, frame_height = 0;
+
+    // The buffer the display registers show, over the whole frame.
+    void show_software_picture(int width, int height) {
+        using namespace openrac::gl;
+        constexpr std::uint32_t kPmode = 0x12000000, kSmode2 = 0x12000020, kDispFb1 = 0x12000070, kDisplay1 = 0x12000080, kCircuit = 0x20;
+        const auto bits = [](std::uint64_t value, int first, int count) { return static_cast<std::uint32_t>(value >> first & ((std::uint64_t{1} << count) - 1)); };
+        const std::uint32_t circuit = (sly2_host_mmio_read64(kPmode) & 2) != 0 ? kCircuit : 0;
+        const std::uint64_t buffer = sly2_host_mmio_read64(kDispFb1 + circuit), display = sly2_host_mmio_read64(kDisplay1 + circuit);
+        const int columns = static_cast<int>((bits(display, 32, 12) + 1) / (bits(display, 23, 4) + 1));
+        int lines = static_cast<int>((bits(display, 44, 11) + 1) / (bits(display, 27, 2) + 1));
+        if ((sly2_host_mmio_read64(kSmode2) & 3) == 3) lines /= 2;  // interlaced, each field the whole buffer
+        if (columns < 16 || columns > 2048 || lines < 16 || lines > 2048) return;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            draws = vertices = static_cast<std::size_t>(software->primitives() - primitives_shown);
+            primitives_shown = software->primitives();
+            pixels.resize(static_cast<std::size_t>(columns) * static_cast<std::size_t>(lines) * 4);
+            software->read(bits(buffer, 0, 9) * 32, bits(buffer, 9, 6), static_cast<std::uint8_t>(bits(buffer, 15, 5)), static_cast<int>(bits(buffer, 32, 11)),
+                           static_cast<int>(bits(buffer, 43, 11)), columns, lines, pixels.data());
+        }
+        if (picture == 0) {
+            glGenTextures(1, &picture);
+            glGenFramebuffers(1, &picture_frame);
+        }
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, picture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, columns, lines, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        glBindTexture(GL_TEXTURE_2D, 0);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, picture_frame);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, frame);
+        glBlitFramebuffer(0, lines, columns, 0, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);  // the picture's first row is the top
+    }
 
     void ensure_frame(int width, int height) {
         using namespace openrac::gl;
@@ -101,7 +140,15 @@ std::unique_ptr<DisplayWindow> DisplayWindow::open(const DisplayWindowConfig& co
         "sly2-direct", openrac::renderer::Bucket::Hud,
         openrac::renderer::DirectConfig{config.picture_width, config.picture_height, 0}, openrac::renderer::DirectRenderer::Input::Gif);
     if (!impl.direct->init(state, error)) return nullptr;
+    if (config.software) impl.software = std::make_unique<SoftwareGs>();
     return display;
+}
+
+// SLY2_DUMP_PACKETS=FILE in the environment: every packet of the run, one after another, to draw again or to read a frame's raw registers
+// (some 20 MB for each second of play).
+static void dump_packets(const void* data, std::size_t bytes) {
+    static std::FILE* file = std::getenv("SLY2_DUMP_PACKETS") != nullptr ? std::fopen(std::getenv("SLY2_DUMP_PACKETS"), "wb") : nullptr;
+    if (file != nullptr) std::fwrite(data, 1, bytes, file);
 }
 
 void DisplayWindow::connect() {
@@ -110,6 +157,8 @@ void DisplayWindow::connect() {
             auto* impl = static_cast<Impl*>(context);
             std::lock_guard<std::mutex> lock(impl->mutex);
             const auto* begin = static_cast<const std::uint8_t*>(data);
+            dump_packets(data, bytes);
+            if (impl->software) return impl->software->gif(data, bytes);
             impl->queued.insert(impl->queued.end(), begin, begin + bytes);
         },
         m_impl.get());
@@ -161,6 +210,7 @@ std::size_t DisplayWindow::present(const std::function<void()>& after_draw) {
     glClearDepth(0.0);  // the chip's depth is reversed: bigger is nearer, and the frame starts at 0
     glDepthMask(1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (m_impl->software) m_impl->show_software_picture(width, height);
     if (!packets.empty()) {
         openrac::renderer::RenderState state{*m_impl->textures, {m_impl->frame, width, height}};
         openrac::renderer::FrameInput input;

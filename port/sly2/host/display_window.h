@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// A window for the game's picture: SDL's window and its OpenGL context (platform/window), the renderer's texture pool and the
-// direct renderer (renderer/direct), fed by the GIF channel. The device thread queues the packets the game's DMA chains carry;
-// present(), on the thread that opened the window, draws them and swaps. The picture is the console's 640 x 448 frame.
+// A window for the game's picture: SDL's window and its OpenGL context (platform/window), fed by the GIF channel in one of two ways.
+// With `software`, the packets draw into a software GS's memory as they come (software_gs.h), and present() shows the buffer the
+// display registers name: what the console would show. Otherwise the packets are queued, and present() draws them with the
+// renderer's texture pool and the direct renderer (renderer/direct). present() runs on the thread that opened the window.
 #pragma once
 
 #include <cstddef>
@@ -22,6 +23,7 @@ struct DisplayWindowConfig {
     int picture_height = 448;
     bool hidden = false;  // never shown: checks
     bool vsync = true;
+    bool software = false;  // the software GS instead of the direct renderer
     bool repeat_last_frame = false;  // a present() with no new packets draws the last frame again (a demo; the game sends one each frame)
 };
 
@@ -45,7 +47,7 @@ public:
     // The colour of a pixel of the frame being drawn, counted from the top left of the drawable; false when it cannot be read.
     bool read_pixel(int x, int y, std::uint8_t rgba[4]);
 
-    // The draws and vertices the interpreter made from the packets of the last present().
+    // The draws and vertices the interpreter made from the packets of the last present() (with `software`, the primitives for both).
     std::size_t last_draws() const;
     std::size_t last_vertices() const;
 
