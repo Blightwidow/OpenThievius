@@ -10,6 +10,11 @@ void sly2_host_set_vptr_sized(void *, void *const *, int);
 float GetSuck(DIFFICULTY *pdiff);
 >>>>>>> new
 <<<<<<< old
+void FindAsegPartTarget(ASEG *paseg, LO *ploRoot, ASEGPART *ppart, LO **pplo, unsigned *pnTarget);
+=======
+void FindAsegPartTarget(ASEG *paseg, LO *ploRoot, ASEGPART *ppart, LO **pplo, __UINTPTR_TYPE__ *pnTarget);
+>>>>>>> new
+<<<<<<< old
     ((BASICVPTR *)pasega)->vtable = g_vtableAsega;
 =======
     sly2_host_set_vptr_sized(pasega, g_vtableAsega, 16);
@@ -18,6 +23,11 @@ float GetSuck(DIFFICULTY *pdiff);
     CFramePtr_Assign(pasega, paseg->pframe);
 =======
     CFramePtr_Assign(&((BASIC *)pasega)->pframe, paseg->pframe);
+>>>>>>> new
+<<<<<<< old
+        unsigned nTarget;
+=======
+        __UINTPTR_TYPE__ nTarget;
 >>>>>>> new
 <<<<<<< old
             PARTLINK *plink = PvAllocSwPartLink(0x14);

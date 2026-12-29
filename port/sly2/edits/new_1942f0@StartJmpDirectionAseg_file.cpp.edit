@@ -7,6 +7,11 @@ extern QW g_2a2dd0;
 extern "C" QW g_2a2dd0;
 >>>>>>> new
 <<<<<<< old
+        for (LANDTARGET *pland = (LANDTARGET *)g_sw_dlCnvo; pland; pland = pland->plandNext) {
+=======
+        for (LANDTARGET *pland = (LANDTARGET *)((DL *)&g_sw_dlCnvo)->pvFirst; pland; pland = pland->plandNext) {
+>>>>>>> new
+<<<<<<< old
     u8 unknown_0x0[0x108];
     float xLow;      /* 0x108 */
     float zLow;      /* 0x10C */

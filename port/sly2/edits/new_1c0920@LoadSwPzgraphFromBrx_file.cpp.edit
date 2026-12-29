@@ -1,0 +1,43 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c0920/LoadSwPzgraphFromBrx_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void LoadPzgraphFromBrx_1C0EC0(void *, int, int);
+=======
+extern "C" void LoadPzgraphFromBrx_1C0EC0(void *, int, void *);
+>>>>>>> new
+<<<<<<< old
+extern "C" int ReadBufferedU32_1C0EC0(int);
+=======
+extern "C" int ReadBufferedU32_1C0EC0(void *);
+>>>>>>> new
+<<<<<<< old
+extern "C" void LoadSwPzgraphFromBrx(SW *psw, int stream) {
+=======
+extern "C" void LoadSwPzgraphFromBrx(SW *psw, void *stream) {
+>>>>>>> new
+<<<<<<< old
+    PZEP *pepMax = (PZEP *)(iepMax * sizeof(PZEP) + (u32)aep);
+=======
+    PZEP *pepMax = (PZEP *)(iepMax * sizeof(PZEP) + (sptr)aep);
+>>>>>>> new
+<<<<<<< old
+    memmove(pepMax, (PZEP *)(iepMax * sizeof(PZEP) + (u32)aep), (cep - iepMax) * sizeof(PZEP));
+=======
+    memmove(pepMax, (PZEP *)(iepMax * sizeof(PZEP) + (sptr)aep), (cep - iepMax) * sizeof(PZEP));
+>>>>>>> new
+<<<<<<< old
+    PZEP *pepMin = (PZEP *)(iepMin * sizeof(PZEP) + (u32)aep);
+=======
+    PZEP *pepMin = (PZEP *)(iepMin * sizeof(PZEP) + (sptr)aep);
+>>>>>>> new
+<<<<<<< old
+    memmove(pepMin, (PZEP *)(iepMin * sizeof(PZEP) + (u32)aep), (iepMax - iepMin) * sizeof(PZEP));
+=======
+    memmove(pepMin, (PZEP *)(iepMin * sizeof(PZEP) + (sptr)aep), (iepMax - iepMin) * sizeof(PZEP));
+>>>>>>> new
+<<<<<<< old
+        s32 *apathzone = pstepguard->field_0xE98;
+=======
+        __INTPTR_TYPE__ *apathzone = pstepguard->field_0xE98;
+>>>>>>> new

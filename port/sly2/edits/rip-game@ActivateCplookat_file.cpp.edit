@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rip-game/ActivateCplookat_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void ActivateCplcy(struct CPLOOKAT *, s32, s32);
+=======
+extern "C" void ActivateCplcy(struct CPLOOKAT *, __INTPTR_TYPE__, s32);
+>>>>>>> new
+<<<<<<< old
+extern "C" void ActivateCplookat(struct CPLOOKAT *policy, s32 second, s32 first) {
+=======
+extern "C" void ActivateCplookat(struct CPLOOKAT *policy, __INTPTR_TYPE__ second, s32 first) {
+>>>>>>> new

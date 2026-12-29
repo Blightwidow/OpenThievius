@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/RunStgSwitchStage.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            ApplyTaskStateRequests(g_jobmgr, 1, (struct TASKSTATEREQUEST *)ent->arg, psw);
+=======
+            ApplyTaskStateRequests(g_jobmgr, 1, (struct TASKSTATEREQUEST *)ent->pv, psw);
+>>>>>>> new

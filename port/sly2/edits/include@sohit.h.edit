@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/sohit.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x194 */ s32 hAsega;     /* SoHit_SetAnimEntry, SoHit_FAnimDone: the playing animation's handle */
+=======
+    /* 0x194 */ __INTPTR_TYPE__ hAsega;     /* SoHit_SetAnimEntry, SoHit_FAnimDone: the playing animation's handle */
+>>>>>>> new

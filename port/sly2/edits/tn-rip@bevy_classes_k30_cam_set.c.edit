@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn-rip/bevy_classes_k30_cam_set.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void bevy_classes_k30_cam_set(struct K30CAM *camera, s32 target) {
+=======
+void bevy_classes_k30_cam_set(struct K30CAM *camera, __INTPTR_TYPE__ target) {
+>>>>>>> new

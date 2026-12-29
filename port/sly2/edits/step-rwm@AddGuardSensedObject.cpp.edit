@@ -1,0 +1,24 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/AddGuardSensedObject.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            slot = 8;
+            slot -= tail;
+            slot *= sizeof(SENSORENTRY);
+            slot += 0x100;
+            slot = OffsetInList(list, slot);
+=======
+            slot = (uptr)&list->aentry[8 - tail];
+>>>>>>> new
+<<<<<<< old
+            int tail = guard->csensed;
+            slot -= tail;
+            slot *= sizeof(SENSORENTRY);
+            slot += 0x100;
+            slot = OffsetInList(list, slot);
+            memmove((SENSORENTRY *)slot + 1, (SENSORENTRY *)slot, tail * sizeof(SENSORENTRY));
+=======
+            int tail = guard->csensed;
+            slot = (uptr)&list->aentry[slot - tail];
+            memmove((SENSORENTRY *)slot + 1, (SENSORENTRY *)slot, tail * sizeof(SENSORENTRY));
+>>>>>>> new

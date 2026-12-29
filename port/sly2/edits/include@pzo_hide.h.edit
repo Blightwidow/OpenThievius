@@ -2,6 +2,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/pzo_hide.h (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+    /* 0x0 */ s32 field_0x0;   /* reader: SetJtPipeState (a PIPE's word at 0x190, passed to SetJtOverrideTn) */
+=======
+    /* 0x0 */ __INTPTR_TYPE__ field_0x0;   /* reader: SetJtPipeState (a PIPE's word at 0x190, passed to SetJtOverrideTn) */
+>>>>>>> new
+<<<<<<< old
 /* a curve attachment: a CRV (InitCrv, CloneCrv, SMinCrv, SMaxCrv) with a MEMBER at +0x190 */
 struct ATTACHCRV {
 =======

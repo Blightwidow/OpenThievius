@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/lo.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x18 */ u8 sl[0xC];             /* a list (sl.h's SL, not included here: several sources declare their own) that
+=======
+    /* 0x18 */ u8 sl[0x18];             /* a list (sl.h's SL, not included here: several sources declare their own) that
+>>>>>>> new
+<<<<<<< old
+    virtual unsigned FReturnFalse(int ipart) SLY2_HOST_TRAP /* 43: FReturnFalseLo; FindAsegPartTarget passes a part index and keeps the unsigned the ALO override returns */
+=======
+    virtual __UINTPTR_TYPE__ FReturnFalse(int ipart) SLY2_HOST_TRAP /* 43: FReturnFalseLo; FindAsegPartTarget passes a part index and keeps the unsigned the ALO override returns */
+>>>>>>> new

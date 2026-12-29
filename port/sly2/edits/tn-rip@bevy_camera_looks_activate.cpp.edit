@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn-rip/bevy_camera_looks_activate.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void ActivateCplcy(void *, int, int);
+=======
+void ActivateCplcy(void *, __INTPTR_TYPE__, int);
+>>>>>>> new
+<<<<<<< old
+extern "C" void bevy_camera_looks_activate(CPCLOSE *pcpclose, int focusObj, int xf)
+=======
+extern "C" void bevy_camera_looks_activate(CPCLOSE *pcpclose, __INTPTR_TYPE__ focusObj, int xf)
+>>>>>>> new

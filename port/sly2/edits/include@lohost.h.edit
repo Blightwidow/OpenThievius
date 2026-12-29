@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/lohost.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    virtual unsigned FReturnFalse(int ipart) { return host_lo_FReturnFalseLo(this, ipart); }                             \
+=======
+    virtual __UINTPTR_TYPE__ FReturnFalse(int ipart) { return host_lo_FReturnFalseLo(this, ipart); }                             \
+>>>>>>> new

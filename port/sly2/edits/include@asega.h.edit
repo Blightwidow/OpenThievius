@@ -2,7 +2,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/asega.h (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+    virtual void Slot2(int ntarget, int zero, float tLocal, float svtLocal); /* SnapAsega */
+=======
+    virtual void Slot2(__UINTPTR_TYPE__ ntarget, float *pagRate, float tLocal, float svtLocal); /* SnapAsega */
+>>>>>>> new
+<<<<<<< old
     /* 0x5C */ s32 field_0x5C; /* ApplyAseg (0) */
 =======
     /* 0x5C */ void *field_0x5C; /* ApplyAseg (0) */
+>>>>>>> new
+<<<<<<< old
+    /* 0x04 */ unsigned nTarget;
+=======
+    /* 0x04 */ __UINTPTR_TYPE__ nTarget;
 >>>>>>> new

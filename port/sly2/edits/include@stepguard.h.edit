@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/stepguard.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0xE20 */ u8 diranim[0x40]; /* StartAnimref: the pinst of a kind-3 ANIMREF (StartDirAnim clears 0x40 bytes of it: its DIRANIM) */
+=======
+    /* 0xE20 */ u8 diranim[0x80]; /* StartAnimref: the pinst of a kind-3 ANIMREF (StartDirAnim clears 0x40 bytes of it: its DIRANIM) */
+>>>>>>> new
+<<<<<<< old
+    /* 0xE98 */ s32 field_0xE98[8]; /* func_0020A518 (a guard method beside AddGuardAimOid: the same append, bounded by 8) */
+=======
+    /* 0xE98 */ __INTPTR_TYPE__ field_0xE98[8]; /* func_0020A518 (a guard method beside AddGuardAimOid: the same append, bounded by 8) */
+>>>>>>> new
+<<<<<<< old
+    /* 0xFCC */ s32 field_0xFCC; /* OnGuardRemove (27) clears it; GoalAnim9E_Activate copies it to its goal when nonzero */
+=======
+    /* 0xFCC */ __INTPTR_TYPE__ field_0xFCC; /* OnGuardRemove (27) clears it; GoalAnim9E_Activate copies it to its goal when nonzero */
+>>>>>>> new

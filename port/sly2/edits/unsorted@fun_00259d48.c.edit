@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_00259d48.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void func_00259D48(struct STEPGUARDVIEW *guard, s32 value) {
+=======
+void func_00259D48(struct STEPGUARDVIEW *guard, __INTPTR_TYPE__ value) {
+>>>>>>> new

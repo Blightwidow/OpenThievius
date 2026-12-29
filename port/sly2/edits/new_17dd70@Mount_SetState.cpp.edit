@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_17dd70/Mount_SetState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void ReleaseAct(int *);
+=======
+void ReleaseAct(__INTPTR_TYPE__ *);
+>>>>>>> new

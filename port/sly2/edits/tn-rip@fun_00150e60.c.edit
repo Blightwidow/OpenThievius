@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn-rip/fun_00150e60.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void func_00150E60(struct K30CAM *camera, s32 value) {
+=======
+void func_00150E60(struct K30CAM *camera, __INTPTR_TYPE__ value) {
+>>>>>>> new

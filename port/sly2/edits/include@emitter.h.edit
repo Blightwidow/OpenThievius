@@ -1,0 +1,55 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/emitter.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        /* 0x1C */ s32 *table;  /* EMITB 0xDC, the blip kind: LoadEmitblipColors and LoadEmitblipColorsFromBrx allocate it (a count word, then the colours) */
+=======
+        s32 tableWord;           /* retail's word of EMITB::table */
+>>>>>>> new
+<<<<<<< old
+    /* 0xC */ s32 field_0xC;    /* CopyEffectSourceIds, CopyFallingEffectImpactShape */
+    /* 0x10 */ s32 field_0x10;  /* EmitRips (passed to the particle's Init), FireExplsExplso (EXPLSO::field_0x30 goes here) */
+=======
+    /* 0xC */ __INTPTR_TYPE__ field_0xC;    /* CopyEffectSourceIds, CopyFallingEffectImpactShape */
+    /* 0x10 */ __INTPTR_TYPE__ field_0x10;  /* EmitRips (passed to the particle's Init), FireExplsExplso (EXPLSO::field_0x30 goes here) */
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0xC[0x4];
+=======
+>>>>>>> new
+<<<<<<< old
+    /* 0x1C */ struct XFR *pxfr;        /* FireExplsExplso (EXPLSO::pxfr goes here; the position is rotated by it) */
+=======
+    u8 unknown_0x1C[0x4];            /* retail's word of pxfr, below */
+>>>>>>> new
+<<<<<<< old
+        struct EMITRIP emitrip;          /* EmitRipsSphere copies the block */
+    };
+};
+
+=======
+        struct EMITRIP emitrip;          /* EmitRipsSphere copies the block */
+    };
+    /* 0x1C */ struct XFR *pxfr;        /* FireExplsExplso (EXPLSO::pxfr goes here; the position is rotated by it) */
+    s32 *table;                      /* retail's word at 0xDC, the blip kind: the colours (a count word, then the colours) */
+};
+typedef char check_EMITB_host[(__builtin_offsetof(struct EMITB, emitok) == 0x10 && __builtin_offsetof(struct EMITB, oidReference) == 0x20
+    && __builtin_offsetof(struct EMITB, vec) == 0x40 && __builtin_offsetof(struct EMITB, params) == 0xC0
+    && __builtin_offsetof(struct EMITB, pxfr) == 0x100) ? 1 : -1];
+
+>>>>>>> new
+<<<<<<< old
+};
+#else
+=======
+};
+typedef char check_EMITTER_C_view[(__builtin_offsetof(EMITTER, ensured) == 0x130) ? 1 : -1]; /* the C view of EMITTER starts its words there */
+#else
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x0[0xE0];
+    /* 0xE0 */ s32 ensured;             /* PemitbEnsureEmitter; OnEmitterValuesChanged clears it */
+=======
+    u8 unknown_0x0[0x130];
+    /* 0x130 */ s32 ensured;             /* PemitbEnsureEmitter; OnEmitterValuesChanged clears it */
+>>>>>>> new

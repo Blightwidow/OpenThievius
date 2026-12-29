@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/expl.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x30 */ s32 field_0x30;   /* FireExplsExplso (grfexpl & 0x20: copied into the emit origin) */
+=======
+    /* 0x30 */ __INTPTR_TYPE__ field_0x30;   /* FireExplsExplso (grfexpl & 0x20: copied into the emit origin) */
+>>>>>>> new

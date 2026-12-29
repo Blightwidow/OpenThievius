@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn-rip/bevy_camera_policy_activate.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void ActivateCplcy(CPLCY *self, int fActive, CPHOLDER *pv);
+extern "C" void bevy_camera_policy_activate(CPPOLICY *self, int unused, CPHOLDER *holder)
+=======
+extern "C" void ActivateCplcy(CPLCY *self, __INTPTR_TYPE__ fActive, CPHOLDER *pv);
+extern "C" void bevy_camera_policy_activate(CPPOLICY *self, __INTPTR_TYPE__ unused, CPHOLDER *holder)
+>>>>>>> new

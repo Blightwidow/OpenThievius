@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jt-alo/UpdateAllGuardLightStates_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    int aploGuard[0x20] __attribute__((aligned(16)));
+=======
+    LO *aploGuard[0x20] __attribute__((aligned(16)));
+>>>>>>> new

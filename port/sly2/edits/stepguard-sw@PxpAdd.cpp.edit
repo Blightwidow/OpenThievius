@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of stepguard-sw/PxpAdd.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void PxpAdd(SW *psw, GEOM *pgeomA, GEOM *pgeomB, QW pos, QW normal, float gScale, int kind, int nUser, int arg8, XP **ppxpHead)
+=======
+void PxpAdd(SW *psw, GEOM *pgeomA, GEOM *pgeomB, QW pos, QW normal, float gScale, int kind, __INTPTR_TYPE__ nUser, __INTPTR_TYPE__ arg8, XP **ppxpHead)
+>>>>>>> new

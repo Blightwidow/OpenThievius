@@ -18,10 +18,15 @@ struct CAMOBJ : ACCMISS {
 #ifdef __mips__
 >>>>>>> new
 <<<<<<< old
-    /* 0xE0 */ void *target; /* when set, the camera looks at it instead of along its own orientation */
     u8 unknown_0xE4[0x3C];
+    /* 0x120 */ s32 fReset; /* when set, deactivating its camera policy sets the camera's reset flag */
 =======
-    /* 0xE0 */ void *target; /* when set, the camera looks at it instead of along its own orientation */
     u8 unknown_0xE4[0x3C];
 #endif
+    /* 0x120 */ s32 fReset; /* when set, deactivating its camera policy sets the camera's reset flag */
+>>>>>>> new
+<<<<<<< old
+extern "C" void ActivateCplcy(CPLCY *self, int fActive, void *pv);
+=======
+extern "C" void ActivateCplcy(CPLCY *self, __INTPTR_TYPE__ fActive, void *pv);
 >>>>>>> new

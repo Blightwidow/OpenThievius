@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sprbuf-stepguard/bevy_ui_binoc_recon_202768.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        return *(int *)grf;
+=======
+        return plo->pgrfentry->grf;
+>>>>>>> new
+<<<<<<< old
+        *(int *)grf = bits | (*(int *)grf & 1);
+=======
+        plo->pgrfentry->grf = bits | (plo->pgrfentry->grf & 1);
+>>>>>>> new
+<<<<<<< old
+        *(int *)grf |= bits;
+=======
+        plo->pgrfentry->grf |= bits;
+>>>>>>> new

@@ -8,6 +8,11 @@ extern void *D_002CA240[16];
 void sly2_host_set_vptr_sized(void *, void *const *, int);
 >>>>>>> new
 <<<<<<< old
+JOY *VJOY_constructor(JOY *pjoy, s32 ppo) {
+=======
+JOY *VJOY_constructor(JOY *pjoy, __INTPTR_TYPE__ ppo) {
+>>>>>>> new
+<<<<<<< old
     pjoy->pvtbl = &D_002CA240;
 =======
     sly2_host_set_vptr_sized(pjoy, D_002CA240, 16);

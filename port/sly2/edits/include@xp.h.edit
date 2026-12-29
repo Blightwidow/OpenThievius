@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/xp.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        /* 0xA0 */ s32 nUser;      /* PxpAdd stores its nUser argument: an address from RecalcSwXpAll's callers, the
+=======
+        /* 0xA0 */ __INTPTR_TYPE__ nUser;      /* PxpAdd stores its nUser argument: an address from RecalcSwXpAll's callers, the
+>>>>>>> new
+<<<<<<< old
+    /* 0xA4 */ s32 field_0xA4;     /* PxpAdd stores the argument after nUser's */
+=======
+    /* 0xA4 */ __INTPTR_TYPE__ field_0xA4;     /* PxpAdd stores the argument after nUser's */
+>>>>>>> new

@@ -19,6 +19,17 @@ Host edits of include/murray.h (sly2-decomp, GPL-3.0-or-later).
     };
 >>>>>>> new
 <<<<<<< old
+    /* 0x13F4 */ s32 field_0x13F4; /* SetMurrayLiftState sets it, DetachMurrayObject clears it */
+    /* 0x13F8 */ s32 field_0x13F8; /* as 0x13F4 */
+    /* 0x13FC */ s32 field_0x13FC; /* as 0x13F4 */
+    /* 0x1400 */ s32 field_0x1400; /* as 0x13F4 */
+=======
+    /* 0x13F4 */ __INTPTR_TYPE__ field_0x13F4; /* SetMurrayLiftState sets it, DetachMurrayObject clears it */
+    /* 0x13F8 */ __INTPTR_TYPE__ field_0x13F8; /* as 0x13F4 */
+    /* 0x13FC */ __INTPTR_TYPE__ field_0x13FC; /* as 0x13F4 */
+    /* 0x1400 */ __INTPTR_TYPE__ field_0x1400; /* as 0x13F4 */
+>>>>>>> new
+<<<<<<< old
     u8 runBlendCarry[0xB0]; /* a RUNBLEND (runblend.h); reader: InitMurray (7); UpdateMurrayCarry passes it to SetRunBlendU and UpdateRunBlendFootsteps */
 =======
     union { /* a RUNBLEND (runblend.h): a host's is 0xC0 bytes, and the level's options set its two runs' animations */
@@ -49,6 +60,27 @@ Host edits of include/murray.h (sly2-decomp, GPL-3.0-or-later).
     };
 >>>>>>> new
 <<<<<<< old
+    /* 0x1604 */ s32 field_0x1604; /* SetMurrayLiftState, DetachMurrayObject */
+=======
+    /* 0x1604 */ __INTPTR_TYPE__ field_0x1604; /* SetMurrayLiftState, DetachMurrayObject */
+>>>>>>> new
+<<<<<<< old
+    /* 0x160C */ s32 field_0x160C; /* SetMurrayLiftState, DetachMurrayObject */
+=======
+    /* 0x160C */ __INTPTR_TYPE__ field_0x160C; /* SetMurrayLiftState, DetachMurrayObject */
+>>>>>>> new
+<<<<<<< old
+    /* 0x1618 */ s32 field_0x1618; /* SetMurrayLiftState, DetachMurrayObject */
+    /* 0x161C */ s32 field_0x161C; /* as 0x1618 */
+    /* 0x1620 */ s32 field_0x1620; /* as 0x1618 */
+    /* 0x1624 */ s32 field_0x1624; /* as 0x1618 */
+=======
+    /* 0x1618 */ __INTPTR_TYPE__ field_0x1618; /* SetMurrayLiftState, DetachMurrayObject */
+    /* 0x161C */ __INTPTR_TYPE__ field_0x161C; /* as 0x1618 */
+    /* 0x1620 */ __INTPTR_TYPE__ field_0x1620; /* as 0x1618 */
+    /* 0x1624 */ __INTPTR_TYPE__ field_0x1624; /* as 0x1618 */
+>>>>>>> new
+<<<<<<< old
     u8 runBlendD[0xB0]; /* reader: InitMurray (7) starts a run blend part here; SetMurrayFocusState, state 1 */
 =======
     union { /* a RUNBLEND (runblend.h): a host's is 0xC0 bytes, and the level's options set its two runs' animations */
@@ -72,4 +104,9 @@ Host edits of include/murray.h (sly2-decomp, GPL-3.0-or-later).
         u8 part1850[0xB8]; /* reader: InitMurray (7) passes its address to InitJumpAnim */
 =======
         u8 part1850[0xB8 + 0x40]; /* reader: InitMurray (7) passes its address to InitJumpAnim */
+>>>>>>> new
+<<<<<<< old
+    /* 0x1ACC */ s32 field_0x1ACC; /* PostMurrayLoad (15) */
+=======
+    /* 0x1ACC */ __INTPTR_TYPE__ field_0x1ACC; /* PostMurrayLoad (15) */
 >>>>>>> new

@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/mount.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x298 */ s32 hActA;               /* Mount_SetState (state 3): the handle CreateXfAct1 returned for pxfLinear's constraint; ReleaseAct frees it through its address */ \
+    /* 0x29C */ s32 hActB;               /* the same for pxfAngular */ \
+=======
+    /* 0x298 */ __INTPTR_TYPE__ hActA;               /* Mount_SetState (state 3): the handle CreateXfAct1 returned for pxfLinear's constraint; ReleaseAct frees it through its address */ \
+    /* 0x29C */ __INTPTR_TYPE__ hActB;               /* the same for pxfAngular */ \
+>>>>>>> new

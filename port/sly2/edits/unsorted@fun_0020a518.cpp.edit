@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_0020a518.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void func_0020A518(STEPGUARD *owner, int value)
+=======
+extern "C" void func_0020A518(STEPGUARD *owner, __INTPTR_TYPE__ value)
+>>>>>>> new

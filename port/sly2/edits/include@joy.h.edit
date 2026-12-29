@@ -12,3 +12,8 @@ Host edits of include/joy.h (sly2-decomp, GPL-3.0-or-later).
     void *field_0x4;  /* the same */
     void *psubFirst;
 >>>>>>> new
+<<<<<<< old
+    /* 0x7C */ s32 field_0x7C; /* VJOY_constructor stores its second argument */
+=======
+    /* 0x7C */ __INTPTR_TYPE__ field_0x7C; /* VJOY_constructor stores its second argument */
+>>>>>>> new

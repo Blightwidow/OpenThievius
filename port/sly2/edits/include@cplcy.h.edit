@@ -1,0 +1,34 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/cplcy.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x0 */ s32 active;              /* DeactivateCplcy clears it (ActivateCplcy stores its argument) */
+=======
+    /* 0x0 */ __INTPTR_TYPE__ active;              /* DeactivateCplcy clears it (ActivateCplcy stores its argument) */
+>>>>>>> new
+<<<<<<< old
+    /* 0x0 */ s32 active; /* DeactivateCplcy clears it (ActivateCplcy stores its argument) */
+=======
+    /* 0x0 */ __INTPTR_TYPE__ active; /* DeactivateCplcy clears it (ActivateCplcy stores its argument) */
+>>>>>>> new
+<<<<<<< old
+    /* 0x10 */ s32 xf;    /* bevy_camera_looks_activate (the class's own activate, slot 2) stores its third argument, the transform it aims */
+    /* 0x14 */ s32 lookat; /* ReleaseAct frees it; bevy_camera_looks_activate stores it */
+=======
+    /* 0x10 */ __INTPTR_TYPE__ xf;    /* bevy_camera_looks_activate (the class's own activate, slot 2) stores its third argument, the transform it aims */
+    /* 0x14 */ __INTPTR_TYPE__ lookat; /* ReleaseAct frees it; bevy_camera_looks_activate stores it */
+>>>>>>> new
+<<<<<<< old
+    /* 0x10 */ s32 field_0x10; /* bevy_classes_k30_cam_150780 reads it as the target object */
+    /* 0x14 */ s32 field_0x14;
+=======
+    /* 0x10 */ __INTPTR_TYPE__ field_0x10; /* bevy_classes_k30_cam_150780 reads it as the target object */
+    /* 0x14 */ __INTPTR_TYPE__ field_0x14;
+>>>>>>> new
+<<<<<<< old
+    /* 0x10 */ s32 field_0x10; /* ActivateCplookat's second argument */
+    /* 0x14 */ s32 field_0x14; /* ActivateCplookat's first */
+=======
+    /* 0x10 */ __INTPTR_TYPE__ field_0x10; /* ActivateCplookat's second argument */
+    /* 0x14 */ __INTPTR_TYPE__ field_0x14; /* ActivateCplookat's first */
+>>>>>>> new

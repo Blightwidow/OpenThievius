@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/SetSoSShadow.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    if (pro && (void *)pro->field_0x0 == (void *)pso) pro->sShadow = v;
+=======
+    if (pro && pro->psoOwner == pso) pro->sShadow = v;
+>>>>>>> new

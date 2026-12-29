@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of cm-tn/ActivateCplcy.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void ActivateCplcy(CPLCY *self, int fActive, void *pv)
+=======
+extern "C" void ActivateCplcy(CPLCY *self, __INTPTR_TYPE__ fActive, void *pv)
+>>>>>>> new
