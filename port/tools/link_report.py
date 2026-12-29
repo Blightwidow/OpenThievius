@@ -335,13 +335,17 @@ def same_address_data(symbol, defined):
     return found[0] if len(found) == 1 else None
 
 
+GENERATED_TABLE = "g_offsets_"  # stage_sly2's tables of option offsets, named after a class whose name may end with an address
+
+
 def address_definition(symbol, defined, address):
     """The one definition named with the retail address of `symbol` (`GTrunc_11D7F0` for GTrunc__Ff at 0x11D7F0), else None. It tells
     apart overloads that the names alone cannot (GTrunc of a float and of a double)."""
     if not address or symbol not in address:
         return None
     suffix = "_" + address[symbol]
-    found = [name for name in defined if ((name if ADDRESS_SUFFIX.match(name) else mangled_base(name)) or "").endswith(suffix)]
+    found = [name for name in defined if not name.startswith(GENERATED_TABLE)
+             and ((name if ADDRESS_SUFFIX.match(name) else mangled_base(name)) or "").endswith(suffix)]
     return found[0] if len(found) == 1 else None
 
 

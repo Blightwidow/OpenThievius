@@ -127,6 +127,11 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(link_report.alias_target("GTrunc__Ff", defined, mangled, None), "_Z6GTruncd")
         self.assertEqual(link_report.alias_target("GTrunc__Ff", defined, mangled, None, None, address), "_Z13GTrunc_11D7F0f")
 
+    def test_a_table_of_a_class_named_with_the_address_is_not_the_function_at_it(self):
+        symbol, function = "GetSeqnodeObjectPosRad", "_Z22GetSeqnodeObjectPosRadP14SEQNODE_1E4D40"
+        found = link_report.alias_target(symbol, {function, "g_offsets_SEQNODE_1E4D40"}, {symbol: [function]}, None, None, {symbol: "1E4D40"})
+        self.assertEqual(found, function)
+
     def test_a_constructor_by_its_retail_name_or_its_callers_is_a_linkage_mismatch(self):
         defined = {"_ZN5OSTRMC1Ei", "_ZN5OSTRMC1EPvi"}
         for symbol, target in (("__5OSTRMi", "_ZN5OSTRMC1Ei"), ("c21EBB8__5OSTRMi", "_ZN5OSTRMC1Ei"), ("__5OSTRMPvi", "_ZN5OSTRMC1EPvi")):

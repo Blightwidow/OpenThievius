@@ -79,7 +79,15 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            # AddLo calls the root object's activation by a file-local name (a copy of the declaration, 0x1A5478), host code defines it under its address name
            ("func_00148300_1A5478", "UpdateSwLoActive"),
            # UpdateSnd's file renames the SDK's cycle counter and sound flush, and declares the first with a clock argument the function ignores.
-           ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"))
+           ("TickReadCount_1FD830", "TickReadCount"), ("snd_FlushSoundCommands_1FD830", "snd_FlushSoundCommands"),
+           # functions that call themselves by a name of their own
+           ("VisitTaskInOrder_self", "VisitTaskInOrder"), ("Warp_Start_self", "Warp_Start"),
+           # units that name the C library's memset by the caller's address
+           ("memset_16E228", "memset"), ("memset_171CF8", "memset"), ("memset_171D58", "memset"), ("memset_1C1D20", "memset"),
+           # VU_VECTOR's constructor from a VECTOR, which its own unit defines as a C function
+           ("_ZN9VU_VECTORC1ERK6VECTOR", "__9VU_VECTORRC6VECTOR"),
+           # the packet builder's unit defines the method on a class of its own
+           ("_ZN4VIFS16AddVifUnpackRefsE3UPKiPviPPS1_", "_ZN11VIFS_22701016AddVifUnpackRefsE3UPKiPviPPS1_"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services",
                      "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "by_value_services", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "step_hull_services", "so_services", "jt_services", "step_services", "emitmesh_services", "bitmap_upload_services", "aseg_services", "member_services")

@@ -6,6 +6,7 @@ Used by build_sly2.py (the native program) and by the tests that run the game's 
 programs). It needs a sly2-decomp checkout (OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-decomp), clang and SDL3 (pkg-config).
 """
 
+import bisect
 import concurrent.futures
 import functools
 import os
@@ -190,17 +191,70 @@ def rename_duplicates(objects, build, staged):
 SW_FIELD = re.compile(r"/\* (0x[0-9A-Fa-f]+) \*/ [^;/{}]*?\b(\w+)(?:\[[^\]]*\])?;")
 
 
-def world_member_aliases(source, staged, build):
+def retail_addresses(source):
+    """{name: retail address} of the decompilation's symbol list."""
+    text = (source / "config" / "matching" / "symbol_addrs.txt").read_text()
+    return {match[1]: int(match[2], 16) for match in re.finditer(r"^(\w+)\s*=\s*0x([0-9A-Fa-f]+)", text, re.MULTILINE)}
+
+
+def retail_address(name, addresses):
+    """The retail address of a global: the symbol list's, or the one its name carries; None when neither tells."""
+    written = re.fullmatch(r"(?:B|D|RO)_(?:FLT_|STR_)?([0-9A-F]{6}|[0-9A-F]{8})", name)
+    return addresses.get(name, int(written[1], 16) if written else None)
+
+
+def world_names_by_address(source, names):
+    """{name: retail offset into the world} of those `names` whose retail address is the world's or after it: the caller keeps the offsets that
+    are members."""
+    addresses = retail_addresses(source)
+    found = {}
+    for name in names:
+        address = retail_address(name, addresses)
+        if address is not None and address >= addresses["g_sw"]:
+            found[name] = address - addresses["g_sw"]
+    return found
+
+
+STAND_IN_SIZE = 0x1000
+STAND_IN_LIMIT = 0x100000
+
+
+def size_stand_ins(stubs_path, addresses):
+    """Give each zero-filled stand-in at least twice the room retail has up to its next named global (a host's pointers are twice as wide): the game
+    clears and fills these globals whole, and one that is too small loses the globals after it. Returns the names that grew."""
+    ordered = sorted(set(addresses.values()))
+    grown = []
+
+    def resize(match):
+        address = retail_address(match[1], addresses)
+        following = bisect.bisect_right(ordered, address) if address is not None else len(ordered)
+        if following == len(ordered):
+            return match[0]
+        size = min(2 * (ordered[following] - address), STAND_IN_LIMIT)
+        if size <= STAND_IN_SIZE:
+            return match[0]
+        grown.append(match[1])
+        return "unsigned char %s[0x%X]" % (match[1], size)
+
+    text = Path(stubs_path).read_text()
+    Path(stubs_path).write_text(re.sub(r"^unsigned char (\w+)\[0x%X\]" % STAND_IN_SIZE, resize, text, flags=re.MULTILINE))
+    return grown
+
+
+def world_member_aliases(source, staged, build, names=()):
     """The world's globals that retail names by address (g_sw_dlObstacle is the world's obstacle list, config/us/aliased_globals.tsv) as aliases of the host
     world's members: a retail offset into the world is not a host offset (its members are pointer-wide), so each alias is the member that sw.h
-    comments at that retail offset, at the offset the host compiler gives it (measured by a probe program). Returns the source of a host module."""
+    comments at that retail offset, at the offset the host compiler gives it (measured by a probe program). `names` are the globals nothing defines:
+    those that lie on a member are its aliases too. Returns the source of a host module."""
     rows = [row for row in sly2.read_tsv(source / "config" / "us" / "aliased_globals.tsv") if row["container"] == "g_sw"]
     members = {}
     text = (staged / "include" / "sw.h").read_text()
     start = text.index("struct SW ")
     for match in SW_FIELD.finditer(text[start:text.index("\n};", start)]):
         members.setdefault(int(match.group(1), 16), match.group(2))
-    wanted = [(row["alias"], members[int(row["offset"], 16)]) for row in rows if int(row["offset"], 16) in members]
+    offsets_by_name = {row["alias"]: int(row["offset"], 16) for row in rows}
+    offsets_by_name.update(world_names_by_address(source, [name for name in names if name not in offsets_by_name]))
+    wanted = [(name, members[offset]) for name, offset in offsets_by_name.items() if offset in members and offset]
     probe = build / "sw_probe.cpp"
     probe.write_text('#include "sw.h"\n#include <stdio.h>\nint main() {\n' + "".join(
         '    printf("%%s %%ld\\n", "%s", (long)__builtin_offsetof(SW, %s));\n' % (member, member) for _, member in wanted)
@@ -335,7 +389,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     result["missing"] = [row for row in result["missing"] if row["symbol"] not in {name for name, _ in aliases}]
     shaders = build / "shaders"
     shaders.mkdir()
-    sw_source, sw_pairs, sw_size = world_member_aliases(source, staged, build)
+    sw_source, sw_pairs, sw_size = world_member_aliases(source, staged, build, sorted(still_missing))
     # on macOS the aliases go into stubs.c (place_world_aliases): an empty module here
     (build / "sw_aliases.cpp").write_text(sw_source if sys.platform != "darwin" else "// the world's aliases are defined in stubs.c on macOS\n")
     host_modules = tuple(host_modules) + (("sw_aliases", build),)
@@ -376,12 +430,13 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
         result["missing"] = [row for row in result["missing"]
                              if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in host_defined]
         link_report.write_stubs(str(build / "stubs.c"), result, placeholders=True)
-        if sys.platform == "darwin":
-            place_world_aliases(build / "stubs.c", sw_pairs, sw_size)
         stubbed = {row["symbol"] for row in result["missing"]}
         with open(build / "stubs.c", "a") as handle:  # the base of a data alias that no source needs by itself: weak, so a definition wins
             for target in sorted({target for _, target in data_aliases} - stubbed):
                 handle.write("unsigned char %s[0x1000] __attribute__((weak, aligned(16)));\n" % target)
+        size_stand_ins(build / "stubs.c", retail_addresses(source))
+        if sys.platform == "darwin":
+            place_world_aliases(build / "stubs.c", sw_pairs, sw_size)
         done = subprocess.run(["clang", "-c", "-w", "-fno-common", "-x", "c", str(build / "stubs.c"), "-o", str(build / "stubs.o")], capture_output=True, text=True)  # no common symbols: an alias cannot name one
         assert done.returncode == 0, done.stderr[:2000]
         names.append("stubs.o")
