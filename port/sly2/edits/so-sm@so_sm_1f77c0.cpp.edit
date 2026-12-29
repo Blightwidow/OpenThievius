@@ -6,3 +6,59 @@ Host edits of so-sm/so_sm_1f77c0.cpp (sly2-decomp, GPL-3.0-or-later).
 =======
         req.cb = sizeof(LINK);
 >>>>>>> new
+<<<<<<< old
+struct XFREF {
+    int a;
+    int b;
+    u8 unknown_0x8[4];
+    void *vtable;
+    u8 unknown_0x10[0x10];
+=======
+struct XFREF : BASIC { /* host: the handle is the reference-counted BASIC that Sm names */
+    s32 referenceCount;
+    u8 unknown_0x14[0xC];
+>>>>>>> new
+<<<<<<< old
+extern char D_002CA2C0[];
+=======
+extern void *D_002CA2C0[];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+extern "C" const int sly2_host_xfref_size = (int)sizeof(XFREF);
+>>>>>>> new
+<<<<<<< old
+        memset(handle, 0, 0x30);
+        handle->vtable = D_002CA2C0;
+=======
+        memset(handle, 0, sizeof(XFREF));
+        sly2_host_set_vptr_sized(handle, D_002CA2C0, 16);
+>>>>>>> new
+<<<<<<< old
+        handle->a = 0;
+        handle->b = 0;
+=======
+        handle->pframe = 0;
+        handle->psidebag = 0;
+>>>>>>> new
+<<<<<<< old
+extern char D_002CA280[];
+=======
+extern void *D_002CA280[];
+>>>>>>> new
+<<<<<<< old
+    XFREF *handle = (XFREF *)PvAllocSlotheapImpl(&B_003E15CC);
+    memset(handle, 0, 0x30);
+    handle->alo = (SO *)owner;
+=======
+    XFREF *handle = (XFREF *)PvAllocSlotheapImpl(&B_003E15CC);
+    memset(handle, 0, sizeof(XFREF));
+    handle->alo = (SO *)owner;
+>>>>>>> new
+<<<<<<< old
+    handle->vtable = D_002CA280;
+    handle->a = 0;
+    handle->b = 0;
+=======
+    sly2_host_set_vptr_sized(handle, D_002CA280, 16);
+    handle->pframe = 0;
+    handle->psidebag = 0;
+>>>>>>> new

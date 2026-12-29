@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/guard.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x24[0x4];
+=======
+    struct ALERT *previous; /* host: the other half of the link */
+>>>>>>> new

@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of shd/RelocateUnpackEntries.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct Entry_3DA798 { int field_0x0, field_0x4; unsigned int address; int field_0xC, field_0x10; };
+=======
+struct Entry_3DA798 { int field_0x0; void *field_0x4; unsigned int address; void *field_0xC, *field_0x10; }; /* host: SAAUNPACK's layout */
+>>>>>>> new

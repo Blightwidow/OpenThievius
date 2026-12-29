@@ -2,6 +2,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of dzg-emitter/InitEmitb_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+    InitDl__FP2DLi(&emitter->dlSrc, 0x128);
+=======
+    InitDl__FP2DLi(&emitter->dlSrc, (int)__builtin_offsetof(EMITTER, dleSrc));
+>>>>>>> new
+<<<<<<< old
 s32 GetOrCreateSoundParams(EXPLS *spawner) {
 =======
 void *GetOrCreateSoundParams(EXPLS *spawner) {

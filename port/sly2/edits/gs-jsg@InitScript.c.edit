@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of gs-jsg/InitScript.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    InitSl(&script->slPcmd, 0x18);
+=======
+    InitSl(&script->slPcmd, (int)__builtin_offsetof(struct PCMDNODE, pcmdNext));
+>>>>>>> new

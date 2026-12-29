@@ -6,3 +6,24 @@ Host edits of new_1ed1a8/new_1ed1a8_1ed7a8.cpp (sly2-decomp, GPL-3.0-or-later).
 =======
     CopyAb__FPvT0Ui_1ED850(pclone, pobj, pclassinfo->cb * 2);
 >>>>>>> new
+<<<<<<< old
+extern "C" void InitSl(SL *, s32);
+
+=======
+extern "C" void InitSl(SL *, s32);
+extern "C" const int sly2_host_saaunpack_link; /* host: the offset of SAAUNPACK::next, defined after the struct */
+
+>>>>>>> new
+<<<<<<< old
+    InitSl(&saa->sl, 0x10);
+=======
+    InitSl(&saa->sl, sly2_host_saaunpack_link);
+>>>>>>> new
+<<<<<<< old
+struct SAAUNPACK { int cb; void *psrc; int pdst; SAA *owner; SAAUNPACK *next; };
+
+=======
+struct SAAUNPACK { int cb; void *psrc; int pdst; SAA *owner; SAAUNPACK *next; };
+extern "C" const int sly2_host_saaunpack_link = (int)__builtin_offsetof(SAAUNPACK, next);
+
+>>>>>>> new

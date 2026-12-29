@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/script.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct SCRIPT {
+    u8 unknown_0x0[0x50];
+=======
+struct SCRIPT {
+#ifdef __mips__
+    u8 unknown_0x0[0x50];
+#else
+    u8 unknown_0x0[152];
+#endif
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x8[0x10];
+=======
+    u8 unknown_0x8[0x18]; /* host: PCMDGOTO holds a pointer here */
+>>>>>>> new

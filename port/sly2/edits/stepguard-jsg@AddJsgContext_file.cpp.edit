@@ -16,3 +16,14 @@ Host edits of stepguard-jsg/AddJsgContext_file.cpp (sly2-decomp, GPL-3.0-or-late
         LO **pplo = &pseqnode->aploAttach[iattach];
         memmove(pplo, pplo + 1, cb);
 >>>>>>> new
+<<<<<<< old
+extern char g_vtableSeqnode;
+=======
+extern void *g_vtableSeqnode[];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+    ((BASICVPTR *)pseqnode)->vtable = &g_vtableSeqnode;
+=======
+    sly2_host_set_vptr_sized(pseqnode, g_vtableSeqnode, 16);
+>>>>>>> new

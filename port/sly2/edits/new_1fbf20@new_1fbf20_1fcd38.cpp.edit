@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1fbf20/new_1fbf20_1fcd38.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    InitDl__FP2DLi(&psnd->dl, 0x38);
+=======
+    InitDl__FP2DLi(&psnd->dl, (int)__builtin_offsetof(AMB, dleSnd));
+>>>>>>> new

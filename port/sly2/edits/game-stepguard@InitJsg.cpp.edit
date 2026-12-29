@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of game-stepguard/InitJsg.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "jsg.h"
+extern "C" void InitLo(JSG *);
+=======
+#include "jsg.h"
+#include "seqnode.h"
+extern "C" void InitLo(JSG *);
+>>>>>>> new
+<<<<<<< old
+    InitDl__FP2DLi(&jsg->dlSeqnode, 0xE4);
+=======
+    InitDl__FP2DLi(&jsg->dlSeqnode, (int)__builtin_offsetof(SEQNODE, dleJsg));
+>>>>>>> new

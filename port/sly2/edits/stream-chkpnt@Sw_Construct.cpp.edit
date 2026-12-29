@@ -1,0 +1,108 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of stream-chkpnt/Sw_Construct.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "slotheaps.h"
+=======
+#include "sly2.h"
+#include "guard.h"
+extern "C" const int sly2_host_volume_link;
+#include "pipe.h"
+#include "pathzone.h"
+#include "blot.h"
+extern "C" const int sly2_host_obstaclegroup_link;
+#include "slotheaps.h"
+>>>>>>> new
+<<<<<<< old
+#include "basicvptr.h"
+/* Sw_Construct sets SW's vtable pointer by hand, as a constructor would. */
+=======
+#include "basicvptr.h"
+#include "targetlist.h"
+#include "spire.h"
+#include "stgswitch.h"
+#include "hitfxsensor.h"
+#include "job.h"
+#include "xfm.h"
+#include "seqnode.h"
+#include "script.h"
+#include "diranim.h"
+#include "ro.h"
+extern "C" const int sly2_host_xfmobject_link, sly2_host_cnvo_link, sly2_host_xfref_size;
+/* Sw_Construct sets SW's vtable pointer by hand, as a constructor would. */
+>>>>>>> new
+<<<<<<< old
+    CreateSlotheapSwAlign(&this_->field_0x3E44, 0x30, 0x40, 0x10);
+=======
+    CreateSlotheapSwAlign(&this_->field_0x3E44, sizeof(RO), 0x40, 0x10);
+>>>>>>> new
+<<<<<<< old
+    CreateSlotheapSwAlign(&this_->slotheapPcmd, 0x1C, 0x200, 0x10);
+    CreateSlotheapSwAlign(&this_->slotheapSeqnode, 0xF0, 0x20, 0x10);
+=======
+    CreateSlotheapSwAlign(&this_->slotheapPcmd, sizeof(PCMDNODE), 0x200, 0x10);
+    CreateSlotheapSwAlign(&this_->slotheapSeqnode, sizeof(SEQNODE), 0x20, 0x10);
+>>>>>>> new
+<<<<<<< old
+    CreateSlotheapSwAlign(&this_->field_0x413C, 0x30, 0x10, 0x10);
+    CreateSlotheapSwAlign(&this_->field_0x4648, 0x40, 0x10, 0x10);
+    CreateSlotheapSwAlign(&this_->field_0x4660, 0xD0, 0x10, 0x10);
+=======
+    CreateSlotheapSwAlign(&this_->field_0x413C, sly2_host_xfref_size, 0x10, 0x10);
+    CreateSlotheapSwAlign(&this_->field_0x4648, sizeof(JUMPANIM), 0x10, 0x10);
+    CreateSlotheapSwAlign(&this_->field_0x4660, sizeof(DIRANIMS), 0x10, 0x10);
+>>>>>>> new
+<<<<<<< old
+    InitDl__FP2DLi(&this_->dlTarget, 0xE0);
+    InitDl__FP2DLi(&this_->dlCrv, 0x1B4);
+    InitDl__FP2DLi(&this_->dlPipe, 0x1B4);
+    InitDl__FP2DLi(&this_->dlXfmObject, 0x104);
+=======
+    InitDl__FP2DLi(&this_->dlTarget, (int)__builtin_offsetof(TGTXFM, dleList));
+    InitDl__FP2DLi(&this_->dlCrv, (int)__builtin_offsetof(CRV13, dle));
+    InitDl__FP2DLi(&this_->dlPipe, (int)__builtin_offsetof(PIPE, dle));
+    InitDl__FP2DLi(&this_->dlXfmObject, sly2_host_xfmobject_link);
+>>>>>>> new
+<<<<<<< old
+    InitDl__FP2DLi(&this_->dlAttachCrv, 0x1B4);
+    InitDl__FP2DLi(&this_->dlAttachCyl, 0x104);
+    InitDl__FP2DLi(&this_->dlAttachFlat, 0x104);
+    InitDl__FP2DLi(&this_->dlAttachPt, 0x104);
+    InitDl__FP2DLi(&this_->dlCnvo, 0xE0);
+    InitDl__FP2DLi(&this_->dlAttachZone, 0x154);
+    InitDl__FP2DLi(&this_->dlSpire, 0x100);
+=======
+    InitDl__FP2DLi(&this_->dlAttachCrv, (int)__builtin_offsetof(ATTACHCRV, dle));
+    InitDl__FP2DLi(&this_->dlAttachCyl, (int)__builtin_offsetof(ATTACHCYL, dle));
+    InitDl__FP2DLi(&this_->dlAttachFlat, (int)__builtin_offsetof(ATTACHFLAT, dle));
+    InitDl__FP2DLi(&this_->dlAttachPt, (int)__builtin_offsetof(ATTACHPT, dle));
+    InitDl__FP2DLi(&this_->dlCnvo, sly2_host_cnvo_link);
+    InitDl__FP2DLi(&this_->dlAttachZone, (int)__builtin_offsetof(ATTACHZONE, dle));
+    InitDl__FP2DLi(&this_->dlSpire, (int)__builtin_offsetof(SPIRE, dle));
+>>>>>>> new
+<<<<<<< old
+    InitDl__FP2DLi(&this_->field_0x3FC0, 0x174);
+=======
+    InitDl__FP2DLi(&this_->field_0x3FC0, (int)__builtin_offsetof(STGSWITCH, dle));
+>>>>>>> new
+<<<<<<< old
+    InitDl__FP2DLi(&this_->dlAlert, 0x20);
+    InitDl__FP2DLi(&this_->dlHitfxsensor, 0x104);
+    InitDl__FP2DLi(&this_->dlObstacleGroup, 0x1D0);
+    InitDl__FP2DLi(&this_->dlObstacle, 0x1E0);
+    InitDl__FP2DLi(&this_->dlTask, 0x88);
+    InitDl__FP2DLi(&this_->field_0x3FE4, 0xE0);
+    InitDl__FP2DLi(&this_->dlBsp, 0x130);
+    InitDl__FP2DLi(&this_->dlBlotModal, 0xB4);
+    InitSl(&this_->slStream, 0x4C);
+=======
+    InitDl__FP2DLi(&this_->dlAlert, (int)__builtin_offsetof(ALERT, next));
+    InitDl__FP2DLi(&this_->dlHitfxsensor, (int)__builtin_offsetof(HITFXSENSOR, dle));
+    InitDl__FP2DLi(&this_->dlObstacleGroup, sly2_host_obstaclegroup_link);
+    InitDl__FP2DLi(&this_->dlObstacle, (int)__builtin_offsetof(OBSTACLE, dleState));
+    InitDl__FP2DLi(&this_->dlTask, (int)__builtin_offsetof(TASK, ptaskNext));
+    InitDl__FP2DLi(&this_->field_0x3FE4, (int)__builtin_offsetof(LOOKSPOT, dle));
+    InitDl__FP2DLi(&this_->dlBsp, sly2_host_volume_link);
+    InitDl__FP2DLi(&this_->dlBlotModal, (int)__builtin_offsetof(BLOT, dleModal));
+    InitSl(&this_->slStream, (int)__builtin_offsetof(BLOTSTREAM, pnext));
+>>>>>>> new

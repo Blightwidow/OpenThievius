@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of dl-dzg/dl_dzg_11a550.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    InitDl__FP2DLi(&pdzg->dlPos, 0x20);
+    InitDl__FP2DLi(&pdzg->dlZero, 0x20);
+    InitDl__FP2DLi(&pdzg->dlMax, 0x20);
+    InitDl__FP2DLi(&pdzg->dlUncat, 0x20);
+=======
+    InitDl__FP2DLi(&pdzg->dlPos, (int)__builtin_offsetof(DZ, dle));
+    InitDl__FP2DLi(&pdzg->dlZero, (int)__builtin_offsetof(DZ, dle));
+    InitDl__FP2DLi(&pdzg->dlMax, (int)__builtin_offsetof(DZ, dle));
+    InitDl__FP2DLi(&pdzg->dlUncat, (int)__builtin_offsetof(DZ, dle));
+>>>>>>> new

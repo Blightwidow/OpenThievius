@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1cd9e0/Pripg_InitSo.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    InitDl(&pripg->rips, 0xC);
+=======
+    InitDl(&pripg->rips, (int)__builtin_offsetof(RIP, dle));
+>>>>>>> new

@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/rip.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0xC[0x8];
+=======
+    /* 0x0C */ struct DLE dle; /* host: the link in the group's list */
+>>>>>>> new

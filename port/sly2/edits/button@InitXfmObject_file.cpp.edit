@@ -2,6 +2,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of button/InitXfmObject_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+#include "xfm.h"
+#include "pzo_hide.h"
+=======
+#include "xfm.h"
+#include "dl.h"
+#include "pzo_hide.h"
+>>>>>>> new
+<<<<<<< old
+    BYTES8 field_0x104; /* kept across CloneXfm */
+};
+
+=======
+    DLE field_0x104; /* kept across CloneXfm */
+};
+extern "C" const int sly2_host_xfmobject_link = (int)__builtin_offsetof(XFMOBJECT, field_0x104);
+
+>>>>>>> new
+<<<<<<< old
 void InitXfm();                                  /* extern */
 =======
 void InitXfm(void *);                                  /* extern */
@@ -10,4 +28,9 @@ void InitXfm(void *);                                  /* extern */
     InitXfm();
 =======
     InitXfm(object);
+>>>>>>> new
+<<<<<<< old
+    BYTES8 saved = pxfmobject->field_0x104;
+=======
+    DLE saved = pxfmobject->field_0x104;
 >>>>>>> new

@@ -1,0 +1,28 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/spire.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "dl.h"
+
+=======
+#include "dl.h"
+#ifdef __cplusplus
+#include "xfm.h"
+#endif
+
+>>>>>>> new
+<<<<<<< old
+
+struct SPIRE {
+    u8 unknown_0x0[0xE0];
+    /* 0xE0 */ s32 cvert;       /* LoadSpireFromBrx (the class's own loader): the vertex count */
+=======
+
+#ifdef __cplusplus
+struct SPIRE : XFM {
+#else
+struct SPIRE {
+    u8 unknown_0x0[0xE0];
+#endif
+    /* 0xE0 */ s32 cvert;       /* LoadSpireFromBrx (the class's own loader): the vertex count */
+>>>>>>> new

@@ -2,6 +2,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/job.h (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+    u8 unknown_0x8C[0x4];
+=======
+    struct TASK *ptaskPrevious; /* host: the other half of the link */
+>>>>>>> new
+<<<<<<< old
     /* 0xA8 */ s32 saveVar;             /* reader: PostJobLoad: the save variable it finds with pathVar */
 =======
     /* 0xA8 */ sptr saveVar;            /* reader: PostJobLoad: the save variable it finds with pathVar */

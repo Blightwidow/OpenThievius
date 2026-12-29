@@ -1,3 +1,14 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of crv-lo/PhitfxSpawn_156548.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+extern "C" char g_vtableHitFx;
+=======
+extern "C" void *g_vtableHitFx[];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+    ((BASICVPTR *)phitfx)->vtable = &g_vtableHitFx;
+=======
+    sly2_host_set_vptr_sized(phitfx, g_vtableHitFx, 16);
+>>>>>>> new

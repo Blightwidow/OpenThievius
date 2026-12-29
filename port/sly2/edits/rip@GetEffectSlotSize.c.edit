@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rip/GetEffectSlotSize.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    return 0x110;
+=======
+    return 2 * 0x110; /* host: the kinds hold wider pointers */
+>>>>>>> new

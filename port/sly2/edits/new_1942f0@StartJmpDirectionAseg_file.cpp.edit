@@ -83,3 +83,30 @@ extern "C" QW g_2a2dd0;
 =======
             if (FFindJtObstruction_19B110(pjmp, dt, (void *)FFilterOxa, pjmp->pjt->poxa, posJt.q, vJt.q, posAim.q, vAim.q, 0))
 >>>>>>> new
+<<<<<<< old
+    char bytes[8];
+=======
+    void *links[2]; /* host: a DLE */
+>>>>>>> new
+<<<<<<< old
+struct CNVO {
+    u8 unknown_0x0[0x28];
+    s32 field_0x28;
+    u8 unknown_0x2C[0xE0 - 0x2C];
+=======
+struct CNVO : XFM {
+>>>>>>> new
+<<<<<<< old
+    f32 field_0xE8;
+};
+
+void func_0019C8B0(struct CNVO *pcnvo, s32 *pgrf) {
+    if (pcnvo->field_0x28 != 0) {
+=======
+    f32 field_0xE8;
+};
+extern "C" const int sly2_host_cnvo_link = (int)__builtin_offsetof(CNVO, field_0xE0);
+
+void func_0019C8B0(struct CNVO *pcnvo, s32 *pgrf) {
+    if ((s32)pcnvo->grfo != 0) {
+>>>>>>> new

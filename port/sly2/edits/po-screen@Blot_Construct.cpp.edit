@@ -2,6 +2,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of po-screen/Blot_Construct.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+#include "blot.h"
+
+=======
+#include "blot.h"
+#include "fbsprite.h"
+
+>>>>>>> new
+<<<<<<< old
 extern char g_vtableBlot;
 =======
 extern void *g_vtableBlot[];
@@ -24,7 +32,9 @@ BLOTVIEW *Blot_Construct(BLOTVIEW *view) {
     for (unsigned ilabel = 0; ilabel < 10; ilabel++)
 >>>>>>> new
 <<<<<<< old
+    InitSl(&blot->sl, 0x68);
     return blot;
 =======
+    InitSl(&blot->sl, (int)__builtin_offsetof(SLOT, pslNext));
     return view;
 >>>>>>> new

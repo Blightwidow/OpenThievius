@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_161458/InitJob.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    InitSl(&pjob->sllist, 0x84);
+=======
+    InitSl(&pjob->sllist, (int)__builtin_offsetof(TASK, ptaskJobNext));
+>>>>>>> new
