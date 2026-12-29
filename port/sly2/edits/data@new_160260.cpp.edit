@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of data/new_160260.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void *g_xfIdentity[64] = {(void *)0x3f800000, 0, 0, 0, 0, (void *)0x3f800000, 0, 0, 0, 0, (void *)0x3f800000, 0, 0, 0, 0, (void *)0x3f800000, (void *)0x3f800000, 0, 0, 0, 0, (void *)0x3f800000, 0, 0, 0, 0, (void *)0x3f800000, 0, 0, 0, 0, (void *)0x3f800000, (void *)0xff7fffff, (void *)0x7f7fffff, (void *)g_2dded0, (void *)&g_tXfRangeNone[1], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+=======
+#include "xf.h"
+struct IdentityTransform { /* host: XF's layout with its pointers (xf.h): the two matrices, then the range and a pointer to each end */
+    float mat[16];
+    float matWorld[16];
+    float tMin, tMax;
+    void *ptMin, *ptMax;
+    char rest[sizeof(XF) - __builtin_offsetof(XF, pactFirst)];
+} __attribute__((aligned(16)));
+extern "C" { IdentityTransform g_xfIdentity = {
+    {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1},
+    -__FLT_MAX__, __FLT_MAX__, (void *)g_2dded0, (void *)&g_tXfRangeNone[1], {0}}; }
+typedef char check_identity[sizeof(IdentityTransform) == sizeof(XF) && __builtin_offsetof(XF, pactFirst) == 0x98 ? 1 : -1];
+>>>>>>> new

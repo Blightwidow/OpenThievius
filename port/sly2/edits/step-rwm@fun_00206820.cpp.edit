@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/fun_00206820.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    s32 value = 0;
+    s32 *argv[1];
+=======
+    void *value = 0; /* host: the events' argument is an object */
+    void **argv[1];
+>>>>>>> new

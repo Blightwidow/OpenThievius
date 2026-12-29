@@ -1,3 +1,8 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of splice-eval-splice-frame/RefEvalApply.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+struct BIFENTRY { CRef (*pfn)(int, CRef *, CFrame *); int crefReq; int fVarArg; };
+=======
+struct BIFENTRY { CRef (*pfn)(int, CRef *, CFrame *); __INTPTR_TYPE__ crefReq; __INTPTR_TYPE__ fVarArg; }; /* host: the table's words are addresses wide */
+>>>>>>> new

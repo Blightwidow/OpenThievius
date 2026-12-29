@@ -10,6 +10,7 @@
 #include "ploarray.h"
 #include "cm.h"
 #include "cloneset.h"
+#include "clonepool.h"
 #include "xfm.h"
 #include "alloc.h"
 #include "geom.h"
@@ -165,8 +166,8 @@ void LO_SetCloneId(LO *object, int cloneId, int flag) {
 }
 }
 
-// LoadCloneObjectFromBrx (0x1C9B08): see so_services.h. Retail keeps a prototype's clone set, option count and option records in fields of its own after the
-// transform's (0xE0, 0xEC, 0xF0); nothing on the host reads them, so the records are parsed and dropped.
+// LoadCloneObjectFromBrx (0x1C9B08): see so_services.h. A prototype is a pool: it keeps its clone set and the options that its leases are given
+// (PleaseAcquire applies them), whose bytes stay in the level's memory.
 struct SINK;
 extern "C" {
 int ReadBufferedS32(void *);
@@ -184,6 +185,8 @@ LO *PloNew(int cid, SO *parent, int oid, int isplice);
 void InvalidateXfmMatWorld(XFM *transform);
 void SetLoGrfzon(LO *object, int zones);
 void *PframeFromSpliceBlock(SW *world, int iblock, LO *object);
+void *PvAllocSwImpl__Fi(ALLOCREQ *request);
+void *AllocateZeroedFrontMemory(ALLOCREQ *request);
 void CFramePtr_Assign(CFrame **slot, CFrame *frame);
 void CFrame_AddParent(CFrame *frame, CFrame *parent);
 int FIsBasicDerivedFrom(BASIC *object, int cid);
@@ -201,6 +204,13 @@ namespace {
 constexpr unsigned long kGrfoNoZone = 0x8000UL << 43;
 void SetZoneUnlessFixed(LO *object, unsigned zones) {
     if ((object->grfo & kGrfoNoZone) == 0) SetLoGrfzon(object, static_cast<int>(zones));
+}
+
+void *LevelMemory(void *(*allocate)(ALLOCREQ *), int bytes) {
+    ALLOCREQ request;
+    request.cb = bytes;
+    request.cbAlign = 0x10;
+    return allocate(&request);
 }
 }  // namespace
 
@@ -220,13 +230,16 @@ extern "C" void LoadCloneObjectFromBrx(SW *world, LO *parent, int cid, int oid, 
 
     if (kind == 1 || (kind == -1 && (iset < 0 || set->field_0x60 != 0))) {
         LO *object = PloNew(cid, static_cast<SO *>(parent), oid, -1);
-        XFM *placed = static_cast<XFM *>(object);
+        CLONEPOOL *placed = static_cast<CLONEPOOL *>(object);
         placed->pxf = static_cast<XF *>(transform);
         __builtin_memcpy(&placed->matLocal, &matrix, sizeof(matrix));
         InvalidateXfmMatWorld(placed);
         SetLoGrfzon(object, static_cast<int>(zones));
+        placed->set = set;
         if (set->cpalo > 0) object->radius = set->apalo[set->cpalo * set->cclone - 1]->radius;
         const int optionCount = static_cast<int>(ReadBufferedU8(stream));
+        placed->coption = optionCount;
+        placed->aoption = static_cast<CLONEOPTION *>(LevelMemory(AllocateZeroedFrontMemory, optionCount * static_cast<int>(sizeof(CLONEOPTION))));
         for (int option = 0; option < optionCount; ++option) {
             const int optionKind = ReadBufferedS32(stream);
             const int optionCid = ReadBufferedS16(stream);
@@ -234,14 +247,18 @@ extern "C" void LoadCloneObjectFromBrx(SW *world, LO *parent, int cid, int oid, 
             CFrame *frame = nullptr;
             if (blockIndex != -1) frame = static_cast<CFrame *>(PframeFromSpliceBlock(world, blockIndex, nullptr));
             const int byteCount = static_cast<int>(ReadBufferedU16(stream));
-            if (optionKind == 5) {
+            CLONEOPTION *record = &placed->aoption[option];
+            record->kind = optionKind;
+            record->cid = optionCid;
+            record->pframe = frame;
+            if (optionKind == CLONEOPTION_POOL) {
                 CFramePtr_Assign(&object->pframe, frame);
                 if (!FIsBasicDerivedFrom(object, optionCid)) SkipBufferedStreamBytes(stream, byteCount);
                 else LoadOptionsFromBrx__FPvP14BufferedStream(object, stream);
             } else {
-                char *blob = new char[byteCount > 0 ? byteCount : 1];
-                ReadBufferedStreamBytes(stream, byteCount, blob);
-                delete[] blob;
+                record->cb = byteCount;
+                record->pv = LevelMemory(PvAllocSwImpl__Fi, byteCount);
+                ReadBufferedStreamBytes(stream, byteCount, record->pv);
             }
         }
         const int skipBytes = ReadBufferedS32(stream);

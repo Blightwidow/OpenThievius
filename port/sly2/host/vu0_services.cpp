@@ -276,6 +276,7 @@ extern "C" MATRIX4 __ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right
 extern "C" void __ml__FRC7MATRIX4T0ByAddress(MATRIX4* out, const MATRIX4* left, const MATRIX4* right) { Multiply4(out, left, right); }
 // The staging gives each unit that declares the function its own name (cADDRESS__ml__FRC7MATRIX4T0), because the units declare it with different
 // argument lists: the result by value, or its address first.
+extern "C" MATRIX4 c15BFD8__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
 extern "C" MATRIX4 c14D8F8__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
 extern "C" MATRIX4 c1A71B0__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }
 extern "C" MATRIX4 c1CD098__ml__FRC7MATRIX4T0(const MATRIX4& left, const MATRIX4& right) { return left * right; }

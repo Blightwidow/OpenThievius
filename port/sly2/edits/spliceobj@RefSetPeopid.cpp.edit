@@ -1,0 +1,26 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of spliceobj/RefSetPeopid.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "sly2.h"
+#include "cref.h"
+=======
+#include "sly2.h"
+extern "C" long sly2_host_option_offset_target(const void *peopid, unsigned grfopt, void *object, int retail);
+#include "cref.h"
+>>>>>>> new
+<<<<<<< old
+CRef RefSetPvsFromSplice(int cref, CRef *aref, OTYP *aotyp, void **apv);
+extern "C" CRef CRef_RefCoerceF32(CRef *pref);
+=======
+CRef RefSetPvsFromSplice(int cref, CRef *aref, OTYP *aotyp, void **apv);
+extern "C" CRef *RefSetPvsFromSplice__FiP4CRefP4OTYPPPv(CRef *prefResult, int carg, CRef *aref, unsigned *aotyp, void **apv);
+extern "C" CRef CRef_RefCoerceF32(CRef *pref);
+>>>>>>> new
+<<<<<<< old
+        void *pv = (char *)pbasic + peopid->set.ibSet;
+        ref = RefSetPvsFromSplice(1, pref, (OTYP *)&peopid->otyp, &pv);
+=======
+        void *pv = (char *)pbasic + sly2_host_option_offset_target(peopid, grf, pbasic, peopid->set.ibSet);
+        RefSetPvsFromSplice__FiP4CRefP4OTYPPPv(&ref, 1, pref, (unsigned *)&peopid->otyp, &pv); /* host: the result's address is an argument, as its definition takes it */
+>>>>>>> new

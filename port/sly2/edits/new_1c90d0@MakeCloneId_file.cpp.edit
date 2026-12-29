@@ -2,6 +2,49 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of new_1c90d0/MakeCloneId_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+#include "so_api.h"
+#ifndef __mips__
+=======
+#include "so_api.h"
+#include "eopid.h"
+#ifndef __mips__
+>>>>>>> new
+<<<<<<< old
+struct OPTIONRECORD {
+    int otyp;
+    unsigned grfeopid;
+    u8 unknown_0x8[0x20];
+};
+=======
+typedef EOPID OPTIONRECORD; /* host: the shared record, as wide as its pointers */
+>>>>>>> new
+<<<<<<< old
+struct OPTIONSTREAM : STREAMVPTR {
+    /* 0x34 */ s32 cbSource;
+    /* 0x38 */ u8 *pbSource;
+    OPTIONSTREAM() { ConstructBufferedMemoryStream(this); }
+    ~OPTIONSTREAM() { DestroyBufferedMemoryStream(this, 2); }
+=======
+struct OPTIONSTREAM : BufferedMemoryStream { /* host: the class, whose fields are wider than retail's */
+    OPTIONSTREAM() { ConstructBufferedMemoryStream((STREAMVPTR *)this); }
+    ~OPTIONSTREAM() { DestroyBufferedMemoryStream((STREAMVPTR *)this, 2); }
+>>>>>>> new
+<<<<<<< old
+extern "C" OPTIONRECORD D_002AC880[];
+=======
+extern "C" OPTIONRECORD *g_host_option_table[];
+>>>>>>> new
+<<<<<<< old
+extern "C" void OpenBufferedMemoryStream(STREAMVPTR *, int, void *, int);
+=======
+extern "C" void OpenBufferedMemoryStream(BufferedStream *, int, void *, int);
+>>>>>>> new
+<<<<<<< old
+            OPTIONRECORD *poptionRecord = &D_002AC880[irecord];
+=======
+            OPTIONRECORD *poptionRecord = g_host_option_table[irecord];
+>>>>>>> new
+<<<<<<< old
 void SetSoPathzone_1CB5D0(void *, int);
 =======
 void SetSoPathzone_1CB5D0(void *, void *);
