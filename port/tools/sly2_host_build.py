@@ -60,6 +60,7 @@ def available():
     return bool(source_checkout() and shutil.which("clang++") and shutil.which("clang") and sdl3_flags())
 
 
+COMPILE_HOST = ("clang++", "-std=c++20", "-w", *link_report.FLOATING_POINT)
 TABLES = ("DMACHANNEL *g_apdmachanRegisters[",)  # the DMA channels' register blocks, as staging wrote it into the SDK's data file
 HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("vif1", HOST), ("vu1", HOST), ("trap", HOST),
                 ("gs_bridge", HOST), ("display_window", HOST), ("software_gs", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
@@ -145,6 +146,7 @@ def compile_renamed(obj, requested, build, staged):
     language = ["-x", "c", "-std=gnu89"] if unit.suffix == ".c" else ["-x", "c++", "-std=gnu++98"]
     language += link_report.WRITABLE_RODATA if relative.parts[0] == "rodata" else []
     done = object_cache.run([clang, "-c", "-O0", "-w", "-fno-exceptions", "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0",
+                             *link_report.FLOATING_POINT,
                              "-I", str(staged / "include"), "-I", str(staged / "src"), *flags,
                              *(["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []), *language, str(unit), "-o", obj],
                             unit, obj)
@@ -435,16 +437,16 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     (build / "program.cpp").write_text(program_source)
     include = ["-I", str(staged / "include"), "-I", str(HOST), "-I", str(HOST / "include"), "-I", str(RUNTIME / "include"),
                "-I", str(ROOT / "port" / "common"), "-I", str(ROOT / "port"), "-I", str(shaders), *sdl3_flags()[0]]
-    jobs = [["clang++", "-std=c++20", "-w", "-c", *include, str(build / "program.cpp"), "-o", str(build / "program.o")],
-            ["clang++", "-std=c++20", "-w", "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
+    jobs = [[*COMPILE_HOST, "-c", *include, str(build / "program.cpp"), "-o", str(build / "program.o")],
+            [*COMPILE_HOST, "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
     names = ["aliases.o", "program.o", "shaders.o"]
     for name, path in host_modules:
         optimize = ["-O2"] if name in ("vif1", "vu1", "software_gs") else []  # unoptimized they do not keep up with the frames
-        jobs.append(["clang++", "-std=c++20", "-w", *optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
+        jobs.append([*COMPILE_HOST, *optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
     for source_file in RENDERER_SOURCES:
         out = source_file.replace("/", "_") + ".o"
-        jobs.append(["clang++", "-std=c++20", "-w", "-O1", "-c", *include, str(ROOT / "port" / source_file), "-o", str(build / out)])
+        jobs.append([*COMPILE_HOST, "-O1", "-c", *include, str(ROOT / "port" / source_file), "-o", str(build / out)])
         names.append(out)
     with concurrent.futures.ThreadPoolExecutor(os.cpu_count() or 4) as pool:
         for done in pool.map(lambda job: subprocess.run(job, capture_output=True, text=True), jobs):
