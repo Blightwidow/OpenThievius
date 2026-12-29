@@ -19,6 +19,14 @@ void NormalizeRotateMatrix3__FP7MATRIX3(float *matrix);
 void EvaluateBezierPos__FfffP6VECTORN63(float duration, float time, float scale, unsigned __int128 start, unsigned __int128 startTangent,
                                         unsigned __int128 end, unsigned __int128 endTangent, unsigned __int128 *position,
                                         unsigned __int128 *velocity, unsigned __int128 *acceleration);
+struct CG;
+struct CGF;
+struct CM;
+struct SO;
+struct CGF *PcgtPointInCgQuick(struct CG *graph, unsigned __int128 point, int any);
+unsigned __int128 ConvertCmScreenToWorld(struct CM *camera, unsigned __int128 screen);
+unsigned __int128 VelBallistic(unsigned __int128 position, unsigned __int128 target, unsigned __int128 gravity, float time);
+void ExtendSoBounds(struct SO *object, unsigned __int128 centre, float radius);
 void __ml__FRC7MATRIX4T0(void);
 void __ml__FRC7MATRIX4T0ByAddress(void);
 void c14D8F8__ml__FRC7MATRIX4T0(void);

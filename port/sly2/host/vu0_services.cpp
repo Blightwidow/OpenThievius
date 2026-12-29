@@ -427,3 +427,84 @@ extern "C" void EvaluateBezierPos__FfffP6VECTORN63(float duration, float time, f
         __builtin_memcpy(acceleration, sum, 16);
     }
 }
+
+// ---- four functions that hold VU0 instructions of their own (read from retail's bytes, 2026-12-29) --------------------------------------------
+#include "cg.h"
+#include "cm.h"
+#include "oxa.h"
+
+extern "C" {
+
+// PcgtPointInCgQuick (0x1BF110, 232 bytes): the face of a path graph under a point, 0 when there is none. It walks the graph's BSP with the point as
+// (x, y, -1): a node's line gives x * xNormal + y * yNormal - gDist, over 0 for the child in front. A leaf counts when it is inside the graph,
+// or always when bit 0 of `any` is set. A walk that reaches the end of the nodes finds nothing.
+CGF* PcgtPointInCgQuick(CG* graph, Quad point, int any) {
+    float position[4];
+    __builtin_memcpy(position, &point, 16);
+    const CGE* node = graph->acge;
+    const CGE* end = graph->acge + graph->ccge;
+    while (node != end) {
+        const float distance = (position[0] * node->xNormal + position[1] * node->yNormal) - node->gDist;
+        const unsigned child = node->aicge[distance > 0.0f];
+        if (child & CGE_LEAF) {
+            const bool counts = (any & CG_ALL_LEAVES) || (child & CGE_LEAF_INSIDE);
+            return counts ? &graph->acgf[child & CGE_LEAF_FACE] : nullptr;
+        }
+        node = graph->acge + (child & CGE_LEAF_FACE);
+    }
+    return nullptr;
+}
+
+// ConvertCmScreenToWorld (0x14F268, 160 bytes): a place on the screen (x and y from -1 to 1 of the view, z the depth) in the world. The camera's rows
+// take it as (z, -x, y); past a depth of 0.0001 the two are across the view at that depth; the camera's ranges scale them, and the point goes
+// through the matrix. The last lane is whatever the VU0 register held: 1 here.
+Quad ConvertCmScreenToWorld(CM* camera, Quad screen) {
+    float place[4];
+    __builtin_memcpy(place, &screen, 16);
+    const float depth = place[2];
+    float across = -place[0], up = place[1];
+    if (0.0001f < depth) {
+        across = across * depth;
+        up = up * depth;
+    }
+    across = across * camera->xScreenRange;
+    up = up * camera->yScreenRange;
+    float rows[4][4], world[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    __builtin_memcpy(rows, &camera->mat, sizeof rows);
+    for (int lane = 0; lane < 3; ++lane) world[lane] = ((rows[0][lane] * depth + rows[1][lane] * across) + rows[2][lane] * up) + rows[3][lane];
+    Quad result;
+    __builtin_memcpy(&result, world, 16);
+    return result;
+}
+
+// VelBallistic (0x1D69F0, 160 bytes): the velocity that takes a thing from a position to a target in `time` seconds under a gravity along z: the
+// way across divided by the time, and along the up axis (0x2A2DC0) (dz - time * 0.5 * time * gravity.z) / time.
+Quad VelBallistic(Quad position, Quad target, Quad gravity, float time) {
+    float from[4], to[4], pull[4], velocity[4];
+    __builtin_memcpy(from, &position, 16);
+    __builtin_memcpy(to, &target, 16);
+    __builtin_memcpy(pull, &gravity, 16);
+    const float inverse = 1.0f / time;
+    for (int lane = 0; lane < 4; ++lane) velocity[lane] = (to[lane] - from[lane]) * inverse;
+    velocity[2] = ((to[2] - from[2]) - time * 0.5f * time * pull[2]) / time;
+    Quad result;
+    __builtin_memcpy(&result, velocity, 16);
+    return result;
+}
+
+// ExtendSoBounds (0x1F5480, 144 bytes): widens the box of an object's record by a sphere, and the record's own sphere (about its fixed centre) to
+// reach the new sphere's centre. The corners keep their fourth lanes.
+void ExtendSoBounds(SO* object, Quad centre, float radius) {
+    float place[4], middle[4];
+    __builtin_memcpy(place, &centre, 16);
+    OXA* bounds = object->poxa;
+    for (int lane = 0; lane < 3; ++lane) {
+        if (place[lane] - radius < bounds->aMin[lane]) bounds->aMin[lane] = place[lane] - radius;
+        if (place[lane] + radius > bounds->aMax[lane]) bounds->aMax[lane] = place[lane] + radius;
+    }
+    __builtin_memcpy(middle, &bounds->posCenter, 16);
+    const float dx = place[0] - middle[0], dy = place[1] - middle[1], dz = place[2] - middle[2];
+    const float distance = std::sqrt((dx * dx + dy * dy) + dz * dz);
+    if (bounds->sRadius < distance) bounds->sRadius = distance;
+}
+}

@@ -19,15 +19,17 @@ import stage_sly2  # noqa: E402
 
 PROGRAM = r"""
 #include "vu0_services.cpp"
+#include "microprograms.h"
+#include <initializer_list>
 #include <stdio.h>
 #include <math.h>
 extern "C" int strcmp(const char*, const char*);
 
 SW g_sw;
 LM g_2bbb60;
-extern "C" void func_0022FA20(ALO*) {}  // the game's C, outside this program
 extern "C" float GLimitLm__FP2LMf(LM*, float value) { return value; }
-extern "C" void ConvertHsvToRgb__FP6VECTORT0(VECTOR* hsv, VECTOR* rgb) { rgb->x = rgb->y = rgb->z = hsv->z; }
+extern "C" void func_0022FA20(SO*) {}  // the game's C, outside this program
+void ConvertHsvToRgb(VECTOR* hsv, VECTOR* rgb) { rgb->x = rgb->y = rgb->z = hsv->z; }
 
 typedef float Matrix[12];  // three rows of four
 
@@ -160,6 +162,67 @@ int main(int, char** arguments) {
         __builtin_memcpy(lanes, &position, 16);
         printf("middle %.3f %.3f\n", lanes[0], lanes[1]);  // (p0 + p1) / 2 + T (m0 - m1) / 8
     }
+    if (!strcmp(name, "ballistic")) {
+        const float from[4] = {0, 0, 10, 0}, to[4] = {4, 6, 10, 0}, gravity[4] = {0, 0, -10, 0};
+        Quad a, b, c;
+        __builtin_memcpy(&a, from, 16); __builtin_memcpy(&b, to, 16); __builtin_memcpy(&c, gravity, 16);
+        Quad velocity = VelBallistic(a, b, c, 2.0f);
+        float lanes[4];
+        __builtin_memcpy(lanes, &velocity, 16);  // back at the same height after 2 seconds of falling at 10
+        printf("%.3f %.3f %.3f\n", lanes[0], lanes[1], lanes[2]);
+    }
+    if (!strcmp(name, "face_under_point")) {  // one line, x = 5: behind it face 1, inside the graph; in front of it face 2, outside
+        CGF faces[3];
+        CGE node = {1.0f, 0.0f, 5.0f, {CGE_LEAF | CGE_LEAF_INSIDE | 1, CGE_LEAF | 2}};
+        CG graph = {};
+        graph.acgf = faces;
+        graph.ccge = 1;
+        graph.acge = &node;
+        const float left[4] = {4, 0, 0, 0}, right[4] = {6, 0, 0, 0};
+        Quad behind, front;
+        __builtin_memcpy(&behind, left, 16); __builtin_memcpy(&front, right, 16);
+        printf("%d %d %d\n", (int)(PcgtPointInCgQuick(&graph, behind, 0) - faces), PcgtPointInCgQuick(&graph, front, 0) == nullptr,
+               (int)(PcgtPointInCgQuick(&graph, front, CG_ALL_LEAVES) - faces));
+    }
+    if (!strcmp(name, "bounds")) {
+        alignas(16) char storage[sizeof(SO)] = {};
+        OXA record = {};
+        SO* object = reinterpret_cast<SO*>(storage);
+        object->poxa = &record;
+        const float place[4] = {3, 4, 0, 0};
+        Quad centre;
+        __builtin_memcpy(&centre, place, 16);
+        ExtendSoBounds(object, centre, 1.0f);
+        printf("%.1f %.1f %.1f %.1f radius %.1f\n", record.aMin[0], record.aMin[2], record.aMax[0], record.aMax[1], record.sRadius);
+    }
+    if (!strcmp(name, "cull")) {
+        const float planes[3][4] = {{1, -1, 0, 0}, {0, 0, 1, -1}, {0, 0, 0, 0}}, eye[4] = {0, 0, 0, 1};
+        QW normals[3], camera, inside, faded, outside;
+        for (int axis = 0; axis < 3; ++axis) __builtin_memcpy(&normals[axis], planes[axis], 16);
+        const float in[4] = {0, 0, 5, 1}, far_[4] = {0, 0, 800, 1}, out[4] = {9, 0, 0, 1};  // planes x and y through the eye, a sphere of radius 2
+        __builtin_memcpy(&camera, eye, 16); __builtin_memcpy(&inside, in, 16); __builtin_memcpy(&faded, far_, 16); __builtin_memcpy(&outside, out, 16);
+        float seen[4];
+        int count = 0;
+        for (QW centre : {inside, faded, outside}) {
+            StartCullOrdered(1.0f, 2.0f, centre, 1000.0f, normals[0], normals[1], normals[2], camera);
+            seen[count++] = CullVisible();
+        }
+        printf("%.4f %.4f %.4f\n", seen[0], seen[1], seen[2]);  // (1000^2 - 800^2) / (1000^2 - 600^2)
+    }
+    if (!strcmp(name, "plane")) {
+        QW rows[3], normal, point;
+        for (int row = 0; row < 3; ++row) __builtin_memcpy(&rows[row], kRotation + row * 4, 16);
+        const float up[4] = {0, 0, 2, 0}, place[4] = {1, 2, 3, 1};
+        __builtin_memcpy(&normal, up, 16); __builtin_memcpy(&point, place, 16);
+        LoadPlaneMatrix(rows[0], rows[1], rows[2]);
+        LoadPlaneNormal(normal);
+        LoadPlanePoint(point);
+        StartPlane();
+        float lanes[4];
+        QW plane = FinishPlane();
+        __builtin_memcpy(lanes, &plane, 16);
+        printf("%.2f %.2f %.2f distance %.2f\n", lanes[0], lanes[1], lanes[2], lanes[3]);
+    }
     return 0;
 }
 """
@@ -176,6 +239,11 @@ EXPECTED = {
     "transposed": ["identity 0.0000 x 0.0000 y 0.0000"],
     "normalize": ["orthonormal 0.0000 first 0.0000", "scaled 0.0000"],
     "bezier": ["start 0.000 0.000 w 1.0 velocity 1.000 0.000", "end 4.000 2.000 velocity 0.000 1.000", "middle 2.250 0.750"],
+    "ballistic": ["2.000 3.000 10.000"],
+    "face_under_point": ["1 1 2"],
+    "bounds": ["0.0 -1.0 4.0 5.0 radius 5.0"],
+    "cull": ["1.0000 0.5625 0.0000"],
+    "plane": ["0.48 0.64 0.60 distance 3.56"],
 }
 
 

@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c0920/FPosFreeInPathzone.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void *PcgtPointInCgQuick(void *, QW);
+=======
+extern "C" void *PcgtPointInCgQuick(void *, QW, int);
+>>>>>>> new
+<<<<<<< old
+    if (!PcgtPointInCgQuick(&zone->cg, pos))
+=======
+    if (!PcgtPointInCgQuick(&zone->cg, pos, unused))
+>>>>>>> new

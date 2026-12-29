@@ -106,8 +106,8 @@ HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
 HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h", "sly2_host_ee.h",
                      "sly2_host_diranim.h")
 INCLUDE_ASM_HEADER = "include/include_asm.h"
-# headers the port replaces whole: the decompilation's inline assembly and its INCLUDE_ASM marker
-REPLACED_HEADERS = (INCLUDE_ASM_HEADER,)
+# headers the port replaces whole: the decompilation's inline assembly, its INCLUDE_ASM marker and its VU0 microprogram helpers
+REPLACED_HEADERS = (INCLUDE_ASM_HEADER, "include/microprograms.h")
 LIBC_DECLARATIONS = {"fabsf": "float fabsf(float);", "strcpy": "char *strcpy(char *, const char *);"}
 # a line shaped like a declaration of NAME (type words, stars, the name, an opening parenthesis), not a call or a return
 DECLARATION = (r"^[ \t]*(?:extern\s+(?:\"C\"\s+)?)?(?:static\s+)?(?!return\b|else\b|if\b|while\b|do\b|case\b|goto\b)"
@@ -2468,7 +2468,7 @@ LIST_ENTRY_AS_WORD = re.compile(r"(\bvoid (?:Append|Remove)DlEntry\w*\(s32 \*, )
 def widen_pointer_words(staged_root):
     """Widen the parameters, results and variables that hold addresses in 32-bit words (pointer_words.py); the number of words widened."""
     sources = {path: path.read_text() for path in sorted((staged_root / "src").rglob("*.c*")) if path.parent.name != "data"}
-    helpers = {Path(name).name for name in (*HOST_HELPER_FILES, INCLUDE_ASM_HEADER)}
+    helpers = {Path(name).name for name in (*HOST_HELPER_FILES, *REPLACED_HEADERS)}
     headers = {path: path.read_text() for path in sorted((staged_root / "include").glob("*.h")) if path.name not in helpers}
     changed, words = pointer_words.widen_tree(sources, headers)
     for path, text in changed.items():
