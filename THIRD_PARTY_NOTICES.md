@@ -45,3 +45,7 @@ adaptation plan are in
 [`docs/port/SLY1_NX_REFERENCE.md`](docs/port/SLY1_NX_REFERENCE.md). Add each
 adapted code module here with its source path, revision and changes when code
 is imported; retain its original SPDX notice.
+
+| File here | From | Changes |
+| --- | --- | --- |
+| `port/sly2/host/sound_mixer.cpp` | `port/audio/audio.cpp` at `3e882f249ab5e4684f98a7e5284eb64674210f03` | the volume envelope, the ADPCM decoder, a tone's rate, the pan, the levels of the mix and the steps of a bank's sound; rewritten for Sly 2's bank layout, streams and commands |

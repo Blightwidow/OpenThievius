@@ -90,7 +90,7 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            ("_ZN4VIFS16AddVifUnpackRefsE3UPKiPviPPS1_", "_ZN11VIFS_22701016AddVifUnpackRefsE3UPKiPviPPS1_"))
 
 HOST_MODULE_NAMES = ("heap", "gs_services", "sdk_services", "varargs", "display_driver", "gifs_virtual", "ps2_float_c", "cd_services", "disc_data",
-                     "memcard_services", "pad_services", "pad_source", "sound_services", "backfills", "by_value_services", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "so_services", "jt_services", "step_services", "emitmesh_services", "aseg_services", "member_services")
+                     "memcard_services", "pad_services", "pad_source", "sound_services", "sound_mixer", "backfills", "by_value_services", "constructor_list", "call_trace", "movie_services", "world_services", "camera_services", "window_services", "difficulty_services", "vtable_services", "vu0_services", "stream_services", "sound_members", "option_services", "emitter_members", "segment_services", "glob_services", "geom_services", "so_services", "jt_services", "step_services", "emitmesh_services", "aseg_services", "member_services")
 
 
 # the load request's read buffer and the two buffers retail names inside it (stream_services.cpp)
@@ -117,7 +117,7 @@ def build(out, explored=()):
     out.mkdir(parents=True)
     (out / BUILD_MARKER).write_text("a build directory of build_sly2.py: it may be emptied by the next build\n")
     modules = (host_build.HOST_MODULES + tuple((name, host_build.HOST) for name in HOST_MODULE_NAMES)
-               + (("disc_reader", host_build.RUNTIME), ("pad", ROOT / "port" / "platform")))
+               + (("disc_reader", host_build.RUNTIME), ("pad", ROOT / "port" / "platform"), ("audio", ROOT / "port" / "platform")))
     program = host_build.GS_DATA_ALIASES + PROGRAM.read_text() + "".join('extern "C" void %s() {}\n' % name for name in explored)
     return host_build.build_program(program, out, "sly2", units="all", tables=(), host_modules=modules, stubs=True,
                                       defined_by_program=tuple(host_build.HEAP_DEFINES) + STREAM_DEFINES + tuple(explored), allow_failed=True,

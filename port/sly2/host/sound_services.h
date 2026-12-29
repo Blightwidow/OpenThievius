@@ -5,13 +5,13 @@
    game's own thin wrappers (snd_PlaySoundVolPanPMPB, snd_SetMasterVolume, ...), which only pack their arguments into a
    command: staging leaves the transport units out (port/tools/stage_sly2.py) and this file defines their symbols.
 
-   The model is a sound module that makes no sound: every command is executed at once. Results are the ones the game
-   uses: a play command gives a new nonzero sound handle and a sound has already finished when it is asked about
-   (snd_SoundIsStillPlaying_CB reports 0, so nothing in the game waits for a line that nobody hears), a bank load gives a
-   new nonzero bank number (0 means it failed), the master volume reads back what was set (0x400 at the start). A command
-   with a callback has it called, with the command's result, by the next snd_FlushSoundCommands, as the game's update loop
-   expects. The port observes every command through sly2_host_sound_set_observer, which is where a mixer connects
-   (platform/audio) once there is one. C and C++. */
+   Every command is executed at once. What it plays is up to a player (sly2_host_sound_set_player; the program connects sound_mixer.h):
+   it gets every command and gives the handles of banks, streams and sounds. Without a player the module makes no sound: a
+   sound or a stream does not start (0), a sound has already finished when it is asked about (snd_SoundIsStillPlaying_CB
+   reports 0, so nothing in the game waits for a line that nobody hears), and a bank load gives a new nonzero bank number (0
+   means it failed). The master volume reads back what was set (0x400 at the start). A command with a callback has it called,
+   with the command's result, by the next snd_FlushSoundCommands, as the game's update loop expects. An observer sees every
+   command and its result, and SLY2_TRACE_SOUND=1 prints them. C and C++. */
 #ifndef SLY2_HOST_SOUND_SERVICES_H
 #define SLY2_HOST_SOUND_SERVICES_H
 
@@ -24,6 +24,8 @@ extern "C" {
 /* the port's controls */
 typedef void (*Sly2SoundObserver)(void *context, int command, const void *payload, int size, int result);
 void sly2_host_sound_set_observer(Sly2SoundObserver observer, void *context);
+typedef int (*Sly2SoundPlayer)(void *context, int command, const void *payload, int size);
+void sly2_host_sound_set_player(Sly2SoundPlayer player, void *context);
 void sly2_host_sound_reset(void); /* as before snd_StartSoundSystem: no banks, no sounds, no callbacks pending */
 unsigned sly2_host_sound_flags(void);       /* what snd_StartSoundSystem was given */
 int sly2_host_sound_master_volume(int group);

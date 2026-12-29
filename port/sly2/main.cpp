@@ -4,12 +4,12 @@
 //
 //     sly2 [--disc IMAGE] [--show] [--seconds N] [--screenshot FILE.ppm]
 //
-// --disc (or SLY2_DISC) is the retail disc image the game's loader reads; --show (or SLY2_SHOW) opens a visible window; --seconds
-// stops the program after N seconds (the default is to run until the game ends); --screenshot writes the last frame that drew
-// anything (a binary PPM) each second
-// (the program may die of a crash, which skips the end). tools/build_sly2.py builds this file with every
-// staged unit of sly2-decomp (it puts the double-buffer data aliases of tests/sly2_window_build.py in front of it). The game
-// defines printf, so this file writes its own messages with write.
+// --disc (or SLY2_DISC) is the retail disc image the game's loader reads; --show (or SLY2_SHOW) opens a visible window and plays
+// the sound (SLY2_SPEAKERS plays it without a window); SLY2_AUDIO_FILE names a WAV file that gets the sound while the program
+// runs; --seconds stops the program after N seconds (the default is to run until the game ends); --screenshot writes the last
+// frame that drew anything (a binary PPM) each second (the program may die of a crash, which skips the end).
+// tools/build_sly2.py builds this file with every staged unit of sly2-decomp (it puts the double-buffer data aliases of
+// tests/sly2_window_build.py in front of it). The game defines printf, so this file writes its own messages with write.
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,10 +19,13 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 #include <thread>
+
+#include <SDL3/SDL.h>
 
 #include "call_trace.h"
 #include "cd_services.h"
@@ -34,8 +37,11 @@
 #include "kernel.h"
 #include "mmio.h"
 #include "openrac/native_gs.h"
+#include "platform/audio.h"
 #include "renderer/renderer.h"
 #include "sly2_host_mmio.h"
+#include "sound_mixer.h"
+#include "sound_services.h"
 
 // the Sly 1 hooks the texture pool offers (live image records) and the adapter sdl_renderer.cpp gives for a multisampled target:
 // stand-ins that say there is nothing
@@ -95,6 +101,25 @@ int main(int argument_count, char **arguments) {
     sly2_host_mmio_start();
     if (disc) say("disc %s: %lld\n", disc, sly2_host_cd_open(disc));
     if (disc) say("globals filled from the disc%s: %lld\n", "", sly2_host_load_disc_data());
+    static sly2::host::SoundMixer mixer([](uint32_t first, uint32_t count, void *buffer) {
+        return sly2_host_cd_read_sectors(first, count, buffer) != 0;
+    });
+    sly2_host_sound_set_player([](void *context, int command, const void *payload, int size) {
+        return static_cast<sly2::host::SoundMixer *>(context)->command(command, payload, size);
+    }, &mixer);
+    std::string audio_error;
+    std::unique_ptr<openrac::platform::AudioOutput> speakers;
+    if (show || getenv("SLY2_SPEAKERS")) {
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO)) speakers = openrac::platform::AudioOutput::open(audio_error);
+        if (!speakers) say("no sound output: %s%lld\n", audio_error.c_str(), 0);
+    }
+    openrac::platform::AudioOutput *output = speakers.get();
+    sly2::host::SoundMixer::Sink sink;
+    if (output) sink = [output](const int16_t *samples, int frames) {
+        // the mixer's clock and the device's drift apart: what is more than a tenth of a second ahead is left out
+        if (output->queued_frames() < sly2::host::SoundMixer::kRate / 10) output->queue({samples, static_cast<size_t>(frames) * 2});
+    };
+    if (!mixer.start(getenv("SLY2_AUDIO_FILE"), sink)) say("the sound file cannot be written%s%lld\n", "", 0);
     std::string error;
     sly2::host::DisplayWindowConfig config;
     config.hidden = !show;

@@ -508,7 +508,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
             [*COMPILE_HOST, "-c", *include, str(shaders / "renderer_shaders.cpp"), "-o", str(build / "shaders.o")]]
     names = ["aliases.o", "program.o", "shaders.o"]
     for name, path in host_modules:
-        optimize = ["-O2"] if name in ("vif1", "vu1", "software_gs") else []  # unoptimized they do not keep up with the frames
+        optimize = ["-O2"] if name in ("vif1", "vu1", "software_gs", "sound_mixer") else []  # unoptimized they do not keep up with the frames
         jobs.append([*COMPILE_HOST, *optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
     for source_file in RENDERER_SOURCES:

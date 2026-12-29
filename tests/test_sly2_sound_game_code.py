@@ -110,7 +110,7 @@ EXPECTED = {
                "3b/24/10=1 3b/24/11=2 15/4/7=0 13/4/8=0 14/4/9=0 16/4/2=0 17/4/2=0 18/0/-1=0 22/16/1=0 ", "flags 2"],
     "callback": ["pending 1, not called yet", "polled 0 argument 77", "flush 1", "flush again 0", "flags 2"],
     "movie_and_banks": ["bank 1 loaded 1", "unloaded, loaded 0",
-                        "3e/20/1=0 3d/0/-1=0 3c/0/-1=0 8/0/-1=0 3/8/0=0 6/4/1=0 ", "cd idle 0", "flags 2"],
+                        "3e/20/1=0 3d/0/-1=0 3c/0/-1=0 8/0/-1=0 3/8/100=0 6/4/1=0 ", "cd idle 0", "flags 2"],
 }
 
 

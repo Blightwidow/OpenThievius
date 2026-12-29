@@ -3,10 +3,13 @@
 
 #include "sound_services.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <map>
 #include <mutex>
+#include <string>
 
 extern "C" int sceCdSync(int mode);
 
@@ -23,7 +26,10 @@ enum Command {
     kSetPlaybackMode = 11,
     kStopSound = 0x15,
 };
+constexpr int kDoesSoundLoop = 0x1A;
 constexpr int kPlaySoundVolPanPmpb = 0x3B;
+constexpr int kExtension = 0x4C;
+constexpr int kPlaySound = 0x5C;
 constexpr int kStreamSafeCheckCdIdle = 0x36;
 constexpr int kSoundIsStillPlaying = 0x19;
 constexpr int kExternalCommand = 0x68;
@@ -39,6 +45,8 @@ struct PendingCallback {
 std::recursive_mutex g_mutex;
 Sly2SoundObserver g_observer = nullptr;
 void* g_observer_context = nullptr;
+Sly2SoundPlayer g_player = nullptr;
+void* g_player_context = nullptr;
 unsigned g_flags = 0;
 std::map<int, int> g_master_volume;
 int g_playback_mode = 0;
@@ -57,9 +65,29 @@ int ReadInt(const void* payload, int size, int index) {
     return value;
 }
 
+// SLY2_TRACE_SOUND=1: every command that is not the same as the one before of its number, with its words and its result
+void Trace(int command, const void* payload, int size, int result) {
+    static const bool enabled = std::getenv("SLY2_TRACE_SOUND") != nullptr;
+    if (!enabled) {
+        return;
+    }
+    char line[400];
+    int length = std::snprintf(line, sizeof line, "sound %02x ->%x:", command, result);
+    for (int index = 0; index < size / 4 && index < 24; ++index) {
+        length += std::snprintf(line + length, sizeof line - length, " %x", ReadInt(payload, size, index));
+    }
+    static std::map<int, std::string> last;
+    if (last[command] == line) {
+        return;
+    }
+    last[command] = line;
+    std::fprintf(stderr, "%s\n", line);
+}
+
 int Execute(int command, const void* payload, int size) {
     ++g_commands;
     int result = 0;
+    const int played = g_player != nullptr ? g_player(g_player_context, command, payload, size) : 0;
     switch (command) {
         case kSetMasterVolume:
             g_master_volume[ReadInt(payload, size, 0)] = ReadInt(payload, size, 1);
@@ -79,11 +107,22 @@ int Execute(int command, const void* payload, int size) {
         case kBankUnload:
             g_banks.erase(ReadInt(payload, size, 0));
             break;
+        case kPlaySound:
+            result = played;
+            g_sounds_started += played != 0;
+            break;
+        case kBankLoad:
         case kSoundIsStillPlaying:
+        case kDoesSoundLoop:
+        case kExtension:
+        case kExternalCommand:
+            result = played;
+            break;
         case kStreamSafeCheckCdIdle:
         default:
             break;
     }
+    Trace(command, payload, size, result);
     if (g_observer != nullptr) {
         g_observer(g_observer_context, command, payload, size, result);
     }
@@ -98,6 +137,12 @@ void sly2_host_sound_set_observer(Sly2SoundObserver observer, void* context) {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
     g_observer = observer;
     g_observer_context = context;
+}
+
+void sly2_host_sound_set_player(Sly2SoundPlayer player, void* context) {
+    std::lock_guard<std::recursive_mutex> lock(g_mutex);
+    g_player = player;
+    g_player_context = context;
 }
 
 void sly2_host_sound_reset(void) {
@@ -157,24 +202,25 @@ int snd_GotReturns__Fv(void) { return 1; }
 
 void snd_PostMessage__Fv(void) { snd_FlushSoundCommands(); }
 
-int snd_BankLoadByLoc(int, int) {
+int snd_BankLoadByLoc(int location, int second) {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
-    int block[2] = {0, 0};
-    const int bank = g_next_bank++;
-    g_banks[bank] = true;
-    Execute(kBankLoad, block, sizeof block);
+    int block[2] = {location, second};
+    const int loaded = Execute(kBankLoad, block, sizeof block);
+    const int bank = g_player != nullptr ? loaded : g_next_bank++;
+    if (bank != 0) {
+        g_banks[bank] = true;
+    }
     return bank;
 }
 
 int snd_SendIOPCommandAndWait(int command, int size, void* payload) {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
-    // the external command (0x68) carries a 12-byte header and then its own bytes: nothing here interprets them
-    return Execute(command, payload, command == kExternalCommand ? 0xC : (size > kMaximumPayload ? kMaximumPayload : size));
+    return Execute(command, payload, (size > kMaximumPayload ? kMaximumPayload : size));
 }
 
 int snd_SendIOPCommandNoWait__FiiPcPFiUl_vUl(int command, int size, char* data, void (*callback)(int, uint64_t), uint64_t argument) {
     std::lock_guard<std::recursive_mutex> lock(g_mutex);
-    const int result = Execute(command, data, command == kExternalCommand ? 0xC : (size > kMaximumPayload ? kMaximumPayload : size));
+    const int result = Execute(command, data, (size > kMaximumPayload ? kMaximumPayload : size));
     if (callback != nullptr) {
         g_pending.push_back({callback, result, argument});
     }
