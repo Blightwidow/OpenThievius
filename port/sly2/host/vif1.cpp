@@ -18,6 +18,7 @@ enum Command : uint32_t {
     kStmask = 0x20, kStrow = 0x30, kStcol = 0x31, kMpg = 0x4A, kDirect = 0x50, kDirectHl = 0x51, kUnpack = 0x60,
 };
 
+constexpr uint32_t kInterruptBit = 0x80000000;
 uint32_t CommandOf(uint32_t code) { return (code >> 24) & 0x7F; }
 
 uint32_t CountOf(uint32_t code) {  // NUM, where 0 is 256
@@ -62,6 +63,7 @@ void Vif1::feed(const uint32_t *words, size_t count) {
         if (wanted_ == 0) {
             code(*words++);
             --count;
+            interrupt_when_done();
             continue;
         }
         if (direct_ && data_.empty()) {  // whole quadwords go straight on
@@ -71,6 +73,7 @@ void Vif1::feed(const uint32_t *words, size_t count) {
                 words += quadwords * 4;
                 count -= quadwords * 4;
                 wanted_ -= quadwords * 4;
+                interrupt_when_done();
                 continue;
             }
         }
@@ -88,7 +91,15 @@ void Vif1::feed(const uint32_t *words, size_t count) {
             finish();
             data_.clear();
         }
+        interrupt_when_done();
     }
+}
+
+// A code with its top bit set stops the VIF and raises its interrupt once the code is done; the handler ends the stall, so the stream goes on after it.
+void Vif1::interrupt_when_done() {
+    if (wanted_ != 0 || (code_ & kInterruptBit) == 0) return;
+    code_ &= ~kInterruptBit;
+    if (interrupt_ != nullptr) interrupt_();
 }
 
 void Vif1::code(uint32_t code) {
@@ -228,7 +239,7 @@ void Vif1::kick(void *context, uint32_t address) {
     const uint32_t quadwords = vu1_packet_quadwords(self.vu_, address);
     if (trace_vif()) {
         std::fprintf(stderr, "vu1 packet at %#x: %u quadwords\n", address, quadwords);
-        for (uint32_t index = 0; index < std::clamp(quadwords, 8u, 24u); ++index) {
+        for (uint32_t index = 0; index < std::clamp(quadwords, 8u, 400u); ++index) {
             const uint32_t *word = self.vu_.data[(address + index) & kDataMask];
             std::fprintf(stderr, "    %08x %08x %08x %08x\n", word[0], word[1], word[2], word[3]);
         }

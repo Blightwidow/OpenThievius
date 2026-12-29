@@ -58,6 +58,7 @@ typedef unsigned (*Sly2HostStackRegistrar)(const void *base, size_t size);
 void sly2_host_set_stack_registrar(Sly2HostStackRegistrar registrar);
 int sly2_host_adopt_main_thread(int priority); /* the calling thread becomes the main thread; fails once adopted */
 void sly2_host_raise_intc(int cause);          /* an INTC interrupt (cause 0..31) */
+void sly2_host_deliver_intc(int cause);        /* its handlers run now, in this thread: for a device that waits for them */
 void sly2_host_raise_dmac(int channel);        /* a DMAC interrupt (channel 0..31) */
 
 /* threads */
@@ -127,6 +128,7 @@ void func_00239A40(unsigned address, int value);
 /* the machine */
 uint64_t sly2_host_count_register(void); /* the CPU cycle counter, 294.912 MHz */
 void FlushCache(int mode);    /* the host has no caches to flush */
+void iFlushCache(int mode);   /* the same, from an interrupt handler */
 int GetMemorySize(void);
 
 /* the port's diagnostics: one line per guest thread (id, state, priority, entry, the semaphore it waits on and that semaphore's

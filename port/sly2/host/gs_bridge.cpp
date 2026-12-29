@@ -52,6 +52,9 @@ void RaiseFinishNow() {
     if ((sly2_host_mmio_read64(kGsImr) & 0x200) == 0) sly2_host_raise_intc(0);
 }
 
+// the VIF waits for this handler (it reads what VU1 left in its memory), so it runs now and not at the end of the transfer
+void RaiseVif1Interrupt() { sly2_host_deliver_intc(5); }
+
 void RaisePendingFinishes(void*) {
     while (g_finish_pending.load() > 0) {
         --g_finish_pending;
@@ -113,12 +116,14 @@ void sly2_host_gs_connect(void) {
     g_walk = GifWalk();
     g_finish_pending = 0;
     sly2_host_gif_set_transfer_end(RaisePendingFinishes, nullptr);
+    sly2_host_vif_set_interrupt(RaiseVif1Interrupt);
     sly2_host_gif_attach(Sink, nullptr);
 }
 
 void sly2_host_gs_disconnect(void) {
     sly2_host_gif_attach(nullptr, nullptr);
     sly2_host_gif_set_transfer_end(nullptr, nullptr);
+    sly2_host_vif_set_interrupt(nullptr);
 }
 
 void sly2_host_gs_set_renderer(Sly2GsRenderer renderer, void* context) {

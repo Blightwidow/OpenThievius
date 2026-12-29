@@ -557,6 +557,11 @@ int sly2_host_adopt_main_thread(int priority) {
 }
 
 void sly2_host_raise_intc(int cause) { raise(Domain::Intc, cause); }
+
+void sly2_host_deliver_intc(int cause) {
+    Lock lock(g_mutex);
+    if (cause >= 0 && cause < SLY2_HOST_CAUSES && (g_enabled[static_cast<int>(Domain::Intc)] & (1u << cause))) run_handlers(lock, Domain::Intc, cause);
+}
 void sly2_host_raise_dmac(int channel) { raise(Domain::Dmac, channel); }
 
 int func_002355E0(int thread, void* argument) { return StartThread(thread, argument); }
@@ -958,6 +963,7 @@ int EIntr(void) {
 }
 
 void FlushCache(int) {}
+void iFlushCache(int) {}
 
 int GetMemorySize(void) { return kMemorySize; }
 

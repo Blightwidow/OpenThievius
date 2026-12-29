@@ -25,6 +25,7 @@ public:
     Vif1 &operator=(const Vif1 &) = delete;
 
     void reset(GifSink sink, void *context);          // the registers and the stream; the memories keep what they hold
+    void set_interrupt(void (*interrupt)()) { interrupt_ = interrupt; }  // what a code with the interrupt bit calls, while the VIF waits
     void feed(const uint32_t *words, size_t count);  // a code's data may span several calls
 
     Vu1 &vu() { return vu_; }
@@ -35,6 +36,7 @@ public:
 private:
     void code(uint32_t code);
     void finish();
+    void interrupt_when_done();
     void unpack();
     void start_program(uint32_t address);
     static void kick(void *context, uint32_t address);
@@ -42,6 +44,7 @@ private:
     Vu1 vu_;
     GifSink sink_;
     void *context_;
+    void (*interrupt_)() = nullptr;
     uint32_t code_ = 0;              // the code whose data is being read
     size_t wanted_ = 0;              // its words still to come
     bool direct_ = false;            // and they go to the GIF

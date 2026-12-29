@@ -52,7 +52,11 @@ static void Upload(Vif1 &vif, const std::vector<uint32_t> &program, uint32_t add
 int main(int, char **argv) {
     const char *scenario = argv[1];
     static Vif1 vif(Sink, nullptr);
-    if (!strcmp(scenario, "formats")) {
+    if (!strcmp(scenario, "interrupt")) {  // the memory a handler sees is that of its own code, not of what follows
+        static Vif1 *seen = &vif;
+        vif.set_interrupt([] { printf("%x\n", seen->vu().data[0][0]); });
+        Feed(vif, {Code(0x60, 1, 0), 1, Code(0x90, 0, 0), Code(0x60, 1, 0), 2, Code(0xE0, 1, 0), 3, Code(0x60, 1, 0), 4});
+    } else if (!strcmp(scenario, "formats")) {
         Feed(vif, {Code(0x01, 0, 0x0101)});
         Feed(vif, {Code(0x6C, 1, 0), 1, 2, 3, 4});              // V4-32
         Feed(vif, {Code(0x60, 1, 1), 7});                       // S-32: every lane
@@ -157,6 +161,9 @@ class Vif1Tests(unittest.TestCase):
 
     def test_a_branch_runs_the_instruction_behind_it(self):
         self.assertEqual(self.output("loop"), ["5 5"])
+
+    def test_the_interrupt_bit_calls_the_handler_when_its_code_is_done(self):
+        self.assertEqual(self.output("interrupt"), ["1", "3"])
 
     def test_a_program_that_never_ends_is_stopped(self):
         self.assertEqual(self.output("endless"), ["failed 1"])

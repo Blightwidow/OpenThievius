@@ -121,6 +121,12 @@ sly2::host::Vif1& Vif() {
     return vif;
 }
 
+std::atomic<void (*)()> g_vif_interrupt{nullptr};
+
+void RaiseVifInterrupt() {
+    if (void (*const interrupt)() = g_vif_interrupt.load()) interrupt();
+}
+
 void ToVif(const void* data, uint32_t quadwords) { Vif().feed(static_cast<const uint32_t*>(data), size_t{quadwords} * 4); }
 
 void WalkChain(uint32_t first_tag, Delivery delivery_function = ToGifSink, bool tag_carries_codes = false) {
@@ -263,6 +269,10 @@ uint32_t sly2_host_dma_address(const void* pointer) {
 
 void* sly2_host_dma_pointer(uint32_t address) { return Resolve(address); }
 
+char* sly2_host_vu1_memory(void) { return reinterpret_cast<char*>(Vif().vu().data); }
+
+void sly2_host_vif_set_interrupt(void (*interrupt)(void)) { g_vif_interrupt = interrupt; }
+
 void sly2_host_gif_set_transfer_end(void (*done)(void*), void* context) {
     g_transfer_end = done;
     g_transfer_end_context = context;
@@ -273,6 +283,7 @@ void sly2_host_gif_attach(Sly2GifSink sink, void* context) {
     g_sink_context = context;
     sly2_host_dma_set_handler(2, sink != nullptr ? GifHandler : nullptr, nullptr);
     Vif().reset(VifToGif, nullptr);
+    Vif().set_interrupt(RaiseVifInterrupt);
     sly2_host_dma_set_handler(1, sink != nullptr ? VifHandler : nullptr, nullptr);
 }
 
