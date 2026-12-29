@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rodata/alarm-button_2a4e80.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern const struct {
+    unsigned int m0;
+    unsigned char m1[3];
+} D_002A4E80 = {
+    0xffff0000,
+    {16, 144, 20}
+};
+=======
+#include "pmf.h"
+
+/* host: a pointer to a member function (not virtual), whose last byte the split leaves to the next piece */
+extern "C" void func_00149010();
+extern const PMF D_002A4E80 = {0, -1, {func_00149010}};
+>>>>>>> new

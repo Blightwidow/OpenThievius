@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jump/StartupJmt__Fv.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "dl.h"
+extern "C" void InitDl__FP2DLi(DL *, int);
+=======
+#include "dl.h"
+#include "menu.h"
+extern "C" void InitDl__FP2DLi(DL *, int);
+>>>>>>> new
+<<<<<<< old
+    InitDl__FP2DLi(pdl, 0x14);
+=======
+    InitDl__FP2DLi(pdl, (int)__builtin_offsetof(MENU, dle));
+>>>>>>> new

@@ -1,0 +1,31 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/menu.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+#ifdef __cplusplus
+=======
+#include "types.h"
+#include "dl.h"
+#ifdef __cplusplus
+>>>>>>> new
+<<<<<<< old
+    /* 0x10 */ struct JOY *pjoy;  /* TitleMenu_Update, JobMenu_Update, ShopMenu_Update, MemcardMenu_Update read the controller here */
+    u8 unknown_0x14[0xC];
+    /* 0x20 */ s32 oid;           /* Menu_Construct sets -1, the constructors their own id; Menu_PostLoad finds the blot by it */
+=======
+    /* 0x10 */ struct JOY *pjoy;  /* TitleMenu_Update, JobMenu_Update, ShopMenu_Update, MemcardMenu_Update read the controller here */
+    struct DLE dle; /* host: the menu's links in the screen list (CGc), as wide as its pointers */
+    u8 unknown_0x1C[0x4];
+    /* 0x20 */ s32 oid;           /* Menu_Construct sets -1, the constructors their own id; Menu_PostLoad finds the blot by it */
+>>>>>>> new
+<<<<<<< old
+    /* 0x10 */ struct JOY *pjoy;
+    u8 unknown_0x14[0xC];
+    /* 0x20 */ s32 oid;
+=======
+    /* 0x10 */ struct JOY *pjoy;
+    struct DLE dle; /* host: the menu's links in the screen list (CGc), as wide as its pointers */
+    u8 unknown_0x1C[0x4];
+    /* 0x20 */ s32 oid;
+>>>>>>> new

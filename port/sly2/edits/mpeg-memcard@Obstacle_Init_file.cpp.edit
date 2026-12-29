@@ -49,3 +49,8 @@ extern "C" const int sly2_host_obstaclegroup_link = (int)__builtin_offsetof(OBST
 =======
             memset(pmat, 0, sizeof(fresh->matLocal));
 >>>>>>> new
+<<<<<<< old
+        obstacle = g_sw_dlObstacle;
+=======
+        obstacle = (sptr)((DL *)&g_sw_dlObstacle)->head;
+>>>>>>> new

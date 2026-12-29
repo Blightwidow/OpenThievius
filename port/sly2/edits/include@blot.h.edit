@@ -1,3 +1,8 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/blot.h (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+    u8 unknown_0xF4[0x4];
+=======
+    /* 0xF4 */ void *plo;               /* the world object the blot follows (fbsprite.h: SPRITEMOVIE::plo) */
+>>>>>>> new
