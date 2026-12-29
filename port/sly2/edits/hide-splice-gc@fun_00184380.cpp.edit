@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hide-splice-gc/fun_00184380.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    return FSoDescendsFrom(pattach, plift->field_0x180);
+=======
+    return FSoDescendsFrom(pattach, (__INTPTR_TYPE__)plift->field_0x180);
+>>>>>>> new

@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c3958/new_1c3958_1c3a88.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" {
+typedef struct Object1AC {
+=======
+extern "C" {
+long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+typedef struct Object1AC {
+>>>>>>> new
+<<<<<<< old
+    object->field_0x1AC = value == 0;
+=======
+    *(s32 *)((char *)object + sly2_host_option_offset((void *)object, 0x1AC)) = value == 0;
+>>>>>>> new

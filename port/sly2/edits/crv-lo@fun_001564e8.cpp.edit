@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of crv-lo/fun_001564e8.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "bytes8.h"
+struct CLoSub1564E8 {
+=======
+#include "bytes8.h"
+#include "lo.h"
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+struct CLoSub1564E8 {
+>>>>>>> new
+<<<<<<< old
+    plo->field_0x54 = D_002BDCD0;
+    plo->field_0x58 = D_002BDCD8;
+    plo->field_0x60 = 0.25f;
+    plo->flags |= 0x40;
+=======
+    *(float *)((char *)plo + sly2_host_option_offset((void *)plo, 0x54)) = D_002BDCD0;
+    *(BYTES8 *)((char *)plo + sly2_host_option_offset((void *)plo, 0x58)) = D_002BDCD8;
+    *(float *)((char *)plo + sly2_host_option_offset((void *)plo, 0x60)) = 0.25f;
+    ((LO *)plo)->pgrfentry = (GRFENTRY *)((sptr)((LO *)plo)->pgrfentry | 0x40); /* the flags while the low bit is set */
+>>>>>>> new

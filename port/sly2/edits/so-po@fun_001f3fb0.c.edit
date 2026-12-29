@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so-po/fun_001f3fb0.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+struct Source { u8 unknown_0x0[0x60]; int field60; };
+=======
+#include "types.h"
+long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+struct Source { u8 unknown_0x0[0x60]; int field60; };
+>>>>>>> new
+<<<<<<< old
+int func_001F3FB0(struct Source *source, float *matrix) {
+=======
+void *func_001F3FB0(struct Source *source, float *matrix) {
+>>>>>>> new
+<<<<<<< old
+    return source->field60;
+=======
+    return *(void * *)((char *)source + sly2_host_option_offset((void *)source, 0x60));
+>>>>>>> new

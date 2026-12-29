@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_00184238.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+// the object of a Splice member getter (the D_002D1EA8 table): its class is not known, only the float at 0x110 this one reads
+struct MEMBEROWNER {
+=======
+// the object of a Splice member getter (the D_002D1EA8 table): its class is not known, only the float at 0x110 this one reads
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+struct MEMBEROWNER {
+>>>>>>> new
+<<<<<<< old
+    *out -= self->offset - (D_002BF660 - 150.0f);
+=======
+    *out -= *(f32 *)((char *)self + sly2_host_option_offset((void *)self, 0x110)) - (D_002BF660 - 150.0f);
+>>>>>>> new

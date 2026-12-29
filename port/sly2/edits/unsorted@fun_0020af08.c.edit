@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_0020af08.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct Object { unsigned char unknown_0x0[0x68]; float radians; };
+=======
+long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+struct Object { unsigned char unknown_0x0[0x68]; float radians; };
+>>>>>>> new
+<<<<<<< old
+    object->radians = degrees * 0.017453294f;
+=======
+    *(float *)((char *)object + sly2_host_option_offset((void *)object, 0x68)) = degrees * 0.017453294f;
+>>>>>>> new

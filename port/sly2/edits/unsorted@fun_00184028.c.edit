@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_00184028.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+struct FLAGOWNER {
+=======
+#include "types.h"
+long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+struct FLAGOWNER {
+>>>>>>> new
+<<<<<<< old
+    owner->flags |= jt->field_0x1000;
+=======
+    *(s32 *)((char *)owner + sly2_host_option_offset((void *)owner, 0xFC)) |= *(s32 *)((char *)jt + sly2_host_option_offset((void *)jt, 0x1000));
+>>>>>>> new

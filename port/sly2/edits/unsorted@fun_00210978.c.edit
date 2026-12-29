@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_00210978.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+struct OBJECT3EA8 {
+=======
+#include "types.h"
+long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+struct OBJECT3EA8 {
+>>>>>>> new
+<<<<<<< old
+        object->field_0x3EA8 = value;
+=======
+        *(s32 *)((char *)object + sly2_host_option_offset((void *)object, 0x3EA8)) = value;
+>>>>>>> new

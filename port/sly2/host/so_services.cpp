@@ -25,6 +25,7 @@
 #include "gadgetobj.h"
 #include "bomb.h"
 #include "trap.h"
+#include <stddef.h>
 #include <stdio.h>
 
 extern "C" {
@@ -535,7 +536,7 @@ int FindStateByObjectId(const SM *machine, int oid) {
 }  // namespace
 
 extern "C" void CSm_LoadFromBrx(SM *machine, void *stream) {
-    InitDl__FP2DLi(&machine->dlsma, 0x14);
+    InitDl__FP2DLi(&machine->dlsma, static_cast<int>(offsetof(SMA, psmaNext)));
     PushBackMemoryMark();
     PLOARRAY loaded;
     LoadSwObjectsFromBrx(machine->psoParent, stream, &loaded);

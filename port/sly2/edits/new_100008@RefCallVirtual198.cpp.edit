@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_100008/RefCallVirtual198.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+
+struct VT198 { u8 unknown_0x0[0x198]; short delta; short index; void (*fn)(void *, int); };
+=======
+
+extern "C" void *const *sly2_host_retail_table(void *object);
+struct VT198 { u8 unknown_0x0[0x198]; short delta; short index; void (*fn)(void *, int); };
+>>>>>>> new
+<<<<<<< old
+    int arg0;
+=======
+    struct LO *arg0;
+>>>>>>> new
+<<<<<<< old
+    VT198 *vtable = object->vptr;
+    vtable->fn((char *)object + vtable->delta, arg0);
+=======
+    /* host: slot 51 of the class's retail table (an entry is two words there: delta, function) */
+    ((void (*)(void *, void *))sly2_host_retail_table(object)[2 * 51 + 1])(object, arg0);
+>>>>>>> new

@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_001c7b10.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+/* the object's class is not known: only the int at 0x244 this getter reads */
+struct INTHOLDER_1C7B10 {
+=======
+/* the object's class is not known: only the int at 0x244 this getter reads */
+long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+struct INTHOLDER_1C7B10 {
+>>>>>>> new
+<<<<<<< old
+int func_001C7B10(struct INTHOLDER_1C7B10 *self)
+=======
+void *func_001C7B10(struct INTHOLDER_1C7B10 *self)
+>>>>>>> new
+<<<<<<< old
+    return self->value;
+=======
+    return *(void * *)((char *)self + sly2_host_option_offset((void *)self, 0x244));
+>>>>>>> new

@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/dprize.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x164 */ s32 field_0x164;         /* SetDprizeDprizes hands it to PsmaApplySm as the animation's record */
+=======
+    /* 0x164 */ struct SM *field_0x164;         /* SetDprizeDprizes hands it to PsmaApplySm as the animation's record */
+>>>>>>> new

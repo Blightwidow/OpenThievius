@@ -74,10 +74,17 @@ struct TargetMapEntry {
 };
 extern const TargetMapEntry g_host_target_offsets[];
 
+// The host size of the annotated member the last translated offset names, 0 when it names none.
+static int g_translatedMemberSize = 0;
+
 static long TranslateOffset(const ClassOffsets* root, int retail, const void* key, const char* label) {
+    g_translatedMemberSize = 0;
     for (const ClassOffsets* cls = root; cls != nullptr; cls = cls->base)
         for (int index = 0; index < cls->count; ++index)
-            if (cls->entries[index].retail == retail) return cls->entries[index].host;
+            if (cls->entries[index].retail == retail) {
+                g_translatedMemberSize = cls->entries[index].size;
+                return cls->entries[index].host;
+            }
     // Inside a member that spans more than one word (a vector, an array, a list): its host size is not retail's, so only up to the next annotated member.
     for (const ClassOffsets* cls = root; cls != nullptr; cls = cls->base) {
         for (int index = 0; index < cls->count; ++index) {
@@ -149,6 +156,8 @@ extern "C" long sly2_host_option_offset_target(const void* eopid, unsigned grfop
     if ((grfopt & 0x2000) == 0) return sly2_host_option_offset(object, retail);
     const PMF* target = &peopid->pmfTarget;
     if (target->index != -1) return retail;
+    // A target that is an object of its own (the guard's aim, an object made for a sound) or the world: its class says more than what the function declares.
+    if (sly2_host_retail_table(object) != nullptr || object == (void*)g_sw) return sly2_host_option_offset(object, retail);
     for (const TargetMapEntry* map = g_host_target_offsets; map->function != nullptr || map->offsets != nullptr; ++map)
         if (map->function == target->pfn_or_delta2.pfn) return TranslateOffset(map->offsets, retail, (const void*)map->function, "target function");
     return retail;
@@ -276,6 +285,10 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
             *(unsigned *)pv = ReadBufferedU32(stream);
             break;
         case 2:
+            // The object found is stored as a pointer: a member the headers declare as a word would let it run over the next one.
+            if (g_translatedMemberSize != 0 && g_translatedMemberSize < (int)sizeof(void *))
+                fprintf(stderr, "sly2: option record %p stores an object in a member of %d bytes at retail offset 0x%x\n", (void *)peopid,
+                        g_translatedMemberSize, (unsigned)peopid->set.ibSet);
             if (grfopt & 0x80) {
                 int oid = ReadBufferedS32(stream);
                 OPTSET *poptset = PoptsetAllocSw((SW *)g_sw);

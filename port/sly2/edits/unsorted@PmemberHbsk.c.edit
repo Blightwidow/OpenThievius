@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/PmemberHbsk.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 PmemberHbsk(s32 arg0) {
+    return arg0 + 0x150;
+=======
+/* host: where the class of the object keeps its MEMBER, by the offset tables (option_services.cpp) */
+long sly2_host_option_offset(void *object, int retail);
+struct MEMBER *PmemberHbsk(void *arg0) {
+    return (struct MEMBER *)((char *)arg0 + sly2_host_option_offset(arg0, 0x150));
+>>>>>>> new

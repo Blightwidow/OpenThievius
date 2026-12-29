@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c3df8/SetDprizeDprizes.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+SMA *PsmaApplySm(int, void *, int, int);
+=======
+SMA *PsmaApplySm(struct SM *, void *, int, int);
+>>>>>>> new
