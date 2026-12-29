@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_160260/LoadXfMirrors_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        req.cb = 0x10;
+=======
+        req.cb = sizeof(XFMIRROR);
+>>>>>>> new

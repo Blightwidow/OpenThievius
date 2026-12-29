@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sdk/HashTable_Insert.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    HASHENTRY *entry = (HASHENTRY *)alloc->Alloc(0x10, 3);
+    memset(entry, 0, 0x10);
+=======
+    HASHENTRY *entry = (HASHENTRY *)alloc->Alloc(sizeof(HASHENTRY), 3);
+    memset(entry, 0, sizeof(HASHENTRY));
+>>>>>>> new

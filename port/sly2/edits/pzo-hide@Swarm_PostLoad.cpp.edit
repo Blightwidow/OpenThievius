@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of pzo-hide/Swarm_PostLoad.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+                request.cb = 0x70;
+=======
+                request.cb = sizeof(SWARMRIDER);
+>>>>>>> new
