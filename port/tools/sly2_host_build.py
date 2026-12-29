@@ -242,6 +242,37 @@ def size_stand_ins(stubs_path, addresses):
     return grown
 
 
+ADDRESS_NAME = re.compile(r"(?:B|D|RO)_[0-9A-Z_]*")
+
+
+def merge_stand_ins(stubs_path, addresses, defined):
+    """The decompilation reads some globals under two names (g_cshd is D_003DCFE8 to FillShaders). Two stand-ins would be two objects, and what one
+    file writes the other never sees: takes all but one out of the stubs file. A name in `defined` (what the objects define) is the one kept, then
+    a real name before one made from the address. Returns the (name, kept name) pairs, aliases for the link."""
+    text = Path(stubs_path).read_text()
+    stand_ins = set(re.findall(r"^unsigned char (\w+)\[", text, re.MULTILINE))
+    names = {}
+    for name in stand_ins | set(defined):
+        address = retail_address(name, addresses)
+        if address:
+            names.setdefault(address, []).append(name)
+    pairs = []
+    for same in names.values():
+        kept = min(same, key=lambda name: (name not in defined, bool(ADDRESS_NAME.fullmatch(name)), name))
+        pairs += [(name, kept) for name in same if name != kept and name in stand_ins and name not in defined]
+    merged = {name for name, _ in pairs}
+    lines = [line for line in text.splitlines() if not ((match := re.match(r"unsigned char (\w+)\[", line)) and match[1] in merged)]
+    Path(stubs_path).write_text("\n".join(lines) + "\n")
+    return sorted(pairs)
+
+
+def link_aliases(pairs):
+    """The linker's arguments that make each name another name of its target."""
+    if sys.platform == "darwin":
+        return ["-Wl,-alias,_%s,_%s" % (target, name) for name, target in pairs]
+    return ["-Wl,--defsym=%s=%s" % (name, target) for name, target in pairs]
+
+
 def world_member_aliases(source, staged, build, names=()):
     """The world's globals that retail names by address (g_sw_dlObstacle is the world's obstacle list, config/us/aliased_globals.tsv) as aliases of the host
     world's members: a retail offset into the world is not a host offset (its members are pointer-wide), so each alias is the member that sw.h
@@ -430,6 +461,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     (build / "aliases.c").write_text("\n".join(kept) + "\n")
     done = subprocess.run(["clang", "-c", "-w", "-x", "c", str(build / "aliases.c"), "-o", str(build / "aliases.o")], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[:2000]
+    merged = []
     if stubs:
         result["missing"] = [row for row in result["missing"]
                              if not row["symbol"].startswith("sly2_host_") and row["symbol"] not in host_defined]
@@ -439,6 +471,9 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
             for target in sorted({target for _, target in data_aliases} - stubbed):
                 handle.write("unsigned char %s[0x1000] __attribute__((weak, aligned(16)));\n" % target)
         addresses = retail_addresses(source)
+        object_names = set().union(*defined_names(sorted(str(path) for path in (build / "objects").rglob("*.o"))))
+        aliased = {name for name, _ in aliases}  # defined in aliases.c already
+        merged = [pair for pair in merge_stand_ins(build / "stubs.c", addresses, object_names) if pair[0] not in aliased]
         size_stand_ins(build / "stubs.c", addresses)
         if sys.platform == "darwin":
             place_world_aliases(build / "stubs.c", sw_pairs, sw_size)
@@ -453,7 +488,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
         objects = without_host_replaced(objects, build, staged, host_defined)
         objects = rename_duplicates(objects, build, staged)
     binary = build / executable
-    done = subprocess.run(["clang++", *objects, *(str(build / name) for name in names), *sdl3_flags()[1], "-o", str(binary)],
+    done = subprocess.run(["clang++", *link_aliases(merged), *objects, *(str(build / name) for name in names), *sdl3_flags()[1], "-o", str(binary)],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr[:3000]
     return binary
