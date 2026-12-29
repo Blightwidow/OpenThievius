@@ -2422,6 +2422,7 @@ CLASS_OFFSETS_FILE = "data/host_class_offsets.cpp"
 CLASS_OFFSET_STRUCT = re.compile(r"^struct (\w+)(?:\s*:\s*(?:public\s+)?(\w+))?\s*\{", re.MULTILINE)
 CLASS_OFFSET_MEMBER = re.compile(r"^\s+/\*\s*(0x[0-9A-Fa-f]+)\s*\*/\s+[A-Za-z_][\w \*&:<>,]*?[\s\*&](?!packed\b)(\w+)(?:\[[^\]]*\])*(?:\s*__attribute__\(\([^()]*(?:\([^()]*\))?\)\))?\s*;",
                                  re.MULTILINE)
+POINTER_ARRAY_MEMBER = re.compile(r"\*\s*\w+\[(\d+|0x[0-9A-Fa-f]+)\]\s*;")
 CLASS_OFFSET_TABLE = re.compile(r"^void \*(%s)\[(\d+)\] = \{(.*)\};" % VTABLE_NAME, re.MULTILINE)
 CLASS_OFFSET_SLOTS = (7, 14, 15)
 CLASS_CONSTRUCTOR_METHOD = 6  # slot 7 of a table, counted from its first method (slot 1)
@@ -2608,7 +2609,11 @@ def annotated_structs(text):
             if member.group(2) in seen or "(" in member.group(0).split("__attribute__")[0]:  # a function
                 continue
             seen.add(member.group(2))
-            members.append((int(member.group(1), 16), member.group(2)))
+            retail = int(member.group(1), 16)
+            members.append((retail, member.group(2)))
+            array = POINTER_ARRAY_MEMBER.search(member.group(0))
+            if array:  # an element is 4 bytes in retail and 8 on a host: each needs an entry of its own
+                members += [(retail + 4 * index, "%s[%d]" % (member.group(2), index)) for index in range(1, int(array.group(1), 0))]
         if members or match.group(2):  # a class that adds no field still leads to its base's
             blocks.append((match.group(1), match.group(2), members))
     return blocks
