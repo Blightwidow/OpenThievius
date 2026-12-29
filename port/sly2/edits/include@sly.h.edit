@@ -1,3 +1,17 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/sly.h (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+    /* 0x1A04 */ SWEEP asweep[4]; /* SetJtJtcs (states 4 to 7) */
+=======
+    /* host: a SWEEP is 4 bytes longer than retail's 0x1C, so each has a name for the offsets that point into it */
+    union {
+        /* 0x1A04 */ SWEEP asweep[4]; /* SetJtJtcs (states 4 to 7) */
+        struct {
+            u8 host_sweep0[sizeof(SWEEP)];
+            /* 0x1A20 */ SWEEP sweep1;
+            /* 0x1A3C */ SWEEP sweep2;
+            /* 0x1A58 */ SWEEP sweep3;
+        };
+    };
+>>>>>>> new
