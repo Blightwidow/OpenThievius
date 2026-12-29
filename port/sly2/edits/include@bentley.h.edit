@@ -29,6 +29,8 @@ Host edits of include/bentley.h (sly2-decomp, GPL-3.0-or-later).
             /* 0x17D8 */ void *host_lookrig_0xC8 __attribute__((packed)); } __attribute__((packed));
         struct { u8 host_pad_lookrig_0xD4[__builtin_offsetof(LOOKRIG, aentry[5]) + 16];
             /* 0x17E4 */ void *host_lookrig_0xD4 __attribute__((packed)); } __attribute__((packed));
+        struct { u8 host_pad_lookrig_0xE4[__builtin_offsetof(LOOKRIG, palo)]; /* and the object it looks from */
+            /* 0x17F4 */ void *host_lookrig_0xE4 __attribute__((packed)); } __attribute__((packed));
     /* 0x1710 */ LOOKRIG lookrig;
     } __attribute__((aligned(16))); /* the look rig (lookrig.h): PostBentleyLoad passes it to InitLookRig; UpdateBentleyAim reads its state;
 >>>>>>> new
