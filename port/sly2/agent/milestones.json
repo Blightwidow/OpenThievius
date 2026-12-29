@@ -1,0 +1,11 @@
+[
+  {"name": "the game's main is entered", "function": "sly2_game_main"},
+  {"name": "startup of every system", "function": "StartupAll"},
+  {"name": "the level load begins", "function": "LoadSwFromBrx"},
+  {"name": "the level's objects load", "function": "LoadSwObjectsFromBrx"},
+  {"name": "the level load completes", "function": "StopLoadingLogo"},
+  {"name": "first image: something is visible", "picture": 0.02},
+  {"name": "first sound: something is audible", "audio": 0.02},
+  {"name": "most of the picture is drawn", "picture": 0.5},
+  {"name": "the game runs to the time limit without stopping", "running": true}
+]

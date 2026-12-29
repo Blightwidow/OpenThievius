@@ -29,10 +29,3 @@ Thumbs.db
 
 # Local scratch for the Sly 2 port: the pinned sly2-decomp clone, build trees, probes
 /port/sly2/scratch/
-
-# The unattended Sly 2 port loop, kept local
-/port/sly2/agent/
-/port/tools/sly2_agent.py
-/port/tools/sly2_loop.py
-/tests/test_sly2_loop.py
-/docs/port/SLY2_PROGRESS.md

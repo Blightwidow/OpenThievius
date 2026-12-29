@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 port/tools/sly2_loop.py:*)",
+      "Bash(python3 -m unittest:*)",
+      "Bash(python3 tests/check_repository.py:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(rtk git push:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(rtk git reset --hard:*)",
+      "Bash(git rebase:*)",
+      "Bash(rtk git rebase:*)",
+      "Bash(git commit --amend:*)",
+      "Bash(rtk git commit --amend:*)",
+      "Bash(gh:*)",
+      "Bash(rtk gh:*)",
+      "Bash(sudo:*)",
+      "Edit(port/sly2/scratch/sly2-snapshot/**)",
+      "Edit(port/sly2/agent/**)",
+      "Edit(port/tools/sly2_agent.py)"
+    ]
+  }
+}
