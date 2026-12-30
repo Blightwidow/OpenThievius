@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/ps2inline.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+/* mfc0 Count: a host has no COP0 cycle counter. Returns 0, so TickReadCount never wraps and MarkClockTick sees no elapsed ticks (it clamps the
+   frame to its 1/60 s floor); a port that wants real time supplies its own reader. */
+static inline u64 ReadCountRegister(void)
+{
+    return 0;
+}
+
+=======
+/* mfc0 Count: the host's kernel keeps it (kernel.cpp), at the EE's rate from the steady clock. */
+#ifdef __cplusplus
+extern "C"
+#endif
+u64 sly2_host_count_register(void);
+static inline u64 ReadCountRegister(void)
+{
+    return sly2_host_count_register();
+}
+
+>>>>>>> new
