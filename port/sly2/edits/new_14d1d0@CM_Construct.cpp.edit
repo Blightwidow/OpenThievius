@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_14d1d0/CM_Construct.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern void *D_002CA4D0[];
+extern void *g_vtableCplookat[];
+=======
+extern void *D_002CA4D0[];
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+extern void *g_vtableCplookat[];
+>>>>>>> new
+<<<<<<< old
+    CM *pcmHost = new (pcm) CM;
+    pcmHost->pframe = 0;
+=======
+    CM *pcmHost = new (pcm) CM;
+    sly2_host_set_vptr_sized(pcmHost, D_002CA4D0, 16); /* scripts hold the camera as an object: BASIC's own slots trap */
+    pcmHost->pframe = 0;
+>>>>>>> new

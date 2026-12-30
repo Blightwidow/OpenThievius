@@ -1,3 +1,10 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of new_127e90/bevy_splice_eval_reset_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+                    // Bug: node still holds what an earlier step left in it, if anything, so the method's own node is not marked.
+                    node->gen = g_2dd598.gen;
+=======
+                    // host: the method's own node. Retail marks whatever node an earlier step left in the register, on a host any address.
+                    ref->m_tag.m_pmethod->node.gen = g_2dd598.gen;
+>>>>>>> new
