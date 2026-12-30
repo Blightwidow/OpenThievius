@@ -9,12 +9,27 @@ short: what is true now, not a diary. History is in `git log`.
 Every gap is the port's to close. Host edits of a unit are files in `port/sly2/edits/` (format: `port/tools/sly2_edit_blocks.py`); an edit
 file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`, and deleting it brings that entry back.
 
-`sly2_loop.py check` at 8a1a8d1: milestone 9 of 9 in three runs, about 5100 functions, picture 71 %, sound 42 %, 0 units fail, no edit skipped.
+`sly2_loop.py check` at this commit: milestone 9 of 9 in three runs, about 5200 functions, picture 68 to 71 %, sound 42 %, 0 units fail, no edit skipped.
 
-**A new game can be played in the first room of the prologue.** Opening, title (at about 40 s), START, the voiced and subtitled binocucom
-briefing, then control: run, jump, climb, camera, cane, gadget grid and pause menu work. Four scripts of random or planned play ran 190 to
-200 seconds without a crash. Input scripts, in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt` (to player control),
-`random_play.txt` (190 s, the same every run). Gamepad and keyboard with `--show` were NOT tried by hand.
+**A new game can be played in the prologue, and the first Paris level loads and plays its opening scene.** Opening, title (about 40 s), START,
+briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu. The player takes a hit and returns to the safe point.
+Nobody has *played* from the first hall to the prologue's end: later places were reached with the script words below. Gamepad and keyboard
+with `--show` were NOT tried by hand. Input scripts in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`.
+
+**Script words that change the game** (`host/input_script.h`): `goto X Y`, `then`, `place X Y Z`, `restart TASK`, `level ROW`. With
+`SLY2_TRACE_PLAY=1` the log gives the player's place, tasks as they open and close, and once the level's volumes.
+
+**Levels started with `level ROW`** (row 0 is the prologue, 1 the episode selector, 2 the first Paris level), 58 s each without input:
+- Rows 1 to 8, 11 and 15 run. Row 2 shows Bentley and Sly at the table. Row 5 stopped once in four runs, in `CRef_Destruct` from `LoadOptionFromBrx` (an
+  option writing over a reference: look for a wrong size there).
+- Row 10: control, then `BASIC::OnAdd` through a bad object from `RefOpFindCameraObject` (script lookup of the camera's object).
+- Rows 9, 13, 14: `PloNew` calls a virtual of `CObject112100` that has no host code. Row 12: `RefSetArgListFromPvs` gets a bad pair.
+
+**The prologue's tasks:** 1664, 1668, 1582, 1583, 1679, 1680, 1684, 1689, 1696, 1699, 1703, 1705, 1707, 1709, 1711, 1713 (job 1671). Standing in a
+volume finishes one: 1703 at (-14278, 16084, 165), 1705 at (-18084, 10749, 1596), 1707 at (-22148, 6983, 1512), 1709 at (-26554, 3324, 24). At 1711
+the player falls when put there. Volumes 150308 to 150620 of the trace's list did not advance 1680; the places tried for 1684 and 1696
+did not either. 1699 can stay on one
+picture for 25 s.
 
 **What is wrong or missing in the picture** (against `scratch/reference`):
 1. The binocucom's two portraits are empty: the window's render target stays flat. Path: `RtAlo_RenderGlobsets`, `RenderGlobsetRtalo`,
@@ -23,8 +38,8 @@ briefing, then control: run, jump, climb, camera, cane, gadget grid and pause me
 3. The cane has no hook and the rope is missing in the opening (reference 07).
 4. The frame rate is 25 to 45 a second.
 
-**Next action:** play further than the first hall with a script (the way out is the first objective: nobody has reached the second room), fix what
-stops there, then 1 and 2 above. For stops, first try `random_play.txt` with other orders of its actions.
+**Next action:** find what finishes tasks 1680, 1684 and 1696 (read the task's script conditions, not more places), so that a script walks the
+prologue to its end and the selector; then row 2 past its opening scene with input; then the row 10 and row 5 stops; then the picture.
 
 **Speed:** the device thread is nearly all VU1 interpreter; the GS thread (`host/gs_thread.cpp`) draws sprites that read their own target on one
 thread. `fps.sh EXE SECONDS` counts frames, `prof.py EXE AFTER` samples each thread. The game's clock follows real time
@@ -103,8 +118,7 @@ texture functions and palette layout: no missing fix found there. Not run side b
   units do (`sly2_host_option_offset`). Still unmapped: `GetCurrentOscillatorWave/Wobble`, `PemitboxEnsure*`, `PvEmit*Ensure*`. The
   `option offset ... names no annotated member` lines (Sly and Bentley 0x554 to 0x614 and 0xE90 to 0xEF4, `PtnfnFromTn`) move with the
   member before them; name the members to be sure.
-- `GetCmPos.c` (0x90) still reads at a retail offset.
-- Vtables stored by hand: `CloneVehicle`/`AddVehicleGun` (D_002C94A0), `po-screen/fun_00211c58`, the menus and `StaticInitMenus`.
+- Vtables stored by hand: `CloneVehicle`/`AddVehicleGun` (D_002C94A0), the menus and `StaticInitMenus`.
 - Menus: list link 0x14 in `jump/StartupJmt__Fv.cpp`; `CGc_PushScreen()`/`PopScreen()` without the screen in `PauseMenu_Show/Hide`.
 - Missing arguments: `WakeSo()` (DiscardSoXpsWith), `GetPoVjoyMode()` (FPoHasVjoyMode), `TranslateSoToPos()` (TranslateStepToPos),
   `PauseEmitterIndefinite`, `AdjustCmCpdefi`, `CompleteSaveScan`, `GetSuck_154D88`.
@@ -119,7 +133,7 @@ Added 2026-12-29:
   JTCSINFO, SAFEMEMBER, XFLINKVIEW, OWNED, SOLISTED, LoPositionView, WRMATRICES, LOTASK, RECONBLOTVIEW, SPAWNEDRIP, EMITO, ATTACHTARGETVIEW,
   JTALPHA, CLUTTEX0, SURFACEBASE, GADGETSTATE, SPAWNGOAL, SCRIPTOBJ, and the messages BOMBMSG, WKRMSG, GADGETMSG, MSGHIT.
 - Narrow pointers: `jt/PloFindScriptObject_file.cpp` (`int asegResult`), `sndsystem.h` field_0x74, `RIP::Init`'s third argument,
-  `ReadbackRelitColors`. No host vptr: `new_100008/fun_00113698.cpp`, `po-screen/fun_00211c58.cpp`, `g_meter`.
+  `ReadbackRelitColors`. No host vptr: `g_meter`.
 - `SLY::PvPart1320/1C30/1FF0` still return `this` + retail's offset. The bomb PMF D_002A4B10 is virtual (index 0x4e) and would trap.
 
 Scripts in `port/sly2/scratch/tmp` (ignored by git): `go.py N LINES` (build, one run, source of the top N crash functions), `show.sh NAME`,
@@ -157,7 +171,8 @@ tests, 6 at a time, 8 minutes).
   writes an edit file), `vudis.py ADDRESS SIZE` (retail disassembly to read, never to commit), `raw.py` (table functions at raw offsets).
 - An edit's old text is matched after `widen_xfm_padding`: do not include an `unknown_0x50[...]` line of an LO class.
 - A run that ends in a host trap (exit 70) reads as milestone 0: look at the end of `run-1.log` before believing WORSE.
-- Quick tools in `port/sly2/scratch/tmp`: `suite.py` (whole test suite in parallel, about 5 minutes), `restage.sh` (stage and syntax check,
+- Quick tools in `port/sly2/scratch/tmp`: `levels.sh SECONDS ROW...` (level rows, four at once), `tour.sh NAME SECONDS TASK "X Y Z"...` (restart at a task and
+  visit places), `padunedited.py` (raw views without an edit), `suite.py` (whole test suite in parallel, about 5 minutes), `restage.sh` (stage and syntax check,
   35 seconds), `dbg.sh SCRIPT` (lldb on the last build), `byvalue.py STAGED` (functions whose declarations disagree on by-value results).
 - More tools there: `syncmp.py` (new syntax errors of `tmp/st4/staged` against `tmp/st5/staged`), `lostdata.py` (data the build left as
   zeros), `slots.py` (object arguments received in a 32-bit variable). Other work shares the machine: use `check --seconds 90`, since a
@@ -195,10 +210,17 @@ Found on 2026-12-30:
   (`cmhost.h`, menus) stops the game although the function exists: declare the override.
 - Speech is mono "VAGp" streams. Object id 7 is Sly, 8 is Bentley.
 
+- An edit with an error, or a header that clashes, drops the unit without a message in the summary: after each build run
+  `grep "do not compile left out" LOG | grep -v " sdk/"`, and read "called a function that has no host code" as the same thing. A `static_assert`
+  with `pathzone.h` in `GoalFollowRoute_SetState` dropped it although it compiles alone; the cause is not known.
+- Offsets of list links written as `#define ..._OFFSET 0xNN` in a unit, and `count << 2` for an array of pointers.
+- Two levels' options in one host slot: the log says `share host storage`. Name the members in the header's edit.
+
 ## Open gaps
 
-Option type 4 (VU0); `XfmObject` and `Hnd` have no member registry
-entry. Movies are not there. `PostGuardSpawnerLoad` has a flat `SCRIPTOBJ` view. The built-in font's
+Option type 4 (VU0). Movies are not there. Views left at retail offsets: Murray's in `mpeg-memcard` (`FMurrayAttackCanChain`,
+`SetMurrayChargeState`, `SetMurrayLiftState`, `mpeg_memcard_1ba0b8`). The offset tables of ATTACHFLAT, ATTACHCYL, ATTACHCRV and HBSK are empty:
+their C++ forms in `pzo_hide.h.edit` and `hbsk.h` need the `/* 0xNN */` notes, as ATTACHPT and ATTACHZONE got. The built-in font's
 bitmap and palette headers (`InitStaticBitmapA/B`: `PALH`, `BMPH`, `CopyPaletteHeader`) are copied as retail's 32 bytes.
 
 ## Dead ends
@@ -211,9 +233,11 @@ bitmap and palette headers (`InitStaticBitmapA/B`: `PALH`, `BMPH`, `CopyPaletteH
 
 ## Proposed milestones
 
-With `start_new_game.txt` or a longer script (all but the last two hold now):
+With `start_new_game.txt` or a longer script (1 to 3 hold now):
 1. The title screen is left by START and the briefing starts.
 2. The player has control (`bevy_player_input_from_pad_cm`), and pushing the stick changes the character's position.
 3. `random_play.txt` runs 190 seconds without a stop.
 4. 60 frames a second on average over a scripted run.
 5. The first level's end is reached by a script.
+6. A hit is taken and play goes on (holds now).
+7. The first Paris level loads and runs 58 seconds (holds now).
