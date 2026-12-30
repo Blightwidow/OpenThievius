@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of asega/PloRootOrAseg_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct MSG { ASEGA *pasega; float tLocal; void *pv; };
+=======
+struct MSG { ASEGA *pasega; float tLocal; s32 event; }; /* host: the event is a word, as in the receivers' ASEGMSG */
+>>>>>>> new
+<<<<<<< old
+        msg.pv = pevt->pv;
+=======
+        msg.event = (s32)(sptr)pevt->pv;
+>>>>>>> new

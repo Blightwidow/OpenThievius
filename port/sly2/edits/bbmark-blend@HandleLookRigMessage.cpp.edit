@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bbmark-blend/HandleLookRigMessage.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "lookrig.h"
+extern "C" {
+=======
+#include "lookrig.h"
+#include "asegmsg.h"
+extern "C" {
+>>>>>>> new
+<<<<<<< old
+        switch (pv[2]) {
+=======
+        switch (((ASEGMSG *)pv)->event) {
+>>>>>>> new
+<<<<<<< old
+            DemoteAsegaXfAct(pv[0], pjt, pjt->field_0x10B8);
+=======
+            DemoteAsegaXfAct((__INTPTR_TYPE__)((ASEGMSG *)pv)->pasega, pjt, pjt->field_0x10B8);
+>>>>>>> new

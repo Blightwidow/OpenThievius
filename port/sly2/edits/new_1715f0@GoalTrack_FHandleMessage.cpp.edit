@@ -1,8 +1,0 @@
-SPDX-License-Identifier: GPL-3.0-or-later
-Host edits of new_1715f0/GoalTrack_FHandleMessage.cpp (sly2-decomp, GPL-3.0-or-later).
-
-<<<<<<< old
-        switch (((ASEGMSG *)pmsg)->event) {
-=======
-        switch (((sptr *)pmsg)[2]) {
->>>>>>> new

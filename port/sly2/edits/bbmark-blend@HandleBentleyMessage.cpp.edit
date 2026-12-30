@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bbmark-blend/HandleBentleyMessage.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "gadgetobj.h"
+extern "C" {
+=======
+#include "gadgetobj.h"
+#include "asegmsg.h"
+extern "C" {
+>>>>>>> new
+<<<<<<< old
+            if (pv[2] == 0x216) {
+=======
+            if (((ASEGMSG *)pv)->event == 0x216) {
+>>>>>>> new
+<<<<<<< old
+            if (pv[2] == 0x243)
+=======
+            if (((ASEGMSG *)pv)->event == 0x243)
+>>>>>>> new
