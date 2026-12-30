@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "picture_place.h"
 #include "software_gs.h"
 
 namespace sly2::host {
@@ -38,8 +39,8 @@ public:
     // On the context's thread, with OpenGL loaded.
     bool open(GetProcedure get, int scale, std::string& error);
     bool play();  // the lists that are ready; false when there was none
-    // The last picture shown, over a frame's rectangle, its first row at the top; false when there is none yet.
-    bool copy_picture(unsigned framebuffer, int width, int height);
+    // The last picture shown, over a rectangle of a frame, its first row at the top; false when there is none yet.
+    bool copy_picture(unsigned framebuffer, const PicturePlace& place);
     // The same at the console's resolution, RGBA with the alpha the buffer has, top row first (for tests).
     bool read_picture(std::vector<std::uint8_t>& rgba, int& width, int& height);
 

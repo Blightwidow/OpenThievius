@@ -1309,11 +1309,12 @@ bool GpuGs::play() {
     }
 }
 
-bool GpuGs::copy_picture(unsigned framebuffer, int width, int height) {
+bool GpuGs::copy_picture(unsigned framebuffer, const PicturePlace& place) {
     if (m_player->picture == 0) return false;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_player->picture_framebuffer);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
-    glBlitFramebuffer(0, static_cast<GLint>(m_player->picture_height), static_cast<GLint>(m_player->picture_width), 0, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    glBlitFramebuffer(0, static_cast<GLint>(m_player->picture_height), static_cast<GLint>(m_player->picture_width), 0, place.left, place.bottom, place.right, place.top,
+                      GL_COLOR_BUFFER_BIT, GL_LINEAR);
     return true;
 }
 

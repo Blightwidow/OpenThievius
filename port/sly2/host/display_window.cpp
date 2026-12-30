@@ -91,8 +91,8 @@ struct DisplayWindow::Impl {
         });
     }
 
-    // The newest picture, over the whole frame.
-    void show_software_picture(int width, int height) {
+    // The newest picture, in its place of the frame.
+    void show_software_picture(const PicturePlace& place) {
         using namespace openrac::gl;
         const std::uint64_t primitives = software->gs().primitives();
         draws = vertices = static_cast<std::size_t>(primitives - primitives_shown);
@@ -105,7 +105,7 @@ struct DisplayWindow::Impl {
             }
             if (!from_outside) show_on_card();
             gpu->play();
-            gpu->copy_picture(frame, width, height);
+            gpu->copy_picture(frame, place);
             return;
         }
         {
@@ -128,7 +128,8 @@ struct DisplayWindow::Impl {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, picture_frame);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, frame);
-        glBlitFramebuffer(0, lines, columns, 0, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);  // the picture's first row is the top
+        // the picture's first row is the top
+        glBlitFramebuffer(0, lines, columns, 0, place.left, place.bottom, place.right, place.top, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     }
 
     void ensure_frame(int width, int height) {
@@ -176,6 +177,7 @@ std::unique_ptr<DisplayWindow> DisplayWindow::open(const DisplayWindowConfig& co
     window_config.height = config.height;
     window_config.vsync = config.vsync;
     window_config.hidden = config.hidden;
+    window_config.mode = config.fullscreen && !config.hidden ? openrac::platform::DisplayMode::Borderless : openrac::platform::DisplayMode::Windowed;
     window_config.software = openrac::platform::SoftwareRenderer::Allow;
     impl.window = openrac::platform::Window::open(window_config, error);
     if (!impl.window) return nullptr;
@@ -308,7 +310,7 @@ std::size_t DisplayWindow::present(const std::function<void()>& after_draw) {
     glClearDepth(0.0);  // the chip's depth is reversed: bigger is nearer, and the frame starts at 0
     glDepthMask(1);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    if (m_impl->software) m_impl->show_software_picture(width, height);
+    if (m_impl->software) m_impl->show_software_picture(place_picture(width, height));
     if (!packets.empty()) {
         openrac::renderer::RenderState state{*m_impl->textures, {m_impl->frame, width, height}};
         openrac::renderer::FrameInput input;
@@ -346,6 +348,18 @@ std::size_t DisplayWindow::last_vertices() const { return m_impl->vertices; }
 void DisplayWindow::raise() {
     SDL_ShowWindow(m_impl->window->sdl());
     SDL_RaiseWindow(m_impl->window->sdl());
+    show_cursor_in_window();
+}
+
+void DisplayWindow::toggle_fullscreen() {
+    using openrac::platform::DisplayMode;
+    m_impl->window->set_display_mode(m_impl->window->display_mode() == DisplayMode::Windowed ? DisplayMode::Borderless : DisplayMode::Windowed);
+    show_cursor_in_window();
+}
+
+void DisplayWindow::show_cursor_in_window() {
+    if (m_impl->window->display_mode() == openrac::platform::DisplayMode::Windowed) SDL_ShowCursor();
+    else SDL_HideCursor();
 }
 
 bool DisplayWindow::read_frame(std::vector<std::uint8_t>& rgba, int& width, int& height) {

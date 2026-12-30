@@ -19,6 +19,7 @@ struct DisplayWindowConfig {
     std::string title = "OpenThievius - Sly 2";
     int width = 640;   // the window's client area
     int height = 448;
+    bool fullscreen = false;  // starts over the whole display
     int picture_width = 640;  // the console's frame
     int picture_height = 448;
     bool hidden = false;  // never shown: checks
@@ -57,6 +58,7 @@ public:
 
     // Bring the window to the front and give it the keyboard (a window opened from a terminal starts behind it).
     void raise();
+    void toggle_fullscreen();
 
     // The whole frame being drawn as RGBA bytes, top row first (call from present()'s callback); false when it cannot be read.
     bool read_frame(std::vector<std::uint8_t>& rgba, int& width, int& height);
@@ -67,6 +69,7 @@ public:
 
 private:
     DisplayWindow();
+    void show_cursor_in_window();
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 };

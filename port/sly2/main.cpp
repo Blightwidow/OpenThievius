@@ -2,7 +2,7 @@
 // The Sly 2 native program: opens the window, starts the display driver and the host services, then runs the game's own main
 // (renamed sly2_game_main by the staging) on a guest thread until it returns or dies.
 //
-//     sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm]
+//     sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--windowed] [--seconds N] [--screenshot FILE.ppm]
 //          [--screenshots DIRECTORY] [--fps N]
 //
 // --disc (or SLY2_DISC) is the retail disc image the game's loader reads; --show (or SLY2_SHOW) opens a visible window and plays
@@ -16,6 +16,7 @@
 // --fps is how many frames a second the game may show at most, 30 to 1000 (retail's 60 when it is left out): the game waits for them as
 // for the television's, and its clock follows the time that passes.
 // --scale draws at so many times the console's resolution (3; host/gpu_gs.h); 0 is the software GS (host/software_gs.h), the reference.
+// The visible window starts on the full screen; --windowed starts it as a window, and Alt+Enter goes from one to the other.
 // SLY2_INTERPRET_VU1 leaves the translated VU1 programs (tools/vu1_programs.py) out.
 // SLY2_TRACE_FRAMES prints how many frames were shown in each second.
 // tools/build_sly2.py builds this file with every staged unit of sly2-decomp (it puts the double-buffer data aliases of
@@ -98,6 +99,7 @@ void say(const char *format, const char *text, long long number) {
 int main(int argument_count, char **arguments) {
     const char *disc = getenv("SLY2_DISC");
     bool show = getenv("SLY2_SHOW") != nullptr;
+    bool windowed = false;
     long long seconds = 0;
     long long frames_a_second = 60;
     long long scale = 3;
@@ -110,6 +112,7 @@ int main(int argument_count, char **arguments) {
     for (int index = 1; index < argument_count; index++) {
         if (!strcmp(arguments[index], "--disc") && index + 1 < argument_count) disc = arguments[++index];
         else if (!strcmp(arguments[index], "--show")) show = true;
+        else if (!strcmp(arguments[index], "--windowed")) windowed = true;
         else if (!strcmp(arguments[index], "--threads")) threads = true;
         else if (!strcmp(arguments[index], "--calls") && index + 1 < argument_count) calls = arguments[++index];
         else if (!strcmp(arguments[index], "--screenshot") && index + 1 < argument_count) screenshot = arguments[++index];
@@ -119,7 +122,7 @@ int main(int argument_count, char **arguments) {
         else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
         else if (!strcmp(arguments[index], "--fps") && index + 1 < argument_count && atoll(arguments[index + 1]) >= 30 && atoll(arguments[index + 1]) <= 1000) frames_a_second = atoll(arguments[++index]);
         else if (!strcmp(arguments[index], "--scale") && index + 1 < argument_count && atoll(arguments[index + 1]) >= 0 && atoll(arguments[index + 1]) <= 8) scale = atoll(arguments[++index]);
-        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--screenshots DIRECTORY] [--threads] [--calls FILE] [--fps 30-1000] [--scale 0-8]%s%lld\n", "", 0); return 2; }
+        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--windowed] [--seconds N] [--screenshot FILE.ppm] [--screenshots DIRECTORY] [--threads] [--calls FILE] [--fps 30-1000] [--scale 0-8]%s%lld\n", "", 0); return 2; }
     }
     if (getenv("SLY2_INTERPRET_VU1") == nullptr) sly2::host::use_translated_vu1_programs();
     sly2_host_mmio_reset();
@@ -173,6 +176,9 @@ int main(int argument_count, char **arguments) {
     std::string error;
     sly2::host::DisplayWindowConfig config;
     config.hidden = !show;
+    config.fullscreen = !windowed;
+    config.width = show ? 960 : 640;  // 4:3, the shape the picture is shown at
+    config.height = show ? 720 : 480;
     config.vsync = false;
     config.picture_width = 512;
     config.software = true;
@@ -214,6 +220,10 @@ int main(int argument_count, char **arguments) {
         bool quit = false;
         for (SDL_Event event; SDL_PollEvent(&event);) {
             quit |= event.type == SDL_EVENT_QUIT;
+            if (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_RETURN && (event.key.mod & SDL_KMOD_ALT) != 0) {
+                if (!event.key.repeat) window->toggle_fullscreen();
+                continue;  // not the game's Start
+            }
             if (has_player) player.handle_event(event, SDL_GetTicks());
         }
         if (quit) break;
