@@ -11,3 +11,9 @@ void UploadSwClut(SW *self, int arg1)
 =======
 void UploadSwClut(SW *self, sptr arg1)
 >>>>>>> new
+<<<<<<< old
+            alpha[color] = ((float *)((VECTOR *)&g_sw.ahsvClut))[color - 3] * 0.003921569f;
+=======
+            const float strengths[3] = {g_sw.field_0x3E64, g_sw.field_0x3E68, g_sw.field_0x3E6C}; /* host: padding follows them */
+            alpha[color] = strengths[color] * 0.003921569f;
+>>>>>>> new
