@@ -22,6 +22,11 @@ extern "C" {
 
 void *sly2_host_heap_begin(void); /* the block, made (zero-filled, 16-byte aligned) and registered on first use */
 void *sly2_host_heap_end(void);   /* begin + SLY2_HOST_HEAP_SIZE */
+/* For a build that checks memory (SLY2_SANITIZE, sly2_host_build.py); nothing in others. The allocator says what it hands out and gets the bytes to
+   leave free behind it, which nobody may touch; and what it takes back, which nobody may touch until it is handed out again. */
+int sly2_host_heap_allocated(void *memory, int size);
+void sly2_host_heap_freed(void *from, void *to);
+void sly2_host_heap_slot_taken(void *slot, int size); /* a slot of a pool, whose neighbours are other slots */
 void sly2_host_heap_reset(void);  /* forget the block: the next call makes a new one (the old stays mapped, so stale pointers do not fault) */
 
 #ifdef __cplusplus

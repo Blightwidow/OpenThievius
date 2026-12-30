@@ -217,7 +217,7 @@ def compile_unit(clang, staged, out, unit, target):
     language += WRITABLE_RODATA if relative.parts[0] == "rodata" else []
     result = object_cache.run(
         [clang] + (["--target=" + target] if target else []) + ["-c", "-O0", "-w", "-ferror-limit=0", "-fno-exceptions",
-         "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0", *FLOATING_POINT, "-I", str(staged / "include"), "-I", str(staged / "src")] + language
+         "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0", *FLOATING_POINT, *SANITIZE, "-I", str(staged / "include"), "-I", str(staged / "src")] + language
         + (["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []) + [str(unit), "-o", str(obj)],
         unit, obj)
     if result.returncode:
@@ -321,6 +321,10 @@ WRITABLE_RODATA = ["-Dconst="]
 # The console rounds every product before it adds. Clang's default on arm64 fuses the two, and `a * a - b * b` of two equal numbers is
 # then the rounding error of one product instead of 0: the culling divided by it and gave the world an opacity of -36 million.
 FLOATING_POINT = ["-ffp-contract=off"]
+# SLY2_SANITIZE=1: the compiler checks every access to memory (AddressSanitizer), with the game's heap marked by heap.cpp. Globals are left out: the
+# game reads across the ends of neighbours. Run with ASAN_OPTIONS=halt_on_error=0:handle_segv=0 to get every fault of a run.
+SANITIZE = (["-fsanitize=address", "-fsanitize-recover=address", "-gline-tables-only", "-mllvm", "-asan-globals=0"]
+            if os.environ.get("SLY2_SANITIZE") else [])
 READ_ONLY_DATA_SYMBOL = re.compile(r"^RO_(?P<address>[0-9A-Fa-f]{6,8})$")
 DATA_DEFINITION = re.compile(r"^[A-Za-z]+_(?P<address>[0-9A-Fa-f]{6,8})$")
 

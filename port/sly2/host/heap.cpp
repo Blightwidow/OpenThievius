@@ -9,6 +9,10 @@
 
 #include "dma_address.h"
 
+#if __has_feature(address_sanitizer)
+#include <sanitizer/asan_interface.h>
+#endif
+
 namespace {
 std::mutex g_mutex;
 void* g_block = nullptr;
@@ -37,6 +41,32 @@ void* sly2_host_heap_begin(void) {
 }
 
 void* sly2_host_heap_end(void) { return static_cast<char*>(sly2_host_heap_begin()) + SLY2_HOST_HEAP_SIZE; }
+
+int sly2_host_heap_allocated([[maybe_unused]] void* memory, [[maybe_unused]] int size) {
+#if __has_feature(address_sanitizer)
+    constexpr int kGuard = 64;
+    const int rounded = (size + 15) & ~15;
+    ASAN_UNPOISON_MEMORY_REGION(memory, size);
+    // Memory from the back lies against the last piece taken there, so only the bytes that round the size up are guarded: the caller of the back
+    // leaves the returned count alone.
+    ASAN_POISON_MEMORY_REGION(static_cast<char*>(memory) + ((size + 7) & ~7), rounded - ((size + 7) & ~7));
+    return kGuard;
+#else
+    return 0;
+#endif
+}
+
+void sly2_host_heap_slot_taken([[maybe_unused]] void* slot, [[maybe_unused]] int size) {
+#if __has_feature(address_sanitizer)
+    ASAN_UNPOISON_MEMORY_REGION(slot, size);
+#endif
+}
+
+void sly2_host_heap_freed([[maybe_unused]] void* from, [[maybe_unused]] void* to) {
+#if __has_feature(address_sanitizer)
+    ASAN_POISON_MEMORY_REGION(from, static_cast<char*>(to) - static_cast<char*>(from));
+#endif
+}
 
 void sly2_host_heap_reset(void) {
     std::lock_guard<std::mutex> lock(g_mutex);

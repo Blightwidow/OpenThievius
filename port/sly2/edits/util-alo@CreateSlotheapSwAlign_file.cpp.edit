@@ -1,3 +1,33 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of util-alo/CreateSlotheapSwAlign_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+extern "C" void *PvAllocSwImpl__Fi(ALLOCREQ *request);
+
+=======
+extern "C" void *PvAllocSwImpl__Fi(ALLOCREQ *request);
+extern "C" void sly2_host_heap_slot_taken(void *slot, int size); /* host: port/sly2/host/heap.h */
+extern "C" void sly2_host_heap_freed(void *from, void *to);
+
+>>>>>>> new
+<<<<<<< old
+        pslotheap->pblockCur = block;
+    }
+    char *slot = (char *)pslotheap->pslotFree;
+    pslotheap->pslotFree = *(char **)slot;
+=======
+        pslotheap->pblockCur = block;
+        sly2_host_heap_freed(block, block + pslotheap->c * pslotheap->cb); /* host: a free slot is out of bounds to the sanitizer */
+    }
+    char *slot = (char *)pslotheap->pslotFree;
+    sly2_host_heap_slot_taken(slot, pslotheap->cb);
+    pslotheap->pslotFree = *(char **)slot;
+>>>>>>> new
+<<<<<<< old
+    pslotheap->pslotFree = pv;
+}
+=======
+    pslotheap->pslotFree = pv;
+    sly2_host_heap_freed(pv, (char *)pv + pslotheap->cb);
+}
+>>>>>>> new
