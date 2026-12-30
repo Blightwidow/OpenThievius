@@ -15,8 +15,13 @@ int main(int count, char **arguments) {
     sly2::host::InputScript script;
     std::string error;
     if (!script.parse(arguments[1], error)) { std::printf("%s\n", error.c_str()); return 0; }
+    script.set_action([](const std::string& name, const std::array<float, 3>& numbers) {
+        std::printf("%s %g %g %g\n", name.c_str(), numbers[0], numbers[1], numbers[2]);
+    });
+    // the player walks along the first axis, a unit each time the controller is read, and the camera looks along the second
     for (int index = 2; index < count; index++) {
-        const auto pad = script.pad(std::atoi(arguments[index]));
+        const int read = std::atoi(arguments[index]);
+        const auto pad = script.pad(read, {true, static_cast<float>(read), 0, 0, 5});
         std::printf("%04x cross %d stick %d %d camera %d %d\n", 0xFFFF & ~pad.buttons, pad.pressure[6], pad.left_x, pad.left_y, pad.right_x, pad.right_y);
     }
 }
@@ -52,6 +57,29 @@ class InputScriptTest(unittest.TestCase):
 
     def test_an_unknown_button_is_named_with_its_line(self):
         self.assertEqual(self.run_script("0 1 cross\n1 1 jump"), ["line 2: no button is called jump"])
+
+    def test_a_line_that_follows_starts_when_the_one_before_it_ends(self):
+        lines = self.run_script("1 2 cross\nthen 1 start\nthen 1 select\n", *range(6))
+        self.assertEqual([line[:4] for line in lines], ["0000", "4000", "4000", "0008", "0001", "0000"])
+
+    def test_goto_pushes_the_stick_as_the_camera_sees_the_way(self):
+        lines = self.run_script("0 9 goto 100 0\n", 0)
+        self.assertEqual(lines, ["0000 cross 0 stick 255 128 camera 128 128"])
+
+    def test_a_way_ahead_of_the_camera_is_stick_up(self):
+        lines = self.run_script("0 9 goto 0 100\n", 0)
+        self.assertEqual(lines, ["0000 cross 0 stick 128 1 camera 128 128"])
+
+    def test_the_line_after_a_goto_starts_on_arrival(self):
+        lines = self.run_script("0 900 goto 10 0 within 7\nthen 1 cross\n", 0, 1, 2, 3, 4)
+        self.assertEqual([line[:4] for line in lines], ["0000", "0000", "0000", "4000", "0000"])
+
+    def test_a_change_of_the_game_is_made_once(self):
+        lines = self.run_script("1 1 place 1 2 3\nthen 5 restart 1696\n", *range(5))
+        self.assertEqual([line for line in lines if "stick" not in line], ["place 1 2 3", "restart 1696 0 0"])
+
+    def test_then_needs_a_line_before_it(self):
+        self.assertEqual(self.run_script("then 1 cross"), ["line 1: then needs a line before it"])
 
 
 if __name__ == "__main__":

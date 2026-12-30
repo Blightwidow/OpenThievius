@@ -39,6 +39,7 @@
 #include "dma_address.h"
 #include "gs_bridge.h"
 #include "input_script.h"
+#include "play_guide.h"
 #include "kernel.h"
 #include "memcard_services.h"
 #include "mmio.h"
@@ -119,9 +120,13 @@ int main(int argument_count, char **arguments) {
     if (input) {
         std::string reason;
         if (!script.load(input, reason)) { say("the input script: %s%lld\n", reason.c_str(), 0); return 2; }
+        script.set_action(sly2::host::play_change);
         sly2::host::use_platform_pad([](int port, int slot) {
-            static std::atomic<uint64_t> reads{0};
-            return port == 0 && slot == 0 ? script.pad(reads++) : openrac::platform::Pad{};
+            static uint64_t reads = 0;  // the game reads the controller on one thread
+            static const bool trace = getenv("SLY2_TRACE_PLAY") != nullptr;
+            if (port != 0 || slot != 0) return openrac::platform::Pad{};
+            if (trace) sly2::host::play_trace(reads);
+            return script.pad(reads++, sly2::host::play_situation());
         }, {});
     }
     static sly2::host::SoundMixer mixer([](uint32_t first, uint32_t count, void *buffer) {
