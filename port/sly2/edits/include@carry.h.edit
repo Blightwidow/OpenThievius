@@ -1,0 +1,27 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/carry.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "so.h"
+=======
+#include "so.h"
+#include "pzo_hide.h"
+>>>>>>> new
+<<<<<<< old
+struct CARRY : LO {
+=======
+struct CARRY : LO {
+    /* host: the object is a LIFTPT (LiftPt_OnGrab hands itself to StartMurrayLift): the same words, where that struct has them */
+    u8 host_pad_pso[__builtin_offsetof(LIFTPT, field_0x180) - sizeof(LO)] __attribute__((aligned(8)));
+    /* 0x180 */ SO *pso; /* the carried object; DetachMurrayObject takes its transforms, StartMurrayLift hands it to TurnStepToLo */
+    s32 host_oidGrip;
+    /* 0x188 */ struct XFM *pxfm; /* GetMurrayCarryPose: the grip Murray holds it by, if any */
+    s32 host_oidLimbA;
+    /* 0x190 */ LO *ploLimbA; /* SetMurrayLiftState: what each of his arms reaches for, if anything */
+    s32 host_oidLimbB;
+    /* 0x198 */ LO *ploLimbB;
+};
+typedef char check_host_CARRY[(__builtin_offsetof(CARRY, pso) == __builtin_offsetof(LIFTPT, field_0x180) && __builtin_offsetof(CARRY, pxfm) == __builtin_offsetof(LIFTPT, aref[0].plo)
+    && __builtin_offsetof(CARRY, ploLimbA) == __builtin_offsetof(LIFTPT, aref[1].plo) && __builtin_offsetof(CARRY, ploLimbB) == __builtin_offsetof(LIFTPT, aref[2].plo)) ? 1 : -1];
+struct CARRY_RETAIL : LO { /* host: the console's layout, unused */
+>>>>>>> new

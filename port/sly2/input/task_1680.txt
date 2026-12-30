@@ -1,0 +1,14 @@
+# Task 1680 of the prologue (Murray's entrance and the gate he lifts), from its restart to its end, about 180 s. Each place is a volume the
+# sequence waits for, entered only when it waits: the last one must not come before Murray has lifted the gate.
+100 4 square
+130 4 square
+160 4 square
+200 4 square
+240 4 square
+400 500 restart 1680
+then 180 place 18693 -940 1800
+then 180 place 18836 -241 1669
+then 180 place 18773 205 2682
+then 1000 place 18778 191 1817
+then 2700 place 18778 191 1817
+then 600 place 17563 1434 1620
