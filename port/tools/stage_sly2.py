@@ -2088,6 +2088,9 @@ VTABLE_STORE = re.compile(r"(?:pvtbl|vtable|vtbl)\s*=\s*&?(%s)\s*;" % VTABLE_NAM
 VTABLE_DEFINITION = re.compile(r"^void \*(%s)\[(\d+)\]" % VTABLE_NAME, re.M)
 FACTORY_ALLOCATION = re.compile(r"__builtin_new\((0x[0-9A-Fa-f]+|\d+)\)")
 FACTORY_RETURN = re.compile(r"^([ \t]*)return (\w+);", re.M)
+FACTORY_BASIC_STORE = re.compile(r"^[ \t]*\w+->(?:\w+\.)*(?:pvtbl|field_0x0|psidebag)\s*=[^;]*;\n", re.M)
+HOST_CONSTRUCTOR = re.compile(r"^[ \t]*Blot_Construct\([^;]*\);\n", re.M)  # a base constructor whose edit writes the host's layout
+FACTORY_MODULE = "new_100008/"
 HOST_FACTORY_DECLARATIONS = (
     "#ifdef __cplusplus\nextern \"C\" {\n#endif\n"
     "void *sly2_host_object(void *, unsigned);\n"
@@ -2115,9 +2118,14 @@ def host_factory(text, lengths):
     text = FACTORY_ALLOCATION.sub(lambda match: "__builtin_new(%s * 2)" % match.group(1), text)
     last = list(FACTORY_RETURN.finditer(text))[-1]  # the allocation's rewrite moved the text
     # retail's stores (the vtable at 0xC, BASIC's two words) land inside the host object's own fields: clear them all, then set the vptr
-    call = "%ssly2_host_object(%s, %s * 2);\n%ssly2_host_set_vptr_sized(%s, (void *const *)%s, %d);\n" % (
-        last.group(1), last.group(2), sizes[0], last.group(1), last.group(2), table, lengths[table])
-    text = text[:last.start()] + call + text[last.start():]
+    clear = "%ssly2_host_object(%s, %s * 2);\n" % (last.group(1), last.group(2), sizes[0])
+    vptr = "%ssly2_host_set_vptr_sized(%s, (void *const *)%s, %d);\n" % (last.group(1), last.group(2), table, lengths[table])
+    constructor = HOST_CONSTRUCTOR.search(text)
+    if constructor:  # it fills the host's layout: clear the object before it runs, and drop retail's stores, which would land on its fields
+        head, body = text[:constructor.start()], text[constructor.start():last.start()]
+        text = head + clear + FACTORY_BASIC_STORE.sub("", body) + vptr + text[last.start():]
+    else:
+        text = text[:last.start()] + clear + vptr + text[last.start():]
     return HOST_FACTORY_DECLARATIONS + text, 1
 
 
@@ -2795,8 +2803,9 @@ def class_offset_map_unit(staged_root, defined, unit_bases=None):
                 mapping[table] = constructed[0]
         refine_class_map(mapping, table_methods, unit_parameters, all_bases, table_methods)
     for table, name in installed_classes(source_text.values(), {*defined, *unit_bases}).items():
-        if table in table_methods:  # only a table of the data units can be declared as one
-            mapping.setdefault(table, name)
+        # only a table of the data units can be declared as one; the constructor that stores it knows a derived class the methods do not show
+        if table in table_methods and (table not in mapping or derives_from(name, mapping[table], {**bases, **unit_bases})):
+            mapping[table] = name
     lines = [CLASS_OFFSET_PRELUDE]
     lines += ["extern void *%s[];" % table for table in sorted(mapping)]
     lines += ["extern const ClassOffsets g_offsets_%s __attribute__((weak));" % name for name in sorted(set(mapping.values()))]
@@ -3033,7 +3042,8 @@ def stage(source, out, classified):
         if count:
             unit_rewrites["functions of assembly left out"] += count
         edited = prefix_asm_labels(edited)
-        if file in plain_factories:
+        # the table of factories misses the ones decompiled since: every source of the factories' module that has the shape of one is rewritten
+        if file in plain_factories or file.startswith(FACTORY_MODULE):
             edited, count = host_factory(edited, lengths)
             if count:
                 unit_rewrites["host class factories"] += count

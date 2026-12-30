@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_100008/fun_00112cd0.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void *func_00211C58(void *);
+=======
+void *func_00211C58(void *);
+void *sly2_host_object(void *, unsigned);
+>>>>>>> new
+<<<<<<< old
+    return func_00211C58(__builtin_new(0x130));
+=======
+    return func_00211C58(sly2_host_object(__builtin_new(0x130 * 2), 0x130 * 2)); /* host: the object is larger */
+>>>>>>> new

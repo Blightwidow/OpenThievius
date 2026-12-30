@@ -264,6 +264,12 @@ class HostFactoryTest(unittest.TestCase):
         self.assertLess(text.index("sly2_host_object(object, 0x70 * 2);"), text.index("sly2_host_set_vptr_sized(object, (void *const *)D_002CE2F8, 100);"))
         self.assertLess(text.index("sly2_host_set_vptr_sized(object"), text.rindex("return object;"))
 
+    def test_an_object_is_cleared_before_a_constructor_that_fills_it(self):
+        factory = self.FACTORY.replace("    object->vtable", "    Blot_Construct((struct BLOTVIEW *)object);\n    object->pvtbl")
+        text, _ = stage_sly2.host_factory(factory.replace("object->first = 0", "object->psidebag = 0"), self.LENGTHS)
+        self.assertLess(text.index("sly2_host_object(object, 0x70 * 2);"), text.index("Blot_Construct("))
+        self.assertNotIn("object->psidebag", text)
+
     def test_a_host_form_or_an_unknown_table_is_left_alone(self):
         self.assertEqual(stage_sly2.host_factory("#ifndef __mips__\n" + self.FACTORY, self.LENGTHS), ("#ifndef __mips__\n" + self.FACTORY, 0))
         self.assertEqual(stage_sly2.host_factory(self.FACTORY, {}), (self.FACTORY, 0))

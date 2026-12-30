@@ -1,0 +1,25 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_100008/fun_00113698.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" char D_002D0020[];
+=======
+// host: the data files cut this table in two (three words, then the rest); it is joined on first use
+extern "C" void *D_002D002C[29];
+extern "C" void *sly2_host_object(void *, unsigned);
+extern "C" void sly2_host_set_vptr_sized(void *, void *const *, int);
+>>>>>>> new
+<<<<<<< old
+    NEWBASIC *pobject = (NEWBASIC *)__builtin_new(0x40);
+    pobject->pvtbl = D_002D0020;
+    pobject->field_0x0 = 0;
+    pobject->psidebag = 0;
+    return pobject;
+=======
+    static void *table[32];
+    for (int word = 0; word < 29; word++)
+        table[3 + word] = D_002D002C[word];
+    void *object = sly2_host_object(__builtin_new(0x40 * 2), 0x40 * 2);
+    sly2_host_set_vptr_sized(object, table, 32);
+    return object;
+>>>>>>> new
