@@ -113,6 +113,17 @@ class ClassMap(unittest.TestCase):
     def test_two_unrelated_classes_decide_nothing(self):
         self.assertEqual(self.refined({"D_1": ["Explode", "Load"]}), "XFM")
 
+    INSTALL = "void New%s(void) { %s *object = Allocate(); sly2_host_set_vptr_sized(object, (void *const *)g_vtableHandle, 16); }\n"
+
+    def installed(self, *classes):
+        return stage_sly2.installed_classes([self.INSTALL % (name, name) for name in classes], {"XFM", "EXPLS"})
+
+    def test_the_object_a_table_is_put_on_names_its_class(self):
+        self.assertEqual(self.installed("EXPLS"), {"g_vtableHandle": "EXPLS"})
+
+    def test_a_table_put_on_two_classes_names_none(self):
+        self.assertEqual(self.installed("EXPLS", "XFM"), {})
+
 
 if __name__ == "__main__":
     unittest.main()

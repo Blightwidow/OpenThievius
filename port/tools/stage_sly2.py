@@ -1661,8 +1661,6 @@ TYPED_EDITS["new_1715f0/GoalAnim_FHandleMessage.cpp"] = [
     # the vtable by hand is retail's; the virtual function is the same slot
     (r"(?s)                    VT \*vtable = .*?\n", "", 1), (r"                    char \*self = [^\n]*\n                    void \(\*fn\)[^\n]*\n", "", 1),
     (r"fn\(self, world\);", "pguard->Slot35(world);", 1)]
-TYPED_EDITS["hide-puffer/GoalAnimLeap_FHandleMessage.cpp"] = TYPED_EDITS.get("hide-puffer/GoalAnimLeap_FHandleMessage.cpp", []) + [
-    (r"u8 unknown_0x4\[0x4\];\n    /\* 0x8 \*/ s32 label;", "u8 unknown_0x4[0x8];\n    sptr label;", 1)]
 # The guard's fall check and damage watch start with a pointer: retail's 0x10 and 0x14 bytes do not hold them.
 TYPED_EDITS["step-rwm/PostGuardLoad.cpp"] = TYPED_EDITS.get("step-rwm/PostGuardLoad.cpp", []) + [
     (r"__builtin_new\(0x10\)", "__builtin_new(sizeof(FALLCHECK))", 1), (r"__builtin_new\(0x14\)", "__builtin_new(sizeof(GUARDDAMAGE))", 1)]
@@ -2435,6 +2433,7 @@ CLASS_OFFSET_MEMBER = re.compile(r"^\s+/\*\s*(0x[0-9A-Fa-f]+)\s*\*/\s+[A-Za-z_][
 POINTER_ARRAY_MEMBER = re.compile(r"\*\s*\w+\[(\d+|0x[0-9A-Fa-f]+)\]\s*;")
 CLASS_OFFSET_TABLE = re.compile(r"^void \*(%s)\[(\d+)\] = \{(.*)\};" % VTABLE_NAME, re.MULTILINE)
 CLASS_OFFSET_SLOTS = (7, 14, 15)
+INSTALLED_TABLE = re.compile(r"\bsly2_host_set_vptr(?:_sized)?\(\s*(\w+)\s*,[^;]*?\b(g_vtable\w+|D_[0-9A-F]{8})\b")
 CLASS_CONSTRUCTOR_METHOD = 6  # slot 7 of a table, counted from its first method (slot 1)
 FUNCTION_OPENING = re.compile(r"^[^\n;{}()]*\b\w+\s*\([^;{}()]*\)\s*\{", re.MULTILINE)
 
@@ -2739,6 +2738,18 @@ def refine_class_map(mapping, table_methods, parameters, bases, new_tables=()):
             mapping[table] = deepest
 
 
+def installed_classes(sources, defined):
+    """{table: class} for the tables a unit puts on an object it declares as a pointer to a class of `defined`; a table that different
+    classes are given names none. sources: the text of each unit, as an object's declaration is looked up in its own unit."""
+    installed = collections.defaultdict(set)
+    for source in sources:
+        for match in INSTALLED_TABLE.finditer(source):
+            declared = re.findall(r"\b(\w+)\s*\*\s*%s\b" % match.group(1), source[:match.start()])
+            if declared and declared[-1] in defined:
+                installed[match.group(2)].add(declared[-1])
+    return {table: classes.pop() for table, classes in installed.items() if len(classes) == 1}
+
+
 def class_offset_map_unit(staged_root, defined, unit_bases=None):
     """The source of the table of vtable tables and the structs of their classes, or None. unit_bases: {class only a unit defines: its base}
     (add_unit_class_offsets); such a class is taken where no header's class is, or below the header's class the methods lead to."""
@@ -2783,6 +2794,9 @@ def class_offset_map_unit(staged_root, defined, unit_bases=None):
             if len(constructed) == 1 and (table not in mapping or derives_from(constructed[0], mapping[table], all_bases)):
                 mapping[table] = constructed[0]
         refine_class_map(mapping, table_methods, unit_parameters, all_bases, table_methods)
+    for table, name in installed_classes(source_text.values(), {*defined, *unit_bases}).items():
+        if table in table_methods:  # only a table of the data units can be declared as one
+            mapping.setdefault(table, name)
     lines = [CLASS_OFFSET_PRELUDE]
     lines += ["extern void *%s[];" % table for table in sorted(mapping)]
     lines += ["extern const ClassOffsets g_offsets_%s __attribute__((weak));" % name for name in sorted(set(mapping.values()))]
