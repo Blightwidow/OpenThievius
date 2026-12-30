@@ -13,5 +13,10 @@ struct DYNTEXT {
 <<<<<<< old
     /* 0x4 */ void (*pfnFormat)(char *, s32, s32); /* writes the text: the buffer, arg, the text character's word at 0x8 */
 =======
-    /* 0x4 */ void (*pfnFormat)(char *, s32, struct BLOT *); /* writes the text: the buffer, arg, the text character's word at 0x8 */
+    /* 0x4 */ void (*pfnFormat)(char *, __INTPTR_TYPE__, struct BLOT *); /* writes the text: the buffer, arg, the text character's word at 0x8 */
+>>>>>>> new
+<<<<<<< old
+    /* 0x8 */ s32 arg;
+=======
+    /* 0x8 */ __INTPTR_TYPE__ arg; /* host: a number, or the address of the text (BindTextConstant) */
 >>>>>>> new

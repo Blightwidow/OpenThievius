@@ -26,5 +26,15 @@ char g_abArenaBlotStream[ARENA_BLOT_STREAM_BYTES] __attribute__((aligned(16)));
 <<<<<<< old
         last.pfnFormat = (void (*)(char *, s32, s32))func_00210EB0;
 =======
-        last.pfnFormat = (void (*)(char *, s32, struct BLOT *))func_00210EB0;
+        last.pfnFormat = (void (*)(char *, __INTPTR_TYPE__, struct BLOT *))func_00210EB0;
+>>>>>>> new
+<<<<<<< old
+extern int D_002C40A0;
+=======
+extern const char D_002A8AD8[]; /* host: its second text, at 8, is the one retail's D_002C40A0 holds the address of */
+>>>>>>> new
+<<<<<<< old
+        last.arg = D_002C40A0;
+=======
+        last.arg = (__INTPTR_TYPE__)(D_002A8AD8 + 8);
 >>>>>>> new
