@@ -1,0 +1,19 @@
+# From a start without a card to an interior of the sixth episode (row 36), and out of it through its crawl space.
+# The first presses pass the opening screens. `level` and `goto` move the player: they bring Sly to the place. The crawl itself is
+# buttons alone: circle goes in, the stick crawls along, and the way ends in the episode's hub (row 32). About 75 seconds.
+100 4 square
+130 4 square
+160 4 square
+200 4 square
+240 4 square
+400 1 level 36
+then 1300 stick 128 128
+then 300 goto -2905 2622 within 120
+then 10 circle
+then 60 stick 128 128
+then 500 stick 128 0
+then 30 stick 128 128
+then 10 circle
+then 60 stick 128 128
+then 6 triangle
+then 200 stick 128 128
