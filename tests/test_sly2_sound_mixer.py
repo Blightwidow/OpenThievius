@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 HOST = ROOT / "port" / "sly2" / "host"
 SECTOR = 2048
-STREAM_SECTOR, BANK_SECTOR = 4, 64
+STREAM_SECTOR, VOICE_SECTOR, BANK_SECTOR = 4, 48, 64
 DRIVER = 0x524B5553
 
 PROGRAM = r"""
@@ -68,6 +68,13 @@ int main(int, char **arguments) {
         Extension(4, looped);
         Peaks("both", 96000);
         printf("once %d looped %d\n", Extension(8, once) != 0, Extension(8, looped) != 0);
+    } else if (!strcmp(scenario, "voice")) {
+        int voice = Send(0x68, DRIVER, 1, 24, VOICE_SECTOR, 1024, 0, 2, 1, 0);
+        Extension(4, voice);
+        Peaks("first second", 48000);
+        printf("playing %d\n", Extension(8, voice) != 0);
+        Peaks("second second", 48000);
+        printf("playing %d\n", Extension(8, voice) != 0);
     } else if (!strcmp(scenario, "bank")) {
         int bank = Send(3, BANK_SECTOR, 0);
         printf("bank %d loops %d %d\n", bank, Send(0x1A, bank, 0), Send(0x1A, bank, 1));
@@ -108,6 +115,12 @@ def make_stream():
     return data
 
 
+def make_voice():
+    """One channel right after a header of 0x30 bytes, 1.1 seconds at 22050 Hz."""
+    channel = adpcm_frame(0) * 866
+    return (b"VAGp" + struct.pack(">4I", 0, 0, len(channel), 22050)).ljust(0x30, b"\0") + channel
+
+
 def make_bank():
     """Sound 0 plays a sample once, sound 1 one that loops."""
     once = adpcm_frame(0) * 20 + adpcm_frame(1)
@@ -134,10 +147,13 @@ class SoundMixerTest(unittest.TestCase):
         disc = bytearray(BANK_SECTOR * SECTOR)
         stream = make_stream()
         disc[STREAM_SECTOR * SECTOR:STREAM_SECTOR * SECTOR + len(stream)] = stream
+        voice = make_voice()
+        disc[VOICE_SECTOR * SECTOR:VOICE_SECTOR * SECTOR + len(voice)] = voice
         disc += make_bank().ljust(8 * SECTOR, b"\0")
         (cls.build / "disc").write_bytes(disc)
         (cls.build / "program.cpp").write_text(PROGRAM)
         done = subprocess.run(["clang++", "-std=c++20", "-O1", "-w", "-DSTREAM_SECTOR=%d" % STREAM_SECTOR, "-DBANK_SECTOR=%d" % BANK_SECTOR,
+                               "-DVOICE_SECTOR=%d" % VOICE_SECTOR,
                                "-DDRIVER=%d" % DRIVER, "-I", str(HOST), str(cls.build / "program.cpp"), str(HOST / "sound_mixer.cpp"),
                                "-o", str(cls.build / "program")], capture_output=True, text=True)
         assert done.returncode == 0, done.stderr[:2000]
@@ -158,6 +174,9 @@ class SoundMixerTest(unittest.TestCase):
 
     def test_a_stream_ends_unless_its_start_says_that_it_loops(self):
         self.assertEqual(self.run_scenario("stream_end"), ["both loud loud", "once 0 looped 1"])
+
+    def test_a_line_of_speech_plays_for_as_long_as_its_samples_last(self):
+        self.assertEqual(self.run_scenario("voice"), ["first second loud loud", "playing 1", "second second loud loud", "playing 0"])
 
     def test_a_looping_bank_sound_goes_on_until_it_is_stopped(self):
         self.assertEqual(self.run_scenario("bank"), ["bank 1 loops 0 1", "both loud loud", "once 0 looped 1", "stopping loud loud", "looped 0 missing 0"])

@@ -54,6 +54,7 @@ constexpr float kFullVolume = 1024.0f;
 constexpr float kPitchUnitsPerSemitone = 127.0f;
 constexpr int kTicksPerSecond = 240;
 constexpr int kSectorBytes = 2048;
+constexpr int kVoiceHeaderBytes = 0x30;
 constexpr int kInterleave = 0x1000;
 constexpr int kFrameBytes = 16;
 constexpr int kFrameSamples = 28;
@@ -69,6 +70,10 @@ Number read_number(const std::uint8_t* bytes) {
     Number value;
     std::memcpy(&value, bytes, sizeof value);
     return value;
+}
+
+std::uint32_t read_big_endian(const std::uint8_t* bytes) {
+    return static_cast<std::uint32_t>(bytes[0]) << 24 | static_cast<std::uint32_t>(bytes[1]) << 16 | static_cast<std::uint32_t>(bytes[2]) << 8 | bytes[3];
 }
 
 // The left and right gains of an angle in degrees: 0 ahead, 90 to the right, 270 to the left.
@@ -223,6 +228,7 @@ struct SoundStream {
         float left = 0.0f, right = 0.0f;     // the gains the last frame had
     };
     std::uint32_t sector = 0, channel_bytes = 0, rate = 0;
+    std::uint32_t first_byte = kSectorBytes;  // where the samples start, from the first sector
     std::vector<Channel> channels;
     float slot_volumes[6] = {1, 1, 1, 1, 1, 1}, slot_pans[6] = {};
     float volume = 1.0f, pan = 0.0f, pitch = 1.0f;
@@ -234,10 +240,16 @@ struct SoundStream {
 
     bool open(const SoundMixer::ReadSectors& read_sectors, std::uint32_t first_sector) {
         std::uint8_t head[kSectorBytes];
-        if (!read_sectors(first_sector, 1, head) || std::memcmp(head, " KPV", 4) != 0) {
+        if (!read_sectors(first_sector, 1, head)) {
             return false;
         }
         sector = first_sector;
+        if (std::memcmp(head, "VAGp", 4) == 0) {
+            return open_voice(head);
+        }
+        if (std::memcmp(head, " KPV", 4) != 0) {
+            return false;
+        }
         channel_bytes = read_number<std::uint32_t>(head + 4);
         rate = read_number<std::uint32_t>(head + 16);
         const auto count = read_number<std::uint32_t>(head + 20);
@@ -255,6 +267,18 @@ struct SoundStream {
         return true;
     }
 
+    // a line of speech: one channel, whose frames follow a short header at once
+    bool open_voice(const std::uint8_t* head) {
+        channel_bytes = read_big_endian(head + 12);
+        rate = read_big_endian(head + 16);
+        if (rate < 4000 || rate > 96000 || channel_bytes < kFrameBytes) {
+            return false;
+        }
+        first_byte = kVoiceHeaderBytes;
+        channels.resize(1);
+        return true;
+    }
+
     bool next_block(const SoundMixer::ReadSectors& read_sectors) {
         if (block * static_cast<std::uint64_t>(kInterleave) >= channel_bytes) {
             if (!loops) {
@@ -265,15 +289,18 @@ struct SoundStream {
                 channel.decoder = Decoder();
             }
         }
-        const std::uint32_t sectors = static_cast<std::uint32_t>(channels.size()) * (kInterleave / kSectorBytes);
+        const std::uint32_t block_bytes = static_cast<std::uint32_t>(channels.size()) * kInterleave;
+        const std::uint32_t position = first_byte + block * block_bytes;
+        const std::uint32_t skipped = position % kSectorBytes;
+        const std::uint32_t sectors = (skipped + block_bytes + kSectorBytes - 1) / kSectorBytes;
         std::vector<std::uint8_t> bytes(static_cast<std::size_t>(sectors) * kSectorBytes);
-        if (!read_sectors(sector + 1 + block * sectors, sectors, bytes.data())) {
+        if (!read_sectors(sector + position / kSectorBytes, sectors, bytes.data())) {
             return false;
         }
         const std::uint32_t frames = std::min<std::uint32_t>(kInterleave, channel_bytes - block * kInterleave) / kFrameBytes;
         for (std::size_t index = 0; index < channels.size(); ++index) {
             for (std::uint32_t frame = 0; frame < frames; ++frame) {
-                channels[index].decoder.frame(&bytes[index * kInterleave + frame * kFrameBytes], &channels[index].samples[frame * kFrameSamples]);
+                channels[index].decoder.frame(&bytes[skipped + index * kInterleave + frame * kFrameBytes], &channels[index].samples[frame * kFrameSamples]);
             }
         }
         samples_in_block = static_cast<int>(frames) * kFrameSamples;

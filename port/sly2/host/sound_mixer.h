@@ -6,7 +6,8 @@
 // A stream (command 0x68, sub-command 1, of the driver extension 0x524B5553) starts at a sector with a 0x800-byte header: the four characters " KPV",
 // a channel's bytes, the header's size, twice the interleave, the rate, the number of channels, and four bytes for each channel: its volume of 127, its
 // slot and its pan in degrees. The channels follow in turn, 0x1000 bytes each. The game sets a volume and a pan for each slot (sub-command 6): its three
-// music mixes are the slots 0 to 2 of one stream.
+// music mixes are the slots 0 to 2 of one stream. A line of speech is a stream of another form: the characters "VAGp", then, the high byte first, the
+// bytes of its samples (at 0x0C) and its rate (at 0x10), and one channel from 0x30 on without gaps.
 //
 // A bank (command 3) holds an "SBlk" block and its samples. The block has 12-byte sounds (volume of 127, volume group, pan, number of steps, flags,
 // first step), 8-byte steps (a kind in the top byte and its argument, then the wait before it in 240ths of a second) and 24-byte tones. Flag 1 of a
