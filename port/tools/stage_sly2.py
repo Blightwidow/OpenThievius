@@ -2438,6 +2438,7 @@ CLASS_OFFSETS_FILE = "data/host_class_offsets.cpp"
 CLASS_OFFSET_STRUCT = re.compile(r"^struct (\w+)(?:\s*:\s*(?:public\s+)?(\w+))?\s*\{", re.MULTILINE)
 CLASS_OFFSET_MEMBER = re.compile(r"^\s+/\*\s*(0x[0-9A-Fa-f]+)\s*\*/\s+[A-Za-z_][\w \*&:<>,]*?[\s\*&](?!packed\b)(\w+)(?:\[[^\]]*\])*(?:\s*__attribute__\(\([^()]*(?:\([^()]*\))?\)\))?\s*;",
                                  re.MULTILINE)
+RECORD_MEMBER = re.compile(r"\*/\s+(?:struct\s+)?([A-Za-z_]\w*)\s+\w+\s*;")  # a member that is one record, not a pointer or an array
 POINTER_ARRAY_MEMBER = re.compile(r"\*\s*\w+\[(\d+|0x[0-9A-Fa-f]+)\]\s*;")
 CLASS_OFFSET_TABLE = re.compile(r"^void \*(%s)\[(\d+)\] = \{(.*)\};" % VTABLE_NAME, re.MULTILINE)
 CLASS_OFFSET_SLOTS = (7, 14, 15)
@@ -2596,7 +2597,7 @@ def without_named_members(body):
 
 
 def annotated_structs(text):
-    """[(name, base or None, [(retail offset, member)])] of the structs a C++ view of a source defines at its top level."""
+    """[(name, base or None, [(retail offset, member, its type when it is one value)])] of the structs a C++ view of a source defines at its top level."""
     blocks = []
     names_seen = set()
     for match in CLASS_OFFSET_STRUCT.finditer(text):
@@ -2627,17 +2628,44 @@ def annotated_structs(text):
                 continue
             seen.add(member.group(2))
             retail = int(member.group(1), 16)
-            members.append((retail, member.group(2)))
+            record = RECORD_MEMBER.search(member.group(0))
+            members.append((retail, member.group(2), record.group(1) if record else None))
             array = POINTER_ARRAY_MEMBER.search(member.group(0))
             if array:  # an element is 4 bytes in retail and 8 on a host: each needs an entry of its own
-                members += [(retail + 4 * index, "%s[%d]" % (member.group(2), index)) for index in range(1, int(array.group(1), 0))]
+                members += [(retail + 4 * index, "%s[%d]" % (member.group(2), index), None) for index in range(1, int(array.group(1), 0))]
         if members or match.group(2):  # a class that adds no field still leads to its base's
             blocks.append((match.group(1), match.group(2), members))
     return blocks
 
 
-def class_offset_tables(blocks):
-    """The lines that define the offset tables of the structs `blocks` (annotated_structs) names."""
+def with_embedded_members(members, records):
+    """The members, each record among them followed by its own: a pointer inside it moves what comes after, so its place alone does not say where
+    they are. `records` is {struct: its members}. A record whose header counts from the start of the class that holds it is left as it is."""
+    completed = []
+    for retail, member, record in members:
+        completed.append((retail, member, record))
+        inside = [entry for entry in records.get(record, ()) if entry[0] > 0]
+        end = min((other for other, _, _ in members if other > retail), default=None)
+        if not inside or (retail > 0 and min(offset for offset, _, _ in records[record]) >= retail):
+            continue
+        for offset, name, kind in with_embedded_members(inside, records):
+            if end is None or retail + offset < end:
+                completed.append((retail + offset, "%s.%s" % (member, name), kind))
+    return completed
+
+
+def header_records(staged_root):
+    """{struct: its members} of the structs the headers define."""
+    records = {}
+    for header in sorted((staged_root / "include").glob("*.h")):
+        for name, _, members in annotated_structs(cplusplus_view(header.read_text(errors="replace"))):
+            records.setdefault(name, members)
+    return records
+
+
+def class_offset_tables(blocks, records):
+    """The lines that define the offset tables of the structs `blocks` (annotated_structs) names, with the members of the records in them."""
+    blocks = [(name, base, with_embedded_members(members, records)) for name, base, members in blocks]
     lines = []
     for name, base, members in blocks:
         if base:
@@ -2645,7 +2673,7 @@ def class_offset_tables(blocks):
     for name, base, members in blocks:
         lines.append("static const ClassOffsetEntry entries_%s[] = {" % name)
         lines += [] if members else ["    {-1, 0, 0},  /* no field of its own */"]
-        lines += ["    {0x%X, (int)__builtin_offsetof(%s, %s), (int)sizeof(((%s *)0)->%s)}," % (retail, name, member, name, member) for retail, member in members]
+        lines += ["    {0x%X, (int)__builtin_offsetof(%s, %s), (int)sizeof(((%s *)0)->%s)}," % (retail, name, member, name, member) for retail, member, _ in members]
         lines.append("};")
         lines.append("extern const ClassOffsets g_offsets_%s;" % name)
         lines.append("const ClassOffsets g_offsets_%s = {entries_%s, %d, %s};" % (name, name, len(members), ("&g_offsets_%s" % base) if base else "0"))
@@ -2657,13 +2685,14 @@ def class_offset_units(staged_root):
     include_dir = staged_root / "include"
     units = {}
     defined = {}
+    records = header_records(staged_root)
     for header in sorted(include_dir.glob("*.h")):
         if header.stem.endswith("view") or header.stem.startswith("sly2_host_"):
             continue  # a retail-layout view of a class, or a helper of the host's: not a class the options name
         blocks = annotated_structs(cplusplus_view(header.read_text(errors="replace")))
         if not blocks:
             continue
-        lines = [CLASS_OFFSET_PRELUDE, '#include "sly2.h"', '#include "%s"' % header.name] + class_offset_tables(blocks)
+        lines = [CLASS_OFFSET_PRELUDE, '#include "sly2.h"', '#include "%s"' % header.name] + class_offset_tables(blocks, records)
         defined.update((name, header.name) for name, _, _ in blocks)
         units["data/host_class_offsets_%s.cpp" % header.stem] = "\n".join(lines) + "\n"
     return units, defined
@@ -2691,9 +2720,10 @@ def add_unit_class_offsets(staged_root, defined):
     for name, (path, base, members) in sorted(best.items()):
         if reaches_header(name):
             by_unit[path].append((name, base, members))
+    records = header_records(staged_root)
     for path, blocks in by_unit.items():
         with path.open("a") as unit:
-            unit.write("\n" + "\n".join([CLASS_OFFSET_PRELUDE] + class_offset_tables(blocks)) + "\n")
+            unit.write("\n" + "\n".join([CLASS_OFFSET_PRELUDE] + class_offset_tables(blocks, records)) + "\n")
     return {name: base for blocks in by_unit.values() for name, base, _ in blocks}
 
 

@@ -674,15 +674,23 @@ class Vu1EntryPointsTest(unittest.TestCase):
 
 
 class ClassOffsetsTest(unittest.TestCase):
-    def offsets_of(self, members):
+    def offsets_of(self, members, records=""):
         with tempfile.TemporaryDirectory() as directory:
             (Path(directory) / "include").mkdir()
-            (Path(directory) / "include" / "thing.h").write_text("struct THING {\n%s\n};\n" % members)
+            (Path(directory) / "include" / "thing.h").write_text(records + "struct THING {\n%s\n};\n" % members)
             units, _ = stage_sly2.class_offset_units(Path(directory))
-        return re.findall(r"\{(0x[0-9A-F]+), \(int\)__builtin_offsetof\(THING, ([\w\[\]]+)\)", "".join(units.values()))
+        return re.findall(r"\{(0x[0-9A-F]+), \(int\)__builtin_offsetof\(THING, ([\w\[\].]+)\)", "".join(units.values()))
 
     def test_each_element_of_a_pointer_array_has_an_offset(self):
         self.assertEqual(self.offsets_of("    /* 0x10 */ PART *apart[2];"), [("0x10", "apart"), ("0x14", "apart[1]")])
+
+    def test_the_members_of_a_record_have_offsets(self):
+        self.assertEqual(self.offsets_of("    /* 0x10 */ PART part;\n    /* 0x18 */ s32 n;", "struct PART {\n    /* 0x0 */ LO *plo;\n    /* 0x4 */ s32 state;\n};\n"),
+                         [("0x10", "part"), ("0x14", "part.state"), ("0x18", "n")])
+
+    def test_a_record_that_counts_from_its_owner_is_left_whole(self):
+        self.assertEqual(self.offsets_of("    /* 0x10 */ PART part;", "struct PART {\n    /* 0x10 */ LO *plo;\n    /* 0x14 */ s32 state;\n};\n"),
+                         [("0x10", "part")])
 
     def test_a_packed_member_has_an_offset(self):
         self.assertEqual(self.offsets_of("    /* 0x0 */ f32 w;\n    /* 0x4 */ ASEG *paseg __attribute__((packed));"), [("0x0", "w"), ("0x4", "paseg")])
