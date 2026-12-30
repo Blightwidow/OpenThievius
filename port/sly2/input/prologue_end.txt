@@ -1,4 +1,4 @@
-# The end of the prologue, from the restart at its task 1689 to the episode selector, about 170 s. The player is put into the volumes the tasks
+# The end of the prologue, from the restart at its task 1689 to the episode selector, about 60 s. The player is put into the volumes the tasks
 # wait for; the last one rides on the van, so it is entered again and again until the van is there.
 50 2 square
 65 2 square

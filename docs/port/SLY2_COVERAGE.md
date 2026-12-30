@@ -15,8 +15,8 @@ names the row it is played in. "Loads" is `level ROW` and 40 to 58 s without inp
 | 1 | episode selector | loads | reached from the prologue's end |
 | 2 | first episode, hub | loads | to task 1762, `first_paris_level.txt` |
 | 3, 4, 6 | first episode, interiors | loads | |
-| 5, 7 | first episode | loads | the default start has no floor and the player falls; in row 5 `restart 1918` starts the player on the floor |
-| 8 | second episode, hub | loads | |
+| 5, 7 | first episode | loads | the player stands where the original puts them (compared 2026-12-30) |
+| 8 | second episode, hub | loads | the choice of character matches the original |
 | 9, 11 | second episode, interiors | loads | |
 | 10 | second episode, interior | loads | its crawl space leads to the hub, by input |
 | 12 | third episode, hub | loads | |
@@ -25,14 +25,14 @@ names the row it is played in. "Loads" is `level ROW` and 40 to 58 s without inp
 | 15 | fourth episode, interior | loads | |
 | 16 | no task names it | loads | its crawl space was played, by input |
 | 17 | fifth episode, hub | loads | |
-| 18 | no task names it | broken: black picture | the level's number stays -1 and 32 draws are made; probably a row the game does not use |
+| 18 | no task names it | loads | black, with the level's number at -1, on the original too: a row the game does not use |
 | 19 to 26 | fifth episode, interiors | loads | |
 | 27 | sixth episode, hub | loads | |
 | 28 | sixth episode, interior | loads | walking out leads to row 27, ends task 2842 and opens 2845 |
 | 29, 30, 31 | sixth episode, interiors | loads | |
-| 32 | seventh episode, hub | loads | |
+| 32 | seventh episode, hub | loads | the choice of character matches the original |
 | 33, 34, 35, 37 | seventh episode, interiors | loads | in row 33 the player jumps by the pipe and does not take hold of it: not looked at |
-| 36 | seventh episode, interior | loads | its crawl space leads to the hub, `crawl_space.txt` |
+| 36 | seventh episode, interior | loads | the entrance (Sly crawls in under a rock) and the first view match the original; its crawl space leads to the hub, `crawl_space.txt` |
 | 38 | eighth episode, hub | loads | |
 | 39 to 43 | eighth episode | loads | |
 
@@ -139,6 +139,7 @@ The jobs, read from the disc (2026-12-30). A task that names a row can be starte
 | Sly: rope, pole, hook, ledge, pipe | not tried | they are built with the right classes in every level; the ways to reach them were not played |
 | Murray, Bentley: moves | not tried | Murray stands, carries and is drawn (rows 14 and 32, moved) |
 | The arc shown before a throw | starts | moved, `restart 1906` and `restart 3139` |
+| Binocucom: raise, zoom in to seven times and out, lower | ends | input after `level`, `binocucom.txt`; reticle, arrows and gauges as on the original (2026-12-30) |
 | Pots and cases break and give coins | ends | |
 | Carmelita shoots in the chase | ends | moved |
 | Everything else | not tried | to be listed from the disc |

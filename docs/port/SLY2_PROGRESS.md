@@ -9,24 +9,25 @@ short: what is true now, not a diary. History is in `git log`. What has been see
 Every gap is the port's to close. Host edits of a unit are files in `port/sly2/edits/` (format: `port/tools/sly2_edit_blocks.py`); an edit
 file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`, and deleting it brings that entry back.
 
-`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, about 5495 functions, picture 98.8 %, sound 48 to 51 %, 0 units
+`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, about 5498 functions, picture 98.8 %, sound 48 to 55 %, 0 units
 fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_without_card.txt): the saved best was made so, and the default 30 s says WORSE.
 
 **The prologue plays to its end and the first Paris job starts, both with scripts that move the player between places.** By input alone: opening,
 title (about 40 s), START, briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu; a hit returns the player to the safe
 point. The owner has played from the first hall to the den in Paris by hand; no script does. Keyboard and gamepads work with `--show`; a real gamepad was NOT tried.
 
-**Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 200 s),
-`prologue_end.txt` (1689 to the episode selector, 150 to 170 s), `first_paris_level.txt` (row 2 to task 1762, about 150 s). Scripts count
-reads of the controller, one a frame: `crawl_space.txt` (row 36 and out through its crawl space, 75 s) is the newest. With several runs at once frames are slower, so give each run 40 s more than it needs alone.
+**Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 125 s),
+`prologue_end.txt` (1689 to the episode selector, 60 s), `first_paris_level.txt` (row 2 to task 1762, 60 s). Also
+`crawl_space.txt` (row 36 and out through its crawl space) and `binocucom.txt` (45 s). Scripts count reads of the controller, one a frame, 60 a second. Before
+2026-12-30 a frame counted two: halve the numbers of older scripts (`scratch/tmp/rs/*.txt`, `sweep.json`). With several runs at once frames are slower, so give each run 40 s more than it needs alone.
 
 **Script words that change the game** (`host/input_script.h`): `goto X Y`, `then`, `await TASK`, `place X Y Z`, `enter VOLUME`, `restart TASK`,
-`level ROW`. The number after `then` is how long the line lasts, not a delay: to wait, use `then 1300 stick 128 128`. With `SLY2_TRACE_PLAY=1` the log
+`level ROW`. The number after `then` is how long the line lasts, not a delay: to wait ten seconds, use `then 600 stick 128 128`. With `SLY2_TRACE_PLAY=1` the log
 gives the player's place, tasks as they open and close, and the volumes round the player.
 
 **Every level row loads** with `level ROW` and runs 40 to 58 s, but 18, which no task names and which stays black. **Every task that names a row (304)
-starts** with `level HUB`, `restart TASK`: ten stops were found this way and fixed on 2026-12-30. What was not done is to play them. Rows 5 and 7 drop the
-player: their default start has no floor, a task's has. `SLY2_COVERAGE.md` lists the jobs and tasks of all eight episodes.
+starts** with `level HUB`, `restart TASK`: ten stops were found this way and fixed on 2026-12-30. What was not done is to play them.
+Every level is entered at its spawn point and plays its entrance since 2026-12-30 (before, the ids of the spawn points were stored in the wrong place). `SLY2_COVERAGE.md` lists the jobs and tasks of all eight episodes.
 
 **The prologue's tasks:** 1664, 1668, 1582, 1583, 1679, 1680, 1684, 1689, 1696, 1699, 1703, 1705, 1707, 1709, 1711, 1713 (job 1671). A sequence ends most of them
 and waits, record by record, for volumes the player enters. Enter each only when the trace says the sequence waits (`kind 0x4`); too early, two of its
@@ -75,12 +76,24 @@ The log says "one object pairs with itself" (17464) in some levels: harmless so 
 4. The picture has retail's 224 lines. It is drawn by the graphics card at three times that (`--scale N`; 0 is the
    software GS) and shows 60 frames a second (`random_play.txt`: 59.6 on average), 113 to 123 with `--fps 240`.
 
-**Next action:** the captures of the original game without a window (PROMPT.md, "Captures of the original game"; not built yet), then the levels and tasks in
-`SLY2_COVERAGE.md`; task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), the fall
+**The original game, for comparison** (`port/tools/console_capture.py`, no window, no speakers, about five times real time):
+`build` once (done: `scratch/emulator`), `run NAME --input SCRIPT --seconds N` writes pictures, `sound.wav`, `trace.log` and `end.p2s` to
+`scratch/reference/NAME`; `compare NAME --log PORTLOG --out SHEET` lays both games side by side by reads since the same task opened (PORTLOG: the port's
+output with `SLY2_TRACE_PLAY=1` and `--screenshots`). `--from STATE` starts from a save state, `--watch` logs words of memory. `level`, `restart` and `place`
+work there, `enter` does not (use `place` with the point the port's trace gives), and `place` does not let go of a held ledge.
+`scratch/tmp/savemem.py STATE OUT` unpacks the memory of a state: read an object there and in the port to see which field differs. Three
+faults were found so in one day: the binocucom's reticle, its zoom, and the entrances. *When a script does not end, run it on the original first.*
+`scratch/tmp/arrivals.py [ROW ...]` enters every level in the port and says where the player stands (under 3 minutes).
+
+**Open differences with the original:** the port's dialogue is ahead: the same `task_1680.txt` ends its task at read 4617 here and at 5726 there, and the
+first briefing is some seconds ahead too. Not known: whether the original waits for the disc between two lines, or the port ends lines early. Compare `sound.wav`
+with a recording of `SLY2_AUDIO_FILE` line by line before changing anything.
+
+**Next action:** that dialogue question; then `compare` the hubs and interiors of the first episode, picture and sound, and note each in `SLY2_COVERAGE.md`; then task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), the fall
 under the street; one script from the first hall to 1689. For the missions: `restart TASK`, then play it with the controller, from the first episode on.
 
-**Milestones to add** (milestones.json is not ours to edit), each with `SLY2_TRACE_PLAY=1`: `task_1680.txt` for 200 s prints `task 1680 done`;
-`prologue_end.txt` for 170 s prints `level 1 of 44`; `first_paris_level.txt` for 170 s prints `task 1762 open`.
+**Milestones to add** (milestones.json is not ours to edit), each with `SLY2_TRACE_PLAY=1`: `task_1680.txt` for 125 s prints `task 1680 done`;
+`prologue_end.txt` for 60 s prints `level 1 of 44`; `first_paris_level.txt` for 60 s prints `task 1762 open`.
 
 **Shadows** are volumes counted in the green channel of the frame. VU1 marks a triangle that crosses the near plane with the integer 0xFFFF9000 in a
 float register, multiplies it by one and clips the marked ones in a second pass. The float unit must keep the bits of a number whose exponent
@@ -95,7 +108,11 @@ characters are. `SLY2_TRACE_SCRIPTS=1` adds every sequence and script of the lev
 Sequence kinds are `JSGEK_` in `stepguard-jsg/AddJsgContext_file.cpp`; script commands are `PCMDK_` in `script.h`.
 
 **Two structs for one object** made three of the last stops: LOOKATGOAL and ACT1, CARRY and LIFTPT, a private read of ASEGMSG. When a field reads
-nonsense, find the other struct of the same object and compare host offsets.
+nonsense, find the other struct of the same object and compare host offsets. SPAWN and BRK were such a pair: two setters named for one class, readers of the other.
+
+**A host constructor by placement new can skip the init functions retail calls** (CM_Construct lost those of its look and zoom policies): compare with retail's calls.
+**Prints for debugging:** `__builtin_printf` and `dprintf` in game code trap as functions without host code. Declare a print function in
+`host/script_text.h`, define it in `script_text.cpp`, and take both out again.
 
 **Speed:** the build translates the disc's five VU1 programs to C++ (`port/tools/vu1_programs.py`, `vu1_translate.cpp`), given `--disc` or `SLY2_DISC`;
 the interpreter (`host/vu1.cpp`) runs the rest, and all with `SLY2_INTERPRET_VU1`. The software GS (`--scale 0`) draws in bands on up to eight
