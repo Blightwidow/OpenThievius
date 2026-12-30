@@ -470,6 +470,8 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     (empty / "src").mkdir(parents=True)
     result = link_report.analyse(source, mini, build / "objects", set())  # the checkout's own records name the overloads by address
     assert allow_failed or not result["failed"], result["failed"]
+    for unit, error in sorted(result["failed"].items()):
+        print("unit left out, it does not compile: %s: %s" % (unit, error))
     # a global's suffixed copy is data: the report's aliases are jumps, which would make the object's address the address of code
     data_names = {name for name, _ in data_aliases}
     link_report.write_aliases(str(build / "aliases.c"), {**result, "missing": [row for row in result["missing"] if row["symbol"] not in data_names]})
