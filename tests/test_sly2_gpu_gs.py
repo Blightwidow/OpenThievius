@@ -22,6 +22,7 @@ DRIVER = r"""
 #include "gpu_gs.h"
 #include "texture_files.h"
 #include "common/crash.h"
+#include "renderer/texture_pack.h"
 namespace openrac::crash { const char *report(const char *, Kind) { return nullptr; } }
 #include "renderer/gl.h"
 #include "renderer/program_cache.h"
@@ -171,8 +172,11 @@ int main(int argument_count, char **arguments) {
     if (window == nullptr || SDL_GL_CreateContext(window) == nullptr) return 77;
     std::string error;
     if (!openrac::gl::load((openrac::gl::GetProcAddress)SDL_GL_GetProcAddress, error)) return 77;
-    const bool with_folders = argument_count == 4;  // scale, pack, dump: the textured picture alone
-    if (with_folders) use_texture_folders(arguments[2], arguments[3]);
+    namespace texture_pack = openrac::renderer::texture_pack;
+    const bool with_folders = argument_count >= 4;  // scale, pack, dump: the textured picture alone
+    const bool late = argument_count == 5;          // and the pack is read only once a texture asks for it
+    if (with_folders) use_texture_folders(arguments[2], arguments[3], !late);
+    if (!late) texture_pack::wait_idle();
     for (const auto &[name, picture] : kPictures) {
         if (with_folders && name != "texture") continue;
         GpuGs card;
@@ -185,6 +189,18 @@ int main(int argument_count, char **arguments) {
         front.draw_queued();
         card.show(front, 0, 8, 0, 0, 0, 512, 224);
         card.play();
+        if (late) {  // drawn once with the originals; drawn again with what has been read since
+            std::vector<std::uint8_t> first;
+            int first_width = 0, first_height = 0;
+            if (!card.read_picture(first, first_width, first_height)) return 1;
+            const std::uint8_t *pixel = &first[(std::size_t(50) * first_width / 512 * first_width + std::size_t(50) * first_width / 512) * 4];
+            printf("%d %d %d\n", pixel[0], pixel[1], pixel[2]);
+            texture_pack::wait_idle();
+            picture();
+            front.draw_queued();
+            card.show(front, 0, 8, 0, 0, 0, 512, 224);
+            card.play();
+        }
         std::vector<std::uint8_t> drawn;
         int width = 0, height = 0, wrong = 0;
         if (!card.read_picture(drawn, width, height)) return 1;
@@ -252,8 +268,8 @@ class GpuGsTest(unittest.TestCase):
                 # of 114688: pixels right on an edge, and with a palette those whose index is rounded to the next one
                 self.assertLessEqual(wrong, 200 if name == "palette of alpha" else 30)
 
-    def pixels_with(self, pack, dump):
-        done = subprocess.run([str(self.driver), "3", str(pack), str(dump)], capture_output=True, text=True, timeout=120)
+    def pixels_with(self, pack, dump, *more):
+        done = subprocess.run([str(self.driver), "3", str(pack), str(dump), *more], capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return [tuple(map(int, line.split())) for line in done.stdout.splitlines()]
 
@@ -269,6 +285,8 @@ class GpuGsTest(unittest.TestCase):
             (pack / names[0]).write_bytes(solid_png(256, (255, 0, 0, 128)))
             self.assertNotEqual(original, [(255, 0, 0)] * 2)
             self.assertEqual(self.pixels_with(pack, ""), [(255, 0, 0)] * 2)
+            # not read ahead: the original is drawn while the reader thread reads, and the pack's picture after
+            self.assertEqual(self.pixels_with(pack, "", "late"), [original[0], (255, 0, 0), (255, 0, 0)])
 
     def test_at_three_times_the_size_it_is_the_same_picture(self):
         for name, wrong in self.wrong[3].items():

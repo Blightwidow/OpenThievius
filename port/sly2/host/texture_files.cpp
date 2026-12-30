@@ -51,13 +51,13 @@ bool save_png(const std::filesystem::path& file, const Rgba8Image& image) {
 
 }  // namespace
 
-void use_texture_folders(const char* pack, const char* dump) {
+void use_texture_folders(const char* pack, const char* dump, bool read_ahead) {
     const std::filesystem::path pack_folder = pack != nullptr ? pack : "", dump_folder = dump != nullptr ? dump : "";
     if (pack_folder.empty() && dump_folder.empty()) return;
 #if !SDL_VERSION_ATLEAST(3, 4, 0)
     std::fprintf(stderr, "[warn] texture packs need SDL 3.4 or later\n");
 #endif
-    openrac::renderer::texture_pack::configure(pack_folder, dump_folder, {load_png, save_png});
+    openrac::renderer::texture_pack::configure(pack_folder, dump_folder, {load_png, save_png}, {.read_ahead = read_ahead});
 }
 
 }  // namespace sly2::host

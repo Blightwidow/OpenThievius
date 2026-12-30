@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -22,9 +23,21 @@ struct Io {
     bool (*save)(const std::filesystem::path& file, const Rgba8Image& image) = nullptr;
 };
 
+// A replacement's largest width or height; a larger picture is refused.
+inline constexpr int kLargestSide = 4096;
+
+// The bytes of pictures kept in memory once read; the least recently used go first. The console
+// this port aims at (Steam Deck) shares its memory with the graphics card.
+inline constexpr std::size_t kMaxKeptBytes = std::size_t{512} << 20;
+
+struct Options {
+    bool read_ahead = true;  // read the pack's pictures before they are asked for, smallest first
+    std::size_t budget = kMaxKeptBytes;
+};
+
 // The pack's folder (empty or missing: none) and the dump folder (empty: no dump). The pack's
 // file names are read once here.
-void configure(const std::filesystem::path& pack, const std::filesystem::path& dump, Io io);
+void configure(const std::filesystem::path& pack, const std::filesystem::path& dump, Io io, Options options = {});
 
 // Whether there is a pack or a dump folder.
 bool active();
@@ -34,6 +47,22 @@ std::uint64_t image_hash(const Rgba8Image& image);
 
 // Its file name: 16 lowercase hex digits and ".png".
 std::string file_name(std::uint64_t hash);
+
+// Writes `image`, whose hash is `hash`, to the dump folder, once. Does nothing without one.
+void dump(const Rgba8Image& image, std::uint64_t hash);
+
+struct Fetched {
+    std::shared_ptr<const Rgba8Image> picture;  // null: the pack has none, or it is still being read
+    bool loading = false;                       // ask again
+    std::uint8_t lowest_alpha = 255;            // of the picture
+};
+
+// The pack's picture for `hash`, without waiting for the disk: one not kept yet is read on the
+// reader thread, before the pictures read ahead.
+Fetched fetch(std::uint64_t hash);
+
+// Waits until the reader thread has nothing left to read (tests).
+void wait_idle();
 
 // `image` replaced by the pack's picture of it, when the pack has one (true); dumped first when
 // dumping. A pack file that cannot be read leaves the image as it was.

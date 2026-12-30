@@ -7,6 +7,6 @@
 namespace sly2::host {
 
 // Takes the pack in `pack` and writes the game's textures to `dump`. Either may be null or empty for none.
-void use_texture_folders(const char* pack, const char* dump);
+void use_texture_folders(const char* pack, const char* dump, bool read_ahead = true);
 
 }  // namespace sly2::host

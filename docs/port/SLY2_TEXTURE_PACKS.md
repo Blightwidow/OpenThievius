@@ -17,12 +17,17 @@ The hash is FNV-1a 64 over the width, the height and the RGBA texels after the p
 applied (`port/renderer/texture_pack.cpp`), so the same picture with another palette has
 another name.
 
+## Loading
+
+A reader thread reads the pack ahead, smallest files first, and keeps up to 512 MB of pictures
+(the least recently used go first). A texture met before its picture is read is drawn with the
+original until it is. A frame sends the card at most 16 MB of replacements.
+
 ## Limits
 
 - Needs SDL 3.4 or later for PNG files.
 - Only the graphics card draws them: `--scale 0` shows the originals.
 - Textures read from a frame buffer are not replaced, and a texture whose texels change more
   than 4 times (a film, an effect) is left alone from then on.
-- Files are read and decoded while the frame is drawn, without a cache: a large pack costs
-  frames. OpenRAC's background loader and cache are the next step.
+- Dumping writes files while the frame is drawn: expect dropped frames with it on.
 - PCSX2 texture packs are not read.

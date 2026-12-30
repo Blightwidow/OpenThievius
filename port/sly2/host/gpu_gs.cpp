@@ -29,7 +29,7 @@ constexpr std::uint32_t kPages = 512, kMemory = 0, kDepth = 0xFFFFFFFF;  // the 
 constexpr std::uint32_t kTargetLines = 256;
 constexpr std::uint64_t kKeptLists = 240;  // a texture that was not used for as many lists is given up
 constexpr int kLiveChanges = 4;           // a texture whose texels change more often than this is a film or an effect: no pack for it
-constexpr int kLargestReplacement = 4096;
+constexpr std::size_t kReplacementBytesPerList = std::size_t{16} << 20;  // of pack pictures sent to the card in a frame (OpenRAC's)
 
 struct GpuVertex {
     float x, y, z;
@@ -132,7 +132,7 @@ struct GpuGs::Recorder {
         std::uint8_t lowest_alpha;
         std::uint64_t texels = 0;  // the hash of what the memory had, with a pack or a dump folder
         int changes = 0;
-        bool replaced = false;
+        bool replaced = false, waiting = false;  // for the pack's picture of `texels`
     };
 
     std::unique_ptr<List> list = std::make_unique<List>();
@@ -142,6 +142,7 @@ struct GpuGs::Recorder {
     std::map<std::uint64_t, Buffer> buffers;    // by block, width and whether it is a depth buffer
     std::unordered_map<std::uint64_t, Texture> textures;
     std::uint32_t last_number = 0;
+    std::size_t replacement_bytes = 0;  // in this list
 
     Buffer& buffer(std::uint32_t block, std::uint32_t width, bool depth) {
         const auto [found, added] = buffers.try_emplace(std::uint64_t{block} << 8 | width << 1 | (depth ? 1 : 0), Buffer{0, block, width, kTargetLines, depth});
@@ -204,20 +205,18 @@ struct GpuGs::Recorder {
         for (std::uint32_t page = 0; page < pages.count; ++page) owner[(pages.first + page) % kPages] = by;
     }
 
-    // Dumps the texels and takes the pack's picture of them. True when the card has, or is now sent, that picture.
-    bool from_pack(const SoftwareGs& gs, const SoftwareGs::State& state, const SoftwareGs::Palette& palette, Texture& texture, bool added) {
-        if (!texture_pack::active() || texture.changes > kLiveChanges) return false;
-        openrac::renderer::Rgba8Image image(1 << state.width_bits, 1 << state.height_bits);
-        std::vector<std::uint32_t> colours(std::size_t{1} << (state.width_bits + state.height_bits));
-        gs.read_texture(state, palette, 0, colours.data());
-        std::memcpy(image.pixels.data(), colours.data(), image.pixels.size());
-        const std::uint64_t texels = texture_pack::image_hash(image);
-        if (!added && texels == texture.texels) return texture.replaced;
-        texture.texels = texels;
-        texture.replaced = false;
-        if (!added && ++texture.changes > kLiveChanges) return false;
-        if (!texture_pack::replace(image) || image.width > kLargestReplacement || image.height > kLargestReplacement) return false;
-        texture.replaced = true;
+    // Sends the card the pack's picture a texture waits for, once it is read and this list has room for it. True when it is sent.
+    bool send_replacement(Texture& texture) {
+        if (!texture.waiting) return false;
+        const texture_pack::Fetched fetched = texture_pack::fetch(texture.texels);
+        if (fetched.loading) return false;
+        if (!fetched.picture) {
+            texture.waiting = false;
+            return false;
+        }
+        const openrac::renderer::Rgba8Image& image = *fetched.picture;
+        if (replacement_bytes != 0 && replacement_bytes + image.pixels.size() > kReplacementBytesPerList) return false;
+        replacement_bytes += image.pixels.size();
         Command command;
         command.kind = Command::kTexture;
         command.number = texture.number;
@@ -227,10 +226,28 @@ struct GpuGs::Recorder {
         command.pixels = list->pixels.size();
         list->pixels.resize(command.pixels + image.pixels.size() / 4);
         std::memcpy(&list->pixels[command.pixels], image.pixels.data(), image.pixels.size());
-        texture.lowest_alpha = 255;
-        for (std::size_t index = 3; index < image.pixels.size(); index += 4) texture.lowest_alpha = std::min(texture.lowest_alpha, image.pixels[index]);
         list->commands.push_back(command);
+        texture.lowest_alpha = fetched.lowest_alpha;
+        texture.waiting = false;
+        texture.replaced = true;
         return true;
+    }
+
+    // Dumps the texels and takes the pack's picture of them. True when the card has, or is now sent, that picture.
+    bool from_pack(const SoftwareGs& gs, const SoftwareGs::State& state, const SoftwareGs::Palette& palette, Texture& texture, bool added) {
+        if (!texture_pack::active() || texture.changes > kLiveChanges) return false;
+        openrac::renderer::Rgba8Image image(1 << state.width_bits, 1 << state.height_bits);
+        std::vector<std::uint32_t> colours(std::size_t{1} << (state.width_bits + state.height_bits));
+        gs.read_texture(state, palette, 0, colours.data());
+        std::memcpy(image.pixels.data(), colours.data(), image.pixels.size());
+        const std::uint64_t texels = texture_pack::image_hash(image);
+        if (!added && texels == texture.texels) return texture.replaced || send_replacement(texture);
+        texture.replaced = texture.waiting = false;
+        if (!added && ++texture.changes > kLiveChanges) return false;
+        texture.texels = texels;
+        texture.waiting = true;
+        texture_pack::dump(image, texels);
+        return send_replacement(texture);
     }
 
     // The number of a texture with these texels, which is made when there is none yet or the memory changed.
@@ -274,6 +291,8 @@ struct GpuGs::Recorder {
                 for (std::size_t index = at; index < at + size; ++index) texture.lowest_alpha = std::min<std::uint8_t>(texture.lowest_alpha, list->pixels[index] >> 24);
             }
             list->commands.push_back(command);
+        } else {
+            send_replacement(texture);
         }
         texture.used = lists;
         lowest_alpha = texture.lowest_alpha;
@@ -618,6 +637,7 @@ struct GpuGs::Recorder {
 
     void end_list() {
         ++lists;
+        replacement_bytes = 0;
         for (auto at = textures.begin(); at != textures.end();) {
             if (at->second.used + kKeptLists >= lists) {
                 ++at;
