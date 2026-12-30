@@ -116,11 +116,11 @@ struct ATTACHZONE {
 struct ATTACHZONE : XFM {
     /* a VOLUME (new_2271f8/new_2271f8_227bb8.cpp) before the MEMBER: 0x70 bytes on a host, its centre at 0x50 of them */
     u8 unknown_0xE0[0x50];
-    QW field_0x110;
+    /* 0x110 */ QW field_0x110;
     u8 unknown_0x120[0x10];
     MEMBER member;
     union { u8 unknown_0x154[0x8]; struct DLE dle; };
-    void *field_0x15C;
+    /* 0x15C */ void *field_0x15C;
 };
 #else
 struct ATTACHZONE {

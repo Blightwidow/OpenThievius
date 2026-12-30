@@ -4,7 +4,7 @@
 // {delta, function}: the function of an entry with a delta is the owner's override and takes the whole object, so a call adds the delta to the
 // MEMBER's address; an entry without one is MEMBER's own function. A host compiler's virtual call has no delta, and the offset of the block in a host
 // object is not retail's (the base classes are bigger). So a host MEMBER gets a vtable of thunks (one per slot) that read retail's table and the
-// block's distance from its owner, kept in the block, and make the call the way retail's code does.
+// block's distance from its owner, both kept with the thunks, and make the call the way retail's code does.
 //
 // The registry names, for each class, its table, the member's table and the member's place in the host object. sly2_host_set_vptr_sized (the class
 // factories' call) hands every table it builds to sly2_host_member_attach, which finishes the member when the class is in the registry.
@@ -42,8 +42,11 @@ void Refuse(const char *message) {
 }
 
 // Retail's table: the entry of slot k has its delta at index 2k and its function at index 2k + 1. The host table keeps a pointer to it three words
-// before the first slot (where a compiler's table keeps the offset to the top and the type information).
+// before the first slot (where a compiler's table keeps the offset to the top and the type information), and the owner's distance from the member
+// next to it. Nothing of this may live in the member: the levels' options set its words, the one at 0x4 included.
 void *const *RetailTable(const MEMBER *self) { return reinterpret_cast<void *const *const *>(*reinterpret_cast<void *const *const *>(self))[-3]; }
+
+long OwnerDelta(const MEMBER *self) { return reinterpret_cast<const intptr_t *>(*reinterpret_cast<void *const *const *>(self))[-2]; }
 
 struct Target {
     void *function;
@@ -55,9 +58,7 @@ Target Resolve(MEMBER *self, int slot) {
     const intptr_t delta = reinterpret_cast<intptr_t>(retail[2 * slot]);
     Target target;
     target.function = retail[2 * slot + 1];
-    int ownerDelta;
-    memcpy(&ownerDelta, self->unknown_0x4, sizeof ownerDelta);
-    target.self = delta != 0 ? reinterpret_cast<char *>(self) + ownerDelta : static_cast<void *>(self);
+    target.self = delta != 0 ? reinterpret_cast<char *>(self) + OwnerDelta(self) : static_cast<void *>(self);
     return target;
 }
 
@@ -114,16 +115,19 @@ const Entry *Registry(int *count) {
     return entries;
 }
 
-void **HostTableOf(void *const *retail) {
+// one table for each pair: classes that share a member's table keep it at different places
+void **HostTableOf(void *const *retail, long ownerDelta) {
     static constexpr int kLimit = 16;
     static void *const *built[kLimit];
+    static long deltas[kLimit];
     static void **tables[kLimit];
     static int used = 0;
     for (int index = 0; index < used; ++index)
-        if (built[index] == retail) return tables[index];
+        if (built[index] == retail && deltas[index] == ownerDelta) return tables[index];
     if (used == kLimit) Refuse("sly2: member vtables: out of host tables\n");
     void **words = static_cast<void **>(calloc(3 + 6, sizeof(void *)));
     words[0] = const_cast<void **>(retail);
+    words[1] = reinterpret_cast<void *>(ownerDelta);
     void **table = words + 3;  // slot 1 of retail's table is the host class's first virtual (it has no slot 0)
     table[0] = reinterpret_cast<void *>(&Slot1);
     table[1] = reinterpret_cast<void *>(&Slot2);
@@ -132,6 +136,7 @@ void **HostTableOf(void *const *retail) {
     table[4] = reinterpret_cast<void *>(&Slot5);
     table[5] = reinterpret_cast<void *>(&Slot6);
     built[used] = retail;
+    deltas[used] = ownerDelta;
     tables[used++] = table;
     return table;
 }
@@ -144,10 +149,8 @@ extern "C" void sly2_host_member_attach(void *object, void *const *own) {
     for (int index = 0; index < count; ++index) {
         if (entries[index].own != own) continue;
         MEMBER *member = reinterpret_cast<MEMBER *>(static_cast<char *>(object) + entries[index].offset);
-        void **table = HostTableOf(entries[index].member);
+        void **table = HostTableOf(entries[index].member, -entries[index].offset);
         *reinterpret_cast<void ***>(member) = table;
-        const int ownerDelta = static_cast<int>(-entries[index].offset);
-        memcpy(member->unknown_0x4, &ownerDelta, sizeof ownerDelta);
         return;
     }
 }
