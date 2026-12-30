@@ -120,6 +120,13 @@ int main(int, char **argv) {
                                 | uint64_t(kTexture + 0x40) << 37 | 1ull << 61);
         TexturedSprite(8);
         Show(0, 0), Show(1, 0), Show(0, 1);
+    } else if (!strcmp(scenario, "short palette")) {  // the size says eight colours, the data ends after four
+        Upload(kTexture + 0x40, 0, 8, 1, {0x80332211, 0, 0, 0});
+        Upload(kTexture, 0x14, 8, 8, std::vector<uint32_t>(8));
+        gs.write_register(TEX0, uint64_t(kTexture) | 1ull << 14 | 0x14ull << 20 | 3ull << 26 | 3ull << 30 | 1ull << 34 | 1ull << 35
+                                | uint64_t(kTexture + 0x40) << 37 | 1ull << 61);
+        TexturedSprite(8);
+        Show(0, 0);
     } else if (!strcmp(scenario, "same memory")) {  // the 32-bit frame as 16-bit pixels: the halves of a word lie eight apart
         Sprite(0x80C04020, 0, 0, 8, 8);
         printf("%04x %04x\n", gs.peek(0, 1, 2, 0, 0), gs.peek(0, 1, 2, 8, 0));
@@ -199,6 +206,9 @@ class SoftwareGsTest(unittest.TestCase):
     def test_a_texture_looks_its_colours_up(self):
         # the ninth index finds the seventeenth colour: a palette of 256 is stored with its second and third eight exchanged
         self.assertEqual(self.output("palette"), ["80000101", "80000202", "80001111"])
+
+    def test_an_upload_that_ends_early_keeps_the_pixels_that_came(self):
+        self.assertEqual(self.output("short palette"), ["80332211"])
 
     def test_sixteen_bit_pixels_share_the_words_of_the_frame(self):
         self.assertEqual(self.output("same memory"), ["4020 80c0"])

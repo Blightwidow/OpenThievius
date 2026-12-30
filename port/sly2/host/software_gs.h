@@ -104,7 +104,7 @@ private:
     std::uint32_t make_palette(std::uint8_t psm, std::uint8_t clut_psm, std::uint32_t offset);
     void begin_transfer(std::uint32_t direction);
     void transfer_data(const std::uint8_t* data, std::size_t bytes);
-    void finish_upload();
+    void write_upload();
     void move_local();
 
     void flush();
@@ -126,6 +126,7 @@ private:
     std::uint64_t bitbltbuf_ = 0, trxpos_ = 0, trxreg_ = 0;
     std::vector<std::uint8_t> upload_;
     std::size_t upload_bytes_ = 0;  // expected; 0 when no transfer is open
+    std::size_t upload_pixels_ = 0;  // written so far
     std::array<std::uint16_t, 512> clut_{};
     std::uint32_t cbp0_ = 0xFFFFFFFF, cbp1_ = 0xFFFFFFFF;
 

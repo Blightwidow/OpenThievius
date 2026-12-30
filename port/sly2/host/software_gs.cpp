@@ -395,7 +395,7 @@ void SoftwareGs::write_register(std::uint8_t address, std::uint64_t value) {
 
 void SoftwareGs::begin_transfer(std::uint32_t direction) {
     upload_.clear();
-    upload_bytes_ = 0;
+    upload_bytes_ = upload_pixels_ = 0;
     if (direction == 0) {
         const std::uint8_t psm = static_cast<std::uint8_t>(field(bitbltbuf_, 56, 6));
         upload_bytes_ = (std::size_t{field(trxreg_, 0, 12)} * field(trxreg_, 32, 12) * raster_bits(psm) + 7) / 8;
@@ -410,27 +410,25 @@ void SoftwareGs::begin_transfer(std::uint32_t direction) {
 void SoftwareGs::transfer_data(const std::uint8_t* data, std::size_t bytes) {
     if (upload_bytes_ == 0) return;
     upload_.insert(upload_.end(), data, data + std::min(bytes, upload_bytes_ - upload_.size()));
-    if (upload_.size() == upload_bytes_) finish_upload();
+    write_upload();
+    if (upload_.size() == upload_bytes_) upload_bytes_ = 0;
 }
 
-void SoftwareGs::finish_upload() {
+// Pixels are written as they come: a transfer may end short of the size it gave. The game's one-colour palettes do, with 4 of their 8 pixels.
+void SoftwareGs::write_upload() {
     flush();
     const std::uint32_t block = field(bitbltbuf_, 32, 14), buffer_width = field(bitbltbuf_, 48, 6);
     const std::uint8_t psm = static_cast<std::uint8_t>(field(bitbltbuf_, 56, 6));
-    const int left = field(trxpos_, 32, 11), top = field(trxpos_, 48, 11), width = field(trxreg_, 0, 12), height = field(trxreg_, 32, 12);
-    const int bits = raster_bits(psm);
-    std::size_t position = 0;  // in nibbles
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x, position += bits / 4) {
-            const std::uint8_t* from = &upload_[position / 2];
-            std::uint32_t value = 0;
-            if (bits == 4) value = (position & 1) != 0 ? *from >> 4 : *from & 15;
-            else std::memcpy(&value, from, bits / 8);
-            put(psm, block, buffer_width, (left + x) & 2047, (top + y) & 2047, value);
-        }
+    const std::size_t left = field(trxpos_, 32, 11), top = field(trxpos_, 48, 11), width = field(trxreg_, 0, 12), height = field(trxreg_, 32, 12);
+    const std::size_t bits = raster_bits(psm), arrived = std::min(upload_.size() * 8 / bits, width * height);
+    for (; upload_pixels_ < arrived; ++upload_pixels_) {
+        const std::size_t position = upload_pixels_ * bits / 4;  // in nibbles
+        const std::uint8_t* from = &upload_[position / 2];
+        std::uint32_t value = 0;
+        if (bits == 4) value = (position & 1) != 0 ? *from >> 4 : *from & 15;
+        else std::memcpy(&value, from, bits / 8);
+        put(psm, block, buffer_width, static_cast<int>((left + upload_pixels_ % width) & 2047), static_cast<int>((top + upload_pixels_ / width) & 2047), value);
     }
-    upload_.clear();
-    upload_bytes_ = 0;
 }
 
 void SoftwareGs::move_local() {
