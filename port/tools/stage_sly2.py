@@ -1094,10 +1094,6 @@ def add_typed_edits(edits_by_unit):
 
 # The lists of the world that link the attachment and curve classes through a member (SW::dlCrv ... dlAttachZone, Sw_Construct) hold retail's item offset,
 # and a retail entry is 8 bytes: a host entry is 16, so the member the entry lives in is a union with a DLE and the offset is the host's.
-TYPED_EDITS["include/pipe.h"] = [
-    (r"/\* 0x1B4 \*/ BYTES8 kept;", "/* 0x1B4 */ struct DLE dle;", 2),
-    (r"u8 unknown_0x1BC\[0x4\];", "/* 0x1BC */ s32 field_0x1BC;", 2),  # an option of the level sets it: without a name it was put in the link
-]
 TYPED_EDITS["stream-chkpnt/Sw_Construct.cpp"] = [
     (r"InitDl__FP2DLi\(&this_->dlCrv, 0x1B4\);", "InitDl__FP2DLi(&this_->dlCrv, (int)__builtin_offsetof(CRV13, dle));", 1),
     (r"InitDl__FP2DLi\(&this_->dlPipe, 0x1B4\);", "InitDl__FP2DLi(&this_->dlPipe, (int)__builtin_offsetof(PIPE, dle));", 1),
@@ -2461,7 +2457,8 @@ def option_table_unit(text):
 # (retail offset, host offset) and per vtable table the struct its class's constructor takes, and the host looks an offset up by the object's table
 # (option_services.cpp, sly2_host_option_offset).
 CLASS_OFFSETS_FILE = "data/host_class_offsets.cpp"
-CLASS_OFFSET_STRUCT = re.compile(r"^struct (\w+)(?:\s*:\s*(?:public\s+)?(\w+))?\s*\{", re.MULTILINE)
+CLASS_OFFSET_STRUCT = re.compile(r"^struct (\w+)(?:\s*:\s*(?:public\s+)?(\w+)(?:\s*,[\s\w,]*)?)?\s*\{", re.MULTILINE)  # of several bases the first, which is where the object starts
+MEMBER_MACRO = re.compile(r"(?m)^#define[ \t]+(\w+)[ \t]((?:/\*(?s:.*?)\*/|\\\n|[^\n])*\n?)")  # a comment may run over the end of a line
 CLASS_OFFSET_MEMBER = re.compile(r"^\s+/\*\s*(0x[0-9A-Fa-f]+)\s*\*/\s+[A-Za-z_][\w \*&:<>,]*?[\s\*&](?!packed\b)(\w+)(?:\[[^\]]*\])*(?:\s*__attribute__\(\([^()]*(?:\([^()]*\))?\)\))?\s*;",
                                  re.MULTILINE)
 RECORD_MEMBER = re.compile(r"\*/\s+(?:struct\s+)?([A-Za-z_]\w*)\s+\w+\s*;")  # a member that is one record, not a pointer or an array
@@ -2622,8 +2619,23 @@ def without_named_members(body):
     return body
 
 
+def with_member_macros(text):
+    """A header with the macros that hold a class's members (MOUNT_FIELDS, shared by its C and its C++ view) written out where they are used."""
+    macros = {match[1]: match[2].replace("\\\n", "\n") for match in MEMBER_MACRO.finditer(text) if CLASS_OFFSET_MEMBER.search(match[2].replace("\\\n", "\n"))}
+    if not macros:
+        return text
+    use = re.compile(r"(?m)^[ \t]*(%s)[ \t]*;?[ \t]*$" % "|".join(map(re.escape, macros)))
+    text = MEMBER_MACRO.sub("", text)
+    for _ in range(4):  # a derived class's macro may use its base's
+        text, count = use.subn(lambda match: macros[match[1]], text)
+        if not count:
+            break
+    return text
+
+
 def annotated_structs(text):
     """[(name, base or None, [(retail offset, member, its type when it is one value)])] of the structs a C++ view of a source defines at its top level."""
+    text = with_member_macros(text)
     blocks = []
     names_seen = set()
     for match in CLASS_OFFSET_STRUCT.finditer(text):

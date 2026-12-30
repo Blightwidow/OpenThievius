@@ -172,7 +172,7 @@ struct CNVO : XFM {
 void func_0019C8B0(struct CNVO *pcnvo, s32 *pgrf) {
     if (pcnvo->field_0x28 != 0) {
 =======
-    f32 field_0xE8;
+    /* 0xE8 */ f32 field_0xE8; /* host: an option writes it, so it has to be named by its offset */
 };
 extern "C" const int sly2_host_cnvo_link = (int)__builtin_offsetof(CNVO, field_0xE0);
 

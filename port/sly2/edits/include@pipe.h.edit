@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/pipe.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x1B4 */ BYTES8 kept;        /* ClonePipe saves it around CloneCrv */
+    u8 unknown_0x1BC[0x4];
+=======
+    /* 0x1B4 */ struct DLE dle;        /* ClonePipe saves it around CloneCrv */
+    /* 0x1BC */ s32 field_0x1BC; /* host: an option of the level sets it: without a name it was put in the link */
+>>>>>>> new
+<<<<<<< old
+    /* 0x1B4 */ BYTES8 kept;        /* func_001CBA20 keeps it across the base clone */
+    u8 unknown_0x1BC[0x4];
+=======
+    /* 0x1B4 */ struct DLE dle;        /* func_001CBA20 keeps it across the base clone */
+    /* 0x1BC */ s32 field_0x1BC;
+>>>>>>> new
+<<<<<<< old
+    /* 0x1C4 */ f32 field_0x1C4;    /* func_001CB908 sets 1 */
+=======
+    /* 0x1C4 */ f32 field_0x1C4;    /* func_001CB908 sets 1 */
+    /* 0x1C8 */ struct CRV *pcrvSide; /* host: ATTACHPOLE (attachpole.h) names it; an option stores it */
+>>>>>>> new

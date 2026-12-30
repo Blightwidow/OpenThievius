@@ -150,6 +150,13 @@ static long TranslateOffset(const ClassOffsets* root, int retail, const void* ke
     return Guessed((long)last->host + last->size + (retail - (last->retail + lastRetailSize)), retail, key, label, "far from any member");
 }
 
+// The name of an object's vtable, for the reports.
+static const char* NameOfTable(void* object) {
+    Dl_info info;
+    void* const* table = sly2_host_retail_table(object);
+    return table != nullptr && dladdr((const void*)table, &info) && info.dli_sname ? info.dli_sname : "?";
+}
+
 extern "C" long sly2_host_option_offset(void* object, int retail) {
     void* const* table = sly2_host_retail_table(object);
     // The world has no vtable to name its class by: its options (the fog, the lights, ...) are laid out by SW's annotations.
@@ -304,8 +311,8 @@ void StoreValue(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
         case 2:
             // The object found is stored as a pointer: a member the headers declare as a word would let it run over the next one.
             if (g_translatedMemberSize != 0 && g_translatedMemberSize < (int)sizeof(void *))
-                fprintf(stderr, "sly2: option record %p stores an object in a member of %d bytes at retail offset 0x%x\n", (void *)peopid,
-                        g_translatedMemberSize, (unsigned)peopid->set.ibSet);
+                fprintf(stderr, "sly2: an option stores an object in a member of %d bytes at retail offset 0x%x of the class of table %s\n",
+                        g_translatedMemberSize, (unsigned)peopid->set.ibSet, NameOfTable(pbasic));
             if (grfopt & 0x80) {
                 int oid = ReadBufferedS32(stream);
                 OPTSET *poptset = PoptsetAllocSw((SW *)g_sw);

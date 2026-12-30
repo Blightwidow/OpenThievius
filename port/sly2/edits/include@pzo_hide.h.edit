@@ -137,3 +137,45 @@ struct ATTACHZONE {
 
 /* One animation entry of a SOHIT subclass (0x10 bytes): SoHit_SetAnimEntry plays aseg and sm with flags; Chaser_SetStateAnim and
 >>>>>>> new
+<<<<<<< old
+#define GRAB_FIELDS \
+    s32 state;                  /* 0x1C0: Grab_SetState; the same slot holds Mount's and Chaser's state */ \
+    f32 tState;                 /* 0x1C4: the clock at the last state change */ \
+    struct MOUNT *pmount;       /* 0x1C8: Grab_SetState, Grab_ReleasePlayer: an object it passes to Mount_SetState (a MOUNT, whose field 0x294 it sets) */ \
+    void *anchor;               /* 0x1CC: Grab_SetState stores it in the mount */ \
+    struct ANIMENTRY aentry[3]; /* 0x1D0: Grab_Init, Grab_PostLoad (the methods that clear and resolve three entries) */ \
+    s32 crsmg;                  /* 0x200: Grab_FAddRsmg's count (at most 4), Grab_Reset */ \
+    struct RSMG arsmg[4];       /* 0x204: Grab_FAddRsmg passes the array and a maximum of 4 */
+=======
+#define GRAB_FIELDS \
+    /* 0x1C0 */ s32 state;                  /* Grab_SetState; the same slot holds Mount's and Chaser's state */ \
+    /* 0x1C4 */ f32 tState;                 /* the clock at the last state change */ \
+    /* 0x1C8 */ struct MOUNT *pmount;       /* Grab_SetState, Grab_ReleasePlayer: an object it passes to Mount_SetState (a MOUNT, whose field 0x294 it sets) */ \
+    /* 0x1CC */ void *anchor;               /* Grab_SetState stores it in the mount */ \
+    /* 0x1D0 */ struct ANIMENTRY aentry[3]; /* Grab_Init, Grab_PostLoad (the methods that clear and resolve three entries) */ \
+    /* 0x200 */ s32 crsmg;                  /* Grab_FAddRsmg's count (at most 4), Grab_Reset */ \
+    /* 0x204 */ struct RSMG arsmg[4];       /* Grab_FAddRsmg passes the array and a maximum of 4 */
+>>>>>>> new
+<<<<<<< old
+    /* 0x14 */ s32 field_0x14; /* the same: -1 */
+    u8 unknown_0x18[4];
+    /* 0x1C */ s32 field_0x1C; /* the same: 7 */
+=======
+    /* 0x14 */ s32 field_0x14; /* the same: -1 */
+    /* 0x18 */ __INTPTR_TYPE__ field_0x18; /* host: TGTDEF::group (sw.h): an option stores an object here */
+    /* 0x1C */ s32 field_0x1C; /* the same: 7 */
+>>>>>>> new
+<<<<<<< old
+    /* 0x14 */ s32 field_0x14;
+    u8 unknown_0x18[4];
+    /* 0x1C */ s32 field_0x1C;
+=======
+    /* 0x14 */ s32 field_0x14;
+    /* 0x18 */ __INTPTR_TYPE__ field_0x18; /* host: TGTDEF::group (sw.h): an option stores an object here */
+    /* 0x1C */ s32 field_0x1C;
+>>>>>>> new
+<<<<<<< old
+    /* 0x1C0 */ s32 active;            /* Swarm_Update does nothing while it is 0 */
+=======
+    /* 0x1C0 */ __INTPTR_TYPE__ active;            /* host: an option stores an object here. Swarm_Update does nothing while it is 0 */
+>>>>>>> new
