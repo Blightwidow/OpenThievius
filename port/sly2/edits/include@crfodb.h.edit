@@ -1,0 +1,22 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/crfodb.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "lo.h"
+=======
+#include "lo.h"
+#include "pzo_hide.h"
+>>>>>>> new
+<<<<<<< old
+struct CRFODB : LO {
+=======
+/* host: the parent is ATTACHPT (class 35), whose MEMBER must have its place in the object; the bytes that stand for it are left out */
+struct CRFODB : ATTACHPT {
+#if 0
+>>>>>>> new
+<<<<<<< old
+    /* 0x180 */ u32 oid; /* readers: PostCrfodbLoad stores the next object id from the world (g_sw.oidNext); PpathCrfodbLoot reads its low half (lhu) as the last symbol of the crate's save path */
+=======
+#endif
+    /* 0x180 */ u32 oid; /* readers: PostCrfodbLoad stores the next object id from the world (g_sw.oidNext); PpathCrfodbLoot reads its low half (lhu) as the last symbol of the crate's save path */
+>>>>>>> new

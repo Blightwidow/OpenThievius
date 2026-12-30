@@ -5,8 +5,7 @@ Host edits of unsorted/PmemberHnd.c (sly2-decomp, GPL-3.0-or-later).
 s32 PmemberHnd(s32 arg0) {
     return arg0 + 0x100;
 =======
-/* host: where the class of the object keeps its MEMBER, by the offset tables (option_services.cpp) */
-long sly2_host_option_offset(void *object, int retail);
+struct MEMBER *sly2_host_hnd_member(void *object); /* host: hnd/InitHnd_file.cpp, which has the class */
 struct MEMBER *PmemberHnd(void *arg0) {
-    return (struct MEMBER *)((char *)arg0 + sly2_host_option_offset(arg0, 0x100));
+    return sly2_host_hnd_member(arg0);
 >>>>>>> new

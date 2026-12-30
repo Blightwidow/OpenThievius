@@ -1,0 +1,40 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hnd/InitHnd_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "m2c_macros.h"
+
+=======
+#include "m2c_macros.h"
+#include "targetlist.h"
+
+/* host: the target the player can reach for, its MEMBER (a TARGET here) after the target's own fields */
+struct HND : TGTLO {
+    /* 0x12C */ s32 field_0x12C;
+    /* 0x130 */ s32 field_0x130;
+};
+
+>>>>>>> new
+<<<<<<< old
+typedef struct HND {
+    u8 unknown_0x0[0xE8];
+    s32 field_0xE8;
+    u8 unknown_0xEC[0x40];
+    s32 field_0x12C;
+    s32 field_0x130;
+} HND;
+=======
+/* where the MEMBER is: PmemberHnd, and the table of the attachment classes (port/sly2/host/member_services.cpp) */
+struct MEMBER *sly2_host_hnd_member(void *object) { return (struct MEMBER *)static_cast<TARGET *>(static_cast<HND *>(object)); }
+>>>>>>> new
+<<<<<<< old
+struct TGTXFM;
+=======
+>>>>>>> new
+<<<<<<< old
+    bevy_player_p6_182c70((struct MEMBER *)((char *)hnd + 0x100));
+    hnd->field_0xE8 = 1;
+=======
+    bevy_player_p6_182c70(sly2_host_hnd_member(hnd));
+    hnd->grf = 1;
+>>>>>>> new

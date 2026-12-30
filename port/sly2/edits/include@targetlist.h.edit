@@ -11,5 +11,5 @@ struct BASE130 { u8 unknown_0x0[0x130]; };
    base that has none, whatever their order */
 struct BASE190 { virtual void host_slot(); u8 unknown_0x0[504]; };
 struct BASEE0 { virtual void host_slot(); u8 unknown_0x0[296]; };
-struct BASE130 { virtual void host_slot(); u8 unknown_0x0[376]; };
+struct BASE130 { virtual void host_slot(); u8 unknown_0x0[408]; };
 >>>>>>> new

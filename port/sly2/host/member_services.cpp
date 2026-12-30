@@ -15,6 +15,7 @@
 
 #include "types.h"
 #include "pzo_hide.h"
+#include "crfodb.h"
 #include "hbsk.h"
 #include "pipe.h"
 #include "xfm.h"
@@ -22,6 +23,9 @@
 extern "C" {
 extern void *D_002D1B20[], *D_002D1B60[], *D_002D1D00[], *D_002D1EA8[], *D_002D1EE8[], *D_002D2090[], *g_vtableHbsk[], *D_002D2338[], *D_002D2378[];
 extern void *D_002D2518[], *D_002D2558[], *D_002D26F8[], *D_002D2738[], *D_002D56B8[], *D_002D56F8[], *D_002D6FA8[], *D_002D6FE8[];
+extern void *D_002CB9F8[], *D_002D2938[], *D_002D2978[], *D_002D9D90[], *D_002D9DD0[];
+extern const int sly2_host_xfmobject_member;                // button/InitXfmObject_file.cpp, where the class is
+struct MEMBER *sly2_host_hnd_member(void *object);          // hnd/InitHnd_file.cpp
 void InitXfm(void *);
 void InitSo(void *);
 void SetAloInteract(void *, int, int);
@@ -87,12 +91,16 @@ struct Entry {
     long offset;          // the member's place in the host object
 };
 
-// the member's table directly precedes the class's own, except the lift point, which has the attach point's
+// the member's table directly precedes the class's own, except the lift point and the loot crate, which have the attach point's
 const Entry *Registry(int *count) {
+    alignas(16) static char layout[0x200];  // any address: the member's distance from it is asked for
     static const Entry entries[] = {
         {D_002D1B60, D_002D1B20, __builtin_offsetof(ATTACHZONE, member)},
         {D_002D1D00, D_002D1EA8, __builtin_offsetof(LIFTPT, attachpt.member)},
         {D_002D1EE8, D_002D1EA8, __builtin_offsetof(ATTACHPT, member)},
+        {D_002CB9F8, D_002D1EA8, __builtin_offsetof(CRFODB, member)},
+        {D_002D2978, D_002D2938, reinterpret_cast<char *>(sly2_host_hnd_member(layout)) - layout},
+        {D_002D9DD0, D_002D9D90, sly2_host_xfmobject_member},
         {g_vtableHbsk, D_002D2090, __builtin_offsetof(HBSK, member)},
         {D_002D2378, D_002D2338, __builtin_offsetof(ATTACHFLAT, member)},
         {D_002D2558, D_002D2518, __builtin_offsetof(ATTACHCYL, member)},

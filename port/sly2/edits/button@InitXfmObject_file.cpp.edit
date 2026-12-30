@@ -16,6 +16,7 @@ Host edits of button/InitXfmObject_file.cpp (sly2-decomp, GPL-3.0-or-later).
 =======
     DLE field_0x104; /* kept across CloneXfm */
 };
+extern "C" const int sly2_host_xfmobject_member = (int)__builtin_offsetof(XFMOBJECT, member);
 extern "C" const int sly2_host_xfmobject_link = (int)__builtin_offsetof(XFMOBJECT, field_0x104);
 
 >>>>>>> new
