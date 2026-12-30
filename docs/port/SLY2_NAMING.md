@@ -17,8 +17,5 @@ Names in this repository's own code are corrected directly.
 | `ATTACKTARGET` | `TGTXFM` | `src/button-cd/GoalPatrol_UpdateLookAt.cpp` | a private copy of the class 0x12 that `include/targetlist.h` declares |
 | `STGSWITCH` | `BREAKABLE` | `include/stgswitch.h` | the pots and glass cases: a stage for each hit, then the explosion, the rumble and the coins |
 | `RIPHUDSPOT`, `SMACK`, `CALLBACKRIP` | one name | `include/dprize.h` and the files that declare the others | three declarations of the camera-space effect a coin flies with |
-
-## Not settled
-
-- `BRK` (`include/brk.h`), with `AddBrkTouchObject` and `AddBrkTouchClass`: `InitBrk` is the water's, so its three fields at 0x180 belong to
-  `WATER`. The two touch functions use other fields (0x148 to 0x16C) and may be of another class altogether; their caller's class is to be found first.
+| `AddBrkTouchObject`, `AddBrkTouchClass`, `RefAddBrkTouchObject`, `RefCallAddBrkTouchClass` | `Spawn_AddLink`, `Spawn_AddOid` and their options | `src/new_2271f8/PloFindSpawn_file.cpp`, `src/new_100008` | `PloFindSpawn` and `ActivateSpawn` read, on a `SPAWN`, exactly what they write; `func_002289B0` adds `OID_SPAWN_DEFAULT` |
+| `BRK` | no such class | `include/brk.h` | its lists are `SPAWN`'s, its three fields at 0x180 are `WATER`'s (`InitBrk` is the water's) |

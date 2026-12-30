@@ -1,0 +1,43 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of src/new_2271f8/PloFindSpawn_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+The two functions named for a BRK fill a spawn point's own lists: the options that call them belong to class 0x2A, and func_002289B0 adds the
+default spawn id. On the console both structs have the lists at the same place; here a BRK is another size, so PloFindSpawn never saw the ids.
+
+<<<<<<< old
+    allocreq.cb = cdesc << 2;
+=======
+    allocreq.cb = cdesc * (int)sizeof(sptr); /* host: a list of pointers */
+>>>>>>> new
+<<<<<<< old
+    unsigned ctouch = pbrk->ctouch;
+    if (ctouch < 4) {
+        pbrk->ctouch = ctouch + 1;
+        BRKTOUCH *ptouch = &pbrk->atouch[ctouch];
+        ptouch->oid = oid;
+        ptouch->data = data;
+    }
+=======
+    SPAWN *pspawn = (SPAWN *)(void *)pbrk;
+    unsigned clink = pspawn->clink;
+    if (clink < 4) {
+        pspawn->clink = clink + 1;
+        SPAWNLINK *plink = &pspawn->alink[clink];
+        plink->oidObject = oid;
+        plink->oidSource = data;
+    }
+>>>>>>> new
+<<<<<<< old
+    unsigned ccid = pbrk->ccid;
+    if (ccid < 4) {
+        pbrk->acid[ccid] = cid;
+        pbrk->ccid = ccid + 1;
+    }
+=======
+    SPAWN *pspawn = (SPAWN *)(void *)pbrk;
+    unsigned coid = pspawn->coid;
+    if (coid < 4) {
+        pspawn->aoid[coid] = cid;
+        pspawn->coid = coid + 1;
+    }
+>>>>>>> new

@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/spawn.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x170 */ int aoid[1];         /* PloFindSpawn */
+=======
+    /* 0x170 */ int aoid[4];         /* PloFindSpawn; host: all four that AddBrkTouchClass may fill */
+>>>>>>> new

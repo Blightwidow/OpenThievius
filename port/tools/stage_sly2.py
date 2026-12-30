@@ -1377,9 +1377,6 @@ TYPED_EDITS["include/warp.h"] = [
     (r"struct WARP : LO \{\n    u8 unknown_0x50\[0xEC - 0x50\];", "struct WARP : XFM {\n    u8 unknown_0xE0[0x10];", 1),
     (r"u8 unknown_0xF0\[0x130 - 0xF0\];", "u8 unknown_0xF0[0x58];", 1),
 ]
-TYPED_EDITS["new_2271f8/PloFindSpawn_file.cpp"] = [
-    (r"allocreq\.cb = cdesc << 2;", "allocreq.cb = cdesc * (int)sizeof(sptr);", 1),
-]
 # The volume button: its BTN follows the volume, its lists hold 8-byte pointers, and its clone passes both objects on.
 TYPED_EDITS["alarm-button/FAbsorbButtonWkr_file.cpp"] = [
     (r"u8 unknown_0xE0\[0x50\];\n    /\* 0x130 \*/ BTN btn;", "u8 unknown_0xE0[0x70];\n    /* 0x130 */ BTN btn;", 1),
