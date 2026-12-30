@@ -7,6 +7,16 @@ Host edits of alarm-button/FAbsorbButtonWkr_file.cpp (sly2-decomp, GPL-3.0-or-la
     u8 unknown_0xE0[0x70];
 >>>>>>> new
 <<<<<<< old
+void InitBtn_149358(BTN *pbtn, VOLBTN *pvolbtn);
+=======
+extern "C" void LoadBtn(BTN *pbtn, VOLBTN *pvolbtn);
+>>>>>>> new
+<<<<<<< old
+    InitBtn_149358(&pvolbtn->btn, pvolbtn);
+=======
+    LoadBtn(&pvolbtn->btn, pvolbtn);
+>>>>>>> new
+<<<<<<< old
         req.cb = 0x100;
 =======
         req.cb = 0x40 * (int)sizeof(LO *);
