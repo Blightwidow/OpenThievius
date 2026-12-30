@@ -81,6 +81,11 @@ class CViews(unittest.TestCase):
         (self.include / "wide.h").write_text("struct WIDE { s32 word; } __attribute__((aligned(16)));\nstruct HOLDER { s32 first; struct WIDE wide; };\n")
         self.assertEqual(self.offsets("wide.h", "HOLDER").members["wide"], 16)
 
+    def test_a_member_hides_one_of_the_same_name_in_the_base(self):
+        (self.include / "policy.h").write_text(THING.replace("BASE", "POLICY").replace("THING", "CAMERA").replace("*owner", "*state"))
+        self.align()
+        self.assertEqual(self.offsets("policy.h", "CAMERA").members["state"], 16)
+
     def test_c_code_uses_the_view(self):
         self.align()
         (self.staged / "src" / "use.c").write_text('#include "sly2.h"\n#include "thing.h"\ns32 State(struct THING *thing) { return thing->next->state; }\n')

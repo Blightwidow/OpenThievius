@@ -31,7 +31,7 @@ Layout = collections.namedtuple("Layout", "size align members polymorphic")  # m
 
 def parse_layouts(dump):
     """{struct: Layout} of a -fdump-record-layouts text. The members are those `object.name` reaches: the struct's own, its bases'
-    and those of its anonymous unions and structs."""
+    and those of its anonymous unions and structs. A member hides one of the same name in a base."""
     found = {}
     for block in dump.split("*** Dumping AST Record Layout")[1:]:
         lines = block.strip("\n").split("\n")
@@ -41,6 +41,7 @@ def parse_layouts(dump):
         if not head or not size:
             continue
         members, open_levels = {}, {1}  # the indents whose lines are reachable by name
+        base_levels, base_depths = set(), {}  # the indents a base opened, and how many bases up each member is
         for line in lines[1:]:
             match = RECORD_LINE.match(line)
             if not match:
@@ -48,14 +49,20 @@ def parse_layouts(dump):
             depth, text = len(match.group(3)), match.group(4)
             level = (depth + 1) // 2
             open_levels = {known for known in open_levels if known < level}
+            base_levels &= open_levels
             if level - 1 not in open_levels:
                 continue
-            if re.search(r"\((?:primary )?(?:virtual )?base\)|\(base\)", text) or re.search(r"\((?:anonymous|unnamed)[^)]*\)$", text):
+            is_base = re.search(r"\((?:primary )?(?:virtual )?base\)|\(base\)", text)
+            if is_base or re.search(r"\((?:anonymous|unnamed)[^)]*\)$", text):
                 open_levels.add(level)
+                if is_base:
+                    base_levels.add(level)
                 continue
             name = re.search(r"(\w+)$", text)
             if name and " " in text and match.group(2) is None and "vtable pointer" not in text:
-                members.setdefault(name.group(1), int(match.group(1)))
+                member = name.group(1)
+                if len(base_levels) < base_depths.get(member, len(base_levels) + 1):
+                    members[member], base_depths[member] = int(match.group(1)), len(base_levels)
         found[head.group(1)] = Layout(int(size.group(1)), int(align.group(1)), members, "vtable pointer)" in block)
     return found
 
