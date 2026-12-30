@@ -208,13 +208,15 @@ void ReadArguments(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
     for (int iref = 0; iref < cref; iref++) {
         int otyp = ReadBufferedU16(stream);
         if (otyp & 0x8000) {
-            CRef arefList[16];
+            CRef arefList[16];  // set to nil here, released at the end of this block
+            for (CRef &ref : arefList) {
+                new (&ref) CRef(0, TAGK_Nil);
+            }
             int aotyp[16];
             void *apv[16];
             int otypList = otyp & ~0x8000;
             int cpv = ReadBufferedU8(stream);
             for (int ipv = 0; ipv < cpv; ipv++) {
-                new (&arefList[ipv]) CRef(0, TAGK_Nil);
                 arefList[ipv] = LoadRefFromBrx(otypList, static_cast<BufferedStream *>(stream));
                 apv[ipv] = &arefList[ipv].m_tag;
                 aotyp[ipv] = otypList;
@@ -222,9 +224,6 @@ void ReadArguments(void *pbasic, EOPID *peopid, unsigned grfopt, void *stream) {
             CRef list(0, TAGK_Nil);
             list = RefSetArgListFromPvs(cpv, aotyp, apv);
             aref[iref] = list;
-            for (int ipv = 0; ipv < cpv; ipv++) {
-                arefList[ipv].~CRef();
-            }
         } else {
             aref[iref] = LoadRefFromBrx(otyp, static_cast<BufferedStream *>(stream));
         }
