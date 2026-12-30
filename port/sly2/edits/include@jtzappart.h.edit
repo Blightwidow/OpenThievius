@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/jtzappart.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x00 */ SO *ptarget;      /* ZapTakeDamage: what dealt the hit (a guard in mode 8 or 0xD halves it) */
+    u8 unknown_0x4[0x8];
+=======
+    /* 0x00 */ SO *ptarget;      /* ZapTakeDamage: what dealt the hit (a guard in mode 8 or 0xD halves it) */
+    void *unknown_0x4[2];        /* host: the record is a WKR (wkr.h), which has two pointers here */
+>>>>>>> new
+<<<<<<< old
+            /* 0x30 */ SO *ptarget;      /* ZapFinishReaction, ZapFinishFallRecovery: tests its grfso bit 33 */
+            u8 unknown_0x34[0x8];
+=======
+            /* 0x30 */ SO *ptarget;      /* ZapFinishReaction, ZapFinishFallRecovery: tests its grfso bit 33 */
+            void *unknown_0x34[2]; /* host: WKR's two pointers */
+>>>>>>> new

@@ -1,0 +1,58 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jp-stepzap/SetJtZapState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct GLOWXF { char pad[0x20]; VECTOR rgba; };
+=======
+/* host: the two are transforms of kind 16, which keep their segment's node (SEGNODE, break_text_21c820.cpp) in place of a mirror; the vector is
+   the acceleration of the node's chain */
+struct SEGCHAINVIEW { s32 cnode; void *anode; s32 cstep; float spring, damping, dampingRelative, radLimit, tUpdate; VECTOR accel __attribute__((aligned(16))); };
+struct SEGNODEVIEW { u8 unknown_0x0[0x60]; SEGCHAINVIEW *pchain; };
+static inline VECTOR &TailAccel(XF *pxf) { return ((SEGNODEVIEW *)pxf->pxfmirror)->pchain->accel; }
+>>>>>>> new
+<<<<<<< old
+struct GLOWSO { char pad[0x60]; GLOWXF *pxf; };
+=======
+
+>>>>>>> new
+<<<<<<< old
+struct GLOWLO { char pad[0xA8]; GLOWSO *pso; };
+=======
+
+>>>>>>> new
+<<<<<<< old
+struct SLYGLOW { char pad[0x19B8]; GLOWLO *aplo[2]; };
+=======
+
+>>>>>>> new
+<<<<<<< old
+            SLYGLOW *psly = (SLYGLOW *)pzap->pjt;
+            psly->aplo[0]->pso->pxf->rgba = D_002BFA00;
+            psly->aplo[1]->pso->pxf->rgba = D_002BFA00;
+=======
+            SLY *psly = (SLY *)pzap->pjt;
+            TailAccel(psly->pxfTailA) = D_002BFA00;
+            TailAccel(psly->pxfTailB) = D_002BFA00;
+>>>>>>> new
+<<<<<<< old
+            VECTOR *prgba = &((SLYGLOW *)pzap->pjt)->aplo[0]->pso->pxf->rgba;
+=======
+            VECTOR *prgba = &TailAccel(((SLY *)pzap->pjt)->pxfTailA);
+>>>>>>> new
+<<<<<<< old
+            SLYGLOW *psly = (SLYGLOW *)pzap->pjt;
+            VECTOR *prgba = &psly->aplo[0]->pso->pxf->rgba;
+=======
+            SLY *psly = (SLY *)pzap->pjt;
+            VECTOR *prgba = &TailAccel(psly->pxfTailA);
+>>>>>>> new
+<<<<<<< old
+            prgba = &psly->aplo[1]->pso->pxf->rgba;
+=======
+            prgba = &TailAccel(psly->pxfTailB);
+>>>>>>> new
+<<<<<<< old
+            ((SLYGLOW *)pzap->pjt)->aplo[0]->pso->pxf->rgba = D_002BFA10;
+=======
+            TailAccel(((SLY *)pzap->pjt)->pxfTailA) = D_002BFA10;
+>>>>>>> new

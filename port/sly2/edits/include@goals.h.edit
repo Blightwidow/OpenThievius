@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/goals.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x4 */ f32 argf;             /* command 18 */
+    u8 unknown_0x8[0x4];
+=======
+    /* 0x4 */ f32 argf;             /* command 18 */
+    u8 unknown_0x8[0xC]; /* host: up to grftak of the WKR (wkr.h) that commands 9, 10 and 11 pass here */
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x40[0x20];
+} __attribute__((aligned(16)));    /* the 0x60 bytes are copied whole to the goal of commands 9, 10 and 11 */
+=======
+    u8 unknown_0x40[0x30]; /* host: to the end of WKR */
+} __attribute__((aligned(16)));    /* the 0x60 bytes are copied whole to the goal of commands 9, 10 and 11 */
+>>>>>>> new

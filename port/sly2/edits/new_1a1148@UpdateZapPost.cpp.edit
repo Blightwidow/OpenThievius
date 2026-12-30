@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1a1148/UpdateZapPost.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct JTALPHA { u8 unknown_0x0[0xD0]; float alpha; };
+=======
+static inline float &JtAlpha(SO *pso) { return *(float *)&pso->field_0xD0; } /* host: the class's own word */
+>>>>>>> new
+<<<<<<< old
+            ((JTALPHA *)pzap->pjt)->alpha = 0.0f;
+=======
+            JtAlpha(pzap->pjt) = 0.0f;
+>>>>>>> new
+<<<<<<< old
+    ((JTALPHA *)pzap->pjt)->alpha = alpha * pulse;
+=======
+    JtAlpha(pzap->pjt) = alpha * pulse;
+>>>>>>> new

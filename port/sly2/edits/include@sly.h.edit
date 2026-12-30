@@ -118,3 +118,25 @@ Host edits of include/sly.h (sly2-decomp, GPL-3.0-or-later).
     } __attribute__((aligned(16)));
     u8 unknown_0x2008[0x8];
 >>>>>>> new
+<<<<<<< old
+    u8 unknown_0x19B4[0xC];
+=======
+    /* 0x19B8 */ struct XF *pxfTailA; /* the property table's entries 0xF1 and 0xFA, each driven by a chain of segments: SetJtZapState */
+    /* 0x19BC */ struct XF *pxfTailB;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x1A8C[0x4];
+=======
+    /* 0x1A8C */ struct GEOM *host_pgeom0x1A8C; /* host: D_002BF1B0's properties, a pointer each */
+>>>>>>> new
+<<<<<<< old
+    /* 0x1A90 */ s32 field_0x1A90;            /* SetJtState passes it to ShowSoGeom on leaving state 9 */
+=======
+    /* 0x1A90 */ __INTPTR_TYPE__ field_0x1A90;            /* SetJtState passes it to ShowSoGeom on leaving state 9 */
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x1A94[0x10];
+=======
+    /* 0x1A94 */ struct GEOM *host_apgeom0x1A94[3];
+    /* 0x1AA0 */ struct LO *host_plo0x1AA0;
+>>>>>>> new

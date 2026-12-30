@@ -110,3 +110,8 @@ Host edits of include/murray.h (sly2-decomp, GPL-3.0-or-later).
 =======
     /* 0x1ACC */ __INTPTR_TYPE__ field_0x1ACC; /* PostMurrayLoad (15) */
 >>>>>>> new
+<<<<<<< old
+    u8 unknown_0x1514[0x8];
+=======
+    /* 0x1514 */ struct ASEG *host_apaseg0x1514[2]; /* host: g_asopropertyMurray's, a pointer each */
+>>>>>>> new

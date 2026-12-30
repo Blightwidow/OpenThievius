@@ -1,0 +1,24 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of ub-light/AdjustJtZapNewXp.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "jtzap.h"
+=======
+#include "jtzap.h"
+#include "xp.h"
+#define ZAPXP XP /* host: the contact record itself, whose sides are wider there */
+>>>>>>> new
+<<<<<<< old
+        pxp->field_0x94 = RO_002BFB20;
+        pxp->field_0x98 = 0;
+=======
+        pxp->friction = RO_002BFB20;
+        pxp->bounce = 0;
+>>>>>>> new
+<<<<<<< old
+        pxp->field_0x94 = RO_002BFB20;
+        pxp->field_0x98 = RO_002BFB24;
+=======
+        pxp->friction = RO_002BFB20;
+        pxp->bounce = RO_002BFB24;
+>>>>>>> new

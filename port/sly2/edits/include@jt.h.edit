@@ -6,3 +6,19 @@ Host edits of include/jt.h (sly2-decomp, GPL-3.0-or-later).
 =======
     void *PvZap() { return &pjtZap; }       /* InitJtZap's part */
 >>>>>>> new
+<<<<<<< old
+            void *pasegaHandle;              /* JTZAP::pasegaHandle (retail 0xEFC): UpdateJt (16) releases it once gone; RetractAsegaHandle
+                                                and ReleaseAsegaHandle take its address */
+        };
+=======
+            void *pasegaHandle;              /* JTZAP::pasegaHandle (retail 0xEFC): UpdateJt (16) releases it once gone; RetractAsegaHandle
+                                                and ReleaseAsegaHandle take its address */
+        };
+        /* host: the property tables (g_asopropertySly and its like) fill the part's animations by retail's offsets */
+        struct {
+            u8 host_pad_zapAsegs[__builtin_offsetof(JTZAP, aaseg)];
+            /* 0xE90 */ void *host_zapAsegs[13];
+            /* 0xEC4 */ void *host_zapAsegsBase[13];
+            /* 0xEF8 */ void *host_zapAsegHit;
+        };
+>>>>>>> new

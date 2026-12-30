@@ -995,7 +995,27 @@ static int HostPropertyOffset(SO *object, const void *list, int retailOffset) {
     return (int)sly2_host_option_offset(object, retailOffset);
 }
 
+// Two entries closer than a pointer would overwrite each other: a member of the object still has retail's 4-byte pointers, or no name for the offset.
+static void ReportSharedProperties(SO *object, int count, const SOPROPERTYHOST *list) {
+    for (int index = 1; index < count; ++index) {
+        const int offset = HostPropertyOffset(object, list, list[index].offset);
+        for (int other = 0; other < index; ++other) {
+            const int distance = offset - HostPropertyOffset(object, list, list[other].offset);
+            if (list[index].offset != list[other].offset && distance > -(int)sizeof(void *) && distance < (int)sizeof(void *))
+                fprintf(stderr, "sly2: property offsets 0x%x and 0x%x of object %d share host storage\n", list[other].offset, list[index].offset, object->oid);
+        }
+    }
+}
+
 extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop) {
+    static const void *reported[32];
+    static int reportedCount = 0;
+    bool known = false;
+    for (int index = 0; index < reportedCount; ++index) known = known || reported[index] == aprop;
+    if (!known && reportedCount < 32) {
+        reported[reportedCount++] = aprop;
+        ReportSharedProperties(pso, cprop, aprop);
+    }
     for (int iprop = 0; iprop < cprop; iprop++) {
         const SOPROPERTYHOST *prop = &aprop[iprop];
         char *slot = (char *)pso + HostPropertyOffset(pso, aprop, prop->offset);

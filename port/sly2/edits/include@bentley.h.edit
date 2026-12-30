@@ -93,3 +93,13 @@ Host edits of include/bentley.h (sly2-decomp, GPL-3.0-or-later).
     /* 0x1710 */ LOOKRIG lookrig;
     } __attribute__((aligned(16))); /* the look rig (lookrig.h): PostBentleyLoad passes it to InitLookRig; UpdateBentleyAim reads its state;
 >>>>>>> new
+<<<<<<< old
+    /* 0x16DC */ s32 field_0x16DC; /* ThrowBentleyBomb: pool for selector 0; LoadBentleyFromBrx (key 0x247, flags 0x100) */
+=======
+    /* 0x16DC */ __INTPTR_TYPE__ field_0x16DC; /* ThrowBentleyBomb: pool for selector 0; LoadBentleyFromBrx (key 0x247, flags 0x100) */
+>>>>>>> new
+<<<<<<< old
+    /* 0x16E0 */ s32 field_0x16E0; /* ThrowBentleyBomb: pool for selector 1; LoadBentleyFromBrx (key 0x248, flags 0x100) */
+=======
+    /* 0x16E0 */ __INTPTR_TYPE__ field_0x16E0; /* ThrowBentleyBomb: pool for selector 1; LoadBentleyFromBrx (key 0x248, flags 0x100) */
+>>>>>>> new

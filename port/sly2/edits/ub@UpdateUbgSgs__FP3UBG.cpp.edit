@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of ub/UpdateUbgSgs__FP3UBG.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x10];
+    s32 *pcount;
+=======
+    /* host: the zap part (jtzappart.h), whose first word is a wide pointer: pcount is its phealth */
+    void *pjt;
+    s32 unknown_0x4[3];
+    s32 *pcount;
+>>>>>>> new

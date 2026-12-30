@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/prizespewer.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x15C[0xC];         /* loaded properties 0x15C, 0x160, 0x164 of g_asopropertyPrizeSpewer */
+=======
+    /* 0x15C */ struct LO *host_aploProperty[3]; /* loaded properties 0x15C, 0x160, 0x164 of g_asopropertyPrizeSpewer */
+>>>>>>> new
