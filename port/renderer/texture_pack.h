@@ -26,6 +26,9 @@ struct Io {
 // file names are read once here.
 void configure(const std::filesystem::path& pack, const std::filesystem::path& dump, Io io);
 
+// Whether there is a pack or a dump folder.
+bool active();
+
 // The 64-bit hash a texture is known by (FNV-1a over its width, height and texels).
 std::uint64_t image_hash(const Rgba8Image& image);
 

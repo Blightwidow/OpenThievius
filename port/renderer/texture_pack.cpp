@@ -72,6 +72,12 @@ void configure(const fs::path& pack, const fs::path& dump, Io io) {
     }
 }
 
+bool active() {
+    State& s = state();
+    const std::lock_guard guard(s.lock);
+    return !s.files.empty() || !s.dump.empty();
+}
+
 std::uint64_t image_hash(const Rgba8Image& image) {
     std::uint64_t h = 1469598103934665603ull;
     const auto mix = [&](std::uint8_t byte) {

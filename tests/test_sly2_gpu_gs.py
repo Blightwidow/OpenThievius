@@ -2,9 +2,11 @@
 """Tests for the GS on the graphics card (port/sly2/host/gpu_gs.cpp): the same packets, made here, give the picture the software GS draws."""
 
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,6 +20,9 @@ DRIVER = r"""
 #include <functional>
 #include <map>
 #include "gpu_gs.h"
+#include "texture_files.h"
+#include "common/crash.h"
+namespace openrac::crash { const char *report(const char *, Kind) { return nullptr; } }
 #include "renderer/gl.h"
 #include "renderer/program_cache.h"
 namespace openrac::renderer::program_cache { void reset() {} }
@@ -157,7 +162,7 @@ static const std::map<std::string, std::function<void()>> kPictures = {
     }},
 };
 
-int main(int, char **arguments) {
+int main(int argument_count, char **arguments) {
     SDL_Init(SDL_INIT_VIDEO);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
@@ -166,7 +171,10 @@ int main(int, char **arguments) {
     if (window == nullptr || SDL_GL_CreateContext(window) == nullptr) return 77;
     std::string error;
     if (!openrac::gl::load((openrac::gl::GetProcAddress)SDL_GL_GetProcAddress, error)) return 77;
+    const bool with_folders = argument_count == 4;  // scale, pack, dump: the textured picture alone
+    if (with_folders) use_texture_folders(arguments[2], arguments[3]);
     for (const auto &[name, picture] : kPictures) {
+        if (with_folders && name != "texture") continue;
         GpuGs card;
         if (!card.open((GpuGs::GetProcedure)SDL_GL_GetProcAddress, atoi(arguments[1]), error)) { puts(error.c_str()); return 1; }
         SoftwareGs reference, front;
@@ -181,6 +189,13 @@ int main(int, char **arguments) {
         int width = 0, height = 0, wrong = 0;
         if (!card.read_picture(drawn, width, height)) return 1;
         const int scale = width / 512;
+        if (with_folders) {
+            for (const auto &[x, y] : {std::pair{50, 50}, std::pair{200, 100}}) {
+                const std::uint8_t *pixel = &drawn[(std::size_t(y) * scale * width + std::size_t(x) * scale) * 4];
+                printf("%d %d %d\n", pixel[0], pixel[1], pixel[2]);
+            }
+            continue;
+        }
         for (int y = 0; y < 224; ++y) {
             for (int x = 0; x < 512; ++x) {
                 const std::uint32_t right = reference.peek(0, 8, 0, x, y);
@@ -196,6 +211,15 @@ int main(int, char **arguments) {
 """
 
 
+def solid_png(side, colour):
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    header = struct.pack(">IIBBBBB", side, side, 8, 6, 0, 0, 0)
+    rows = (b"\0" + bytes(colour) * side) * side
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
 @unittest.skipUnless(shutil.which("clang++") and shutil.which("pkg-config") and subprocess.run(["pkg-config", "--exists", "sdl3"]).returncode == 0, "needs clang++ and SDL3")
 class GpuGsTest(unittest.TestCase):
     @classmethod
@@ -207,7 +231,8 @@ class GpuGsTest(unittest.TestCase):
         port = ROOT / "port"
         subprocess.run(["clang++", "-std=c++20", "-O1", "-w", "-ffp-contract=off", "-I", str(HOST), "-I", str(port), "-I", str(port / "common"), str(build / "driver.cpp"),
                         *(str(path) for path in (HOST / "gpu_gs.cpp", HOST / "software_gs.cpp", port / "common" / "parallel.cpp", port / "common" / "env.cpp",
-                                                 port / "renderer" / "gl.cpp")), *sdl, "-o", str(build / "driver")], check=True)
+                                                 port / "common" / "log.cpp", port / "renderer" / "texture_pack.cpp",
+                                                 port / "renderer" / "gl.cpp", HOST / "texture_files.cpp")), *sdl, "-o", str(build / "driver")], check=True)
         cls.wrong = {}
         for scale in (1, 3):
             done = subprocess.run([str(build / "driver"), str(scale)], capture_output=True, text=True, timeout=120)
@@ -215,6 +240,7 @@ class GpuGsTest(unittest.TestCase):
                 raise unittest.SkipTest("needs OpenGL 4.1")
             assert done.returncode == 0, done.stdout + done.stderr
             cls.wrong[scale] = {name: int(count) for name, count in (line.rsplit(": ", 1) for line in done.stdout.splitlines())}
+        cls.driver = build / "driver"
 
     @classmethod
     def tearDownClass(cls):
@@ -225,6 +251,24 @@ class GpuGsTest(unittest.TestCase):
             with self.subTest(name):
                 # of 114688: pixels right on an edge, and with a palette those whose index is rounded to the next one
                 self.assertLessEqual(wrong, 200 if name == "palette of alpha" else 30)
+
+    def pixels_with(self, pack, dump):
+        done = subprocess.run([str(self.driver), "3", str(pack), str(dump)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        return [tuple(map(int, line.split())) for line in done.stdout.splitlines()]
+
+    def test_a_pack_s_picture_of_any_size_takes_the_place_of_a_dumped_texture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            pack, dump = Path(directory) / "pack", Path(directory) / "dump"
+            pack.mkdir()
+            original = self.pixels_with("", dump)
+            names = [path.name for path in dump.glob("*.png")]
+            if not names:
+                self.skipTest("needs SDL 3.4 for PNG files")
+            self.assertEqual(len(names), 1)
+            (pack / names[0]).write_bytes(solid_png(256, (255, 0, 0, 128)))
+            self.assertNotEqual(original, [(255, 0, 0)] * 2)
+            self.assertEqual(self.pixels_with(pack, ""), [(255, 0, 0)] * 2)
 
     def test_at_three_times_the_size_it_is_the_same_picture(self):
         for name, wrong in self.wrong[3].items():

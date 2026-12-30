@@ -16,16 +16,20 @@
 #include <unordered_map>
 
 #include "renderer/gl.h"
+#include "renderer/texture_pack.h"
 
 namespace sly2::host {
 
 namespace gs = openrac::renderer::gs;
+namespace texture_pack = openrac::renderer::texture_pack;
 
 namespace {
 
 constexpr std::uint32_t kPages = 512, kMemory = 0, kDepth = 0xFFFFFFFF;  // the owners of a page that are not a buffer
 constexpr std::uint32_t kTargetLines = 256;
 constexpr std::uint64_t kKeptLists = 240;  // a texture that was not used for as many lists is given up
+constexpr int kLiveChanges = 4;           // a texture whose texels change more often than this is a film or an effect: no pack for it
+constexpr int kLargestReplacement = 4096;
 
 struct GpuVertex {
     float x, y, z;
@@ -70,6 +74,7 @@ struct Material {
     bool date = false, datm = false, colour_write = true, depth_write = false, linear_near = false, linear_far = false;
     bool one_by_one = false;  // a primitive reads what the one before it has drawn
     bool from_high = false, to_high = false;  // the halves
+    bool replaced = false;  // the texture is a pack's picture, at its own size
     bool operator==(const Material&) const = default;
 };
 
@@ -78,7 +83,7 @@ struct Command {
     Material material;            // kDraw
     std::uint32_t first = 0, count = 0;  // vertices of a draw
     std::uint32_t number = 0;     // the buffer or the texture
-    std::uint32_t width = 0, height = 0, levels = 1;
+    std::uint32_t width = 0, height = 0, levels = 1;  // kTexture with no levels: the card makes them
     std::int32_t x = 0, y = 0;    // kFill, kShow
     std::size_t pixels = 0;       // where in the list's pixels
     bool depth_buffer = false;    // kBuffer
@@ -125,6 +130,9 @@ struct GpuGs::Recorder {
         std::uint32_t number;
         std::uint64_t written, used;
         std::uint8_t lowest_alpha;
+        std::uint64_t texels = 0;  // the hash of what the memory had, with a pack or a dump folder
+        int changes = 0;
+        bool replaced = false;
     };
 
     std::unique_ptr<List> list = std::make_unique<List>();
@@ -196,8 +204,37 @@ struct GpuGs::Recorder {
         for (std::uint32_t page = 0; page < pages.count; ++page) owner[(pages.first + page) % kPages] = by;
     }
 
+    // Dumps the texels and takes the pack's picture of them. True when the card has, or is now sent, that picture.
+    bool from_pack(const SoftwareGs& gs, const SoftwareGs::State& state, const SoftwareGs::Palette& palette, Texture& texture, bool added) {
+        if (!texture_pack::active() || texture.changes > kLiveChanges) return false;
+        openrac::renderer::Rgba8Image image(1 << state.width_bits, 1 << state.height_bits);
+        std::vector<std::uint32_t> colours(std::size_t{1} << (state.width_bits + state.height_bits));
+        gs.read_texture(state, palette, 0, colours.data());
+        std::memcpy(image.pixels.data(), colours.data(), image.pixels.size());
+        const std::uint64_t texels = texture_pack::image_hash(image);
+        if (!added && texels == texture.texels) return texture.replaced;
+        texture.texels = texels;
+        texture.replaced = false;
+        if (!added && ++texture.changes > kLiveChanges) return false;
+        if (!texture_pack::replace(image) || image.width > kLargestReplacement || image.height > kLargestReplacement) return false;
+        texture.replaced = true;
+        Command command;
+        command.kind = Command::kTexture;
+        command.number = texture.number;
+        command.width = static_cast<std::uint32_t>(image.width);
+        command.height = static_cast<std::uint32_t>(image.height);
+        command.levels = 0;
+        command.pixels = list->pixels.size();
+        list->pixels.resize(command.pixels + image.pixels.size() / 4);
+        std::memcpy(&list->pixels[command.pixels], image.pixels.data(), image.pixels.size());
+        texture.lowest_alpha = 255;
+        for (std::size_t index = 3; index < image.pixels.size(); index += 4) texture.lowest_alpha = std::min(texture.lowest_alpha, image.pixels[index]);
+        list->commands.push_back(command);
+        return true;
+    }
+
     // The number of a texture with these texels, which is made when there is none yet or the memory changed.
-    std::uint32_t texture(const SoftwareGs& gs, const SoftwareGs::State& state, const SoftwareGs::Palette& palette, std::uint8_t& lowest_alpha) {
+    std::uint32_t texture(const SoftwareGs& gs, const SoftwareGs::State& state, const SoftwareGs::Palette& palette, std::uint8_t& lowest_alpha, bool& replaced) {
         std::uint64_t key = state.texture_psm | std::uint64_t{state.alpha_zero} << 8 | std::uint64_t{state.alpha_one} << 16 | std::uint64_t{state.black_transparent} << 24;
         key = mix(key, static_cast<std::uint64_t>(state.width_bits) | static_cast<std::uint64_t>(state.height_bits) << 8);
         const int levels = state.levels_far ? state.last_level + 1 : 1;
@@ -216,6 +253,12 @@ struct GpuGs::Recorder {
         if (added || texture.written != written) {
             if (added) texture.number = ++last_number;
             texture.written = written;
+            if (from_pack(gs, state, palette, texture, added)) {
+                texture.used = lists;
+                lowest_alpha = texture.lowest_alpha;
+                replaced = true;
+                return texture.number;
+            }
             Command command;
             command.kind = Command::kTexture;
             command.number = texture.number;
@@ -234,6 +277,7 @@ struct GpuGs::Recorder {
         }
         texture.used = lists;
         lowest_alpha = texture.lowest_alpha;
+        replaced = texture.replaced;
         return texture.number;
     }
 
@@ -346,7 +390,7 @@ struct GpuGs::Recorder {
                 source_of(state, palette, *source, primitives, count, material);
             } else {
                 material.texels = Texels::kMemory;
-                material.texture = texture(gs, state, *palette, lowest_alpha);
+                material.texture = texture(gs, state, *palette, lowest_alpha, material.replaced);
                 material.texture_width = static_cast<float>(1 << state.width_bits);
                 material.texture_height = static_cast<float>(1 << state.height_bits);
                 material.linear_near = state.linear_near;
@@ -707,7 +751,13 @@ vec4 texel() {
 #endif
     at.x = wrapped(at.x, uWrap.x, uRegion.x, uRegion.y, uSize.x);
     at.y = wrapped(at.y, uWrap.y, uRegion.z, uRegion.w, uSize.y);
-    vec4 colour = bytes(textureLod(uTexture, at / uSize.xy, level));
+    vec4 colour;
+    if (uLevel.w != 0.0) {
+        vec2 plain = vTexture.xy / vTexture.z;
+        colour = bytes(textureGrad(uTexture, at / uSize.xy, dFdx(plain) / uSize.xy, dFdy(plain) / uSize.xy));
+    } else {
+        colour = bytes(textureLod(uTexture, at / uSize.xy, level));
+    }
 #endif
     if (uSize.z != 0.0) colour = bytes(texelFetch(uPalette, ivec2(int(colour.a), 0), 0));
     return colour;
@@ -924,14 +974,14 @@ struct GpuGs::Player {
     // Repeat or clamp in each direction, and the filters near and far.
     GLuint sampler(const Material& material) {
         const bool clamp_s = material.wrap_s != 0 || material.texels != Texels::kMemory, clamp_t = material.wrap_t != 0 || material.texels != Texels::kMemory;
-        const std::uint32_t key = (clamp_s ? 1 : 0) | (clamp_t ? 2 : 0) | (material.linear_near ? 4 : 0) | (material.linear_far ? 8 : 0);
+        const std::uint32_t key = (clamp_s ? 1 : 0) | (clamp_t ? 2 : 0) | (material.linear_near ? 4 : 0) | (material.linear_far ? 8 : 0) | (material.replaced ? 16 : 0);
         const auto [found, added] = samplers.try_emplace(key, 0);
         if (added) {
             glGenSamplers(1, &found->second);
             glSamplerParameteri(found->second, GL_TEXTURE_WRAP_S, clamp_s ? GL_CLAMP_TO_EDGE : GL_REPEAT);
             glSamplerParameteri(found->second, GL_TEXTURE_WRAP_T, clamp_t ? GL_CLAMP_TO_EDGE : GL_REPEAT);
-            glSamplerParameteri(found->second, GL_TEXTURE_MAG_FILTER, material.linear_near ? GL_LINEAR : GL_NEAREST);
-            glSamplerParameteri(found->second, GL_TEXTURE_MIN_FILTER, material.linear_far ? kLinearMipmapNearest : kNearestMipmapNearest);
+            glSamplerParameteri(found->second, GL_TEXTURE_MAG_FILTER, material.linear_near || material.replaced ? GL_LINEAR : GL_NEAREST);
+            glSamplerParameteri(found->second, GL_TEXTURE_MIN_FILTER, material.replaced ? GL_LINEAR_MIPMAP_LINEAR : material.linear_far ? kLinearMipmapNearest : kNearestMipmapNearest);
         }
         return found->second;
     }
@@ -984,13 +1034,15 @@ struct GpuGs::Player {
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         const std::uint32_t* pixels = &list.pixels[command.pixels];
         const bool same = image.width == command.width && image.height == command.height && image.levels == command.levels;
-        for (std::uint32_t level = 0; level < command.levels; ++level) {
+        const bool generate = command.levels == 0;
+        for (std::uint32_t level = 0; level < (generate ? 1 : command.levels); ++level) {
             const GLsizei width = static_cast<GLsizei>(std::max(command.width >> level, 1u)), height = static_cast<GLsizei>(std::max(command.height >> level, 1u));
             if (same) glTexSubImage2D(GL_TEXTURE_2D, static_cast<GLint>(level), 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
             else glTexImage2D(GL_TEXTURE_2D, static_cast<GLint>(level), GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
             pixels += static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
         }
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(command.levels) - 1);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, generate ? 1000 : static_cast<GLint>(command.levels) - 1);
+        if (generate) glGenerateMipmap(GL_TEXTURE_2D);
         image.width = command.width;
         image.height = command.height;
         image.levels = command.levels;
@@ -1171,7 +1223,7 @@ struct GpuGs::Player {
         const auto flag = [](bool value) { return value ? 1.0f : 0.0f; };
         glUniform4f(uniforms.target, static_cast<float>(target.width) / static_cast<float>(scale), static_cast<float>(target.height) / static_cast<float>(scale), static_cast<float>(scale), 0);
         glUniform4f(uniforms.size, material.texture_width, material.texture_height, flag(material.palette != 0), flag(material.take_texture_alpha));
-        glUniform4f(uniforms.level, material.level_bias, material.level_scale, material.last_level, 0);
+        glUniform4f(uniforms.level, material.level_bias, material.level_scale, material.last_level, flag(material.replaced));
         glUniform4f(uniforms.wrap, material.wrap_s, material.wrap_t, static_cast<float>(material.offset_x), static_cast<float>(material.offset_y));
         glUniform4f(uniforms.region, static_cast<float>(material.region[0]), static_cast<float>(material.region[1]), static_cast<float>(material.region[2]), static_cast<float>(material.region[3]));
         glUniform4f(uniforms.function, static_cast<float>(material.function), flag(material.fogged), static_cast<float>(material.alpha_test), material.alpha_reference);
