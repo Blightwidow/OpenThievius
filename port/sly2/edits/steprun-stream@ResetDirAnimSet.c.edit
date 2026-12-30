@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of steprun-stream/ResetDirAnimSet.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "guard.h"
+=======
+#include "types.h"
+typedef struct ALO ALO; /* diranim.h is written for C++ */
+typedef struct ASEG ASEG;
+typedef struct ASEGA ASEGA;
+typedef struct DIRCHOICE DIRCHOICE;
+typedef struct DIRANIMS DIRANIMS;
+#include "diranim.h"
+>>>>>>> new
+<<<<<<< old
+void ResetDirAnimSet(struct AIMSTATE *paim) {
+    paim->panimref = 0;
+=======
+void ResetDirAnimSet(struct DIRANIMS *pdiranims) {
+    pdiranims->fLoaded = 0;
+>>>>>>> new
