@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of vec-coin/InitLaunch_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    virtual void FireMissile(LO *ploTarget, VECTOR posTarget);
+=======
+    virtual void FireMissile(LO *ploTarget, VECTOR *pposTarget); /* host: retail passes the address of a copy */
+>>>>>>> new
+<<<<<<< old
+        ((LAUNCHMISSILE *)pso)->FireMissile(plaunch->ploTarget, *(VECTOR *)&plaunch->vecTarget);
+=======
+        ((LAUNCHMISSILE *)pso)->FireMissile(plaunch->ploTarget, (VECTOR *)&plaunch->vecTarget);
+>>>>>>> new
