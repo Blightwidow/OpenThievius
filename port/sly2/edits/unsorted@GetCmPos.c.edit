@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/GetCmPos.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct OBJECT90 {
+    u8 unknown_0x0[0x90];
+    s128 field_0x90;
+};
+=======
+s128 sly2_host_cm_position(void *camera); /* host: member_services.cpp, which has the class */
+struct OBJECT90;
+>>>>>>> new
+<<<<<<< old
+    return object->field_0x90;
+=======
+    return sly2_host_cm_position(object);
+>>>>>>> new

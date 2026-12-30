@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jt-alo/SetJtJtcs.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x130];
+    s32 sfx;
+};
+=======
+    s32 sfx;
+};
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+>>>>>>> new
+<<<<<<< old
+        sfxOld = ((JTCSINFO *)psly->ploJtcs)->sfx;
+=======
+        sfxOld = ((JTCSINFO *)((char *)psly->ploJtcs + sly2_host_option_offset(psly->ploJtcs, 0x130)))->sfx;
+>>>>>>> new

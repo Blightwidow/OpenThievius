@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1942f0/BuildJtTargetList.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct POOLO { u8 unknown_0x0[0x18]; s32 oid; };
+=======
+typedef LO POOLO; /* host: the class itself: its oid is not at retail's offset */
+>>>>>>> new

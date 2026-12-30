@@ -1,0 +1,44 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jt/UpdateJtStand__FP2JT.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "xmg.h"
+=======
+#include "xmg.h"
+#include "sly.h"
+>>>>>>> new
+<<<<<<< old
+    JTSTANDVIEW *view = (JTSTANDVIEW *)jt;
+=======
+    SLY *view = (SLY *)jt; /* host: the class itself: the view's offsets are retail's */
+>>>>>>> new
+<<<<<<< old
+    if (view->leftAdj) {
+=======
+    if (view->alookat[3]) {
+>>>>>>> new
+<<<<<<< old
+        XMG *left = &view->xmgLeft;
+=======
+        XMG *left = (XMG *)view->xmgLeft;
+>>>>>>> new
+<<<<<<< old
+        XMG *right = &view->xmgRight;
+=======
+        XMG *right = (XMG *)view->xmgRight;
+>>>>>>> new
+<<<<<<< old
+        RebuildJtXmg(jt, view->leftBall, 5.0f, view->leftHeel, view->leftAdj, left);
+=======
+        RebuildJtXmg(jt, (ALO *)view->field_0x19D8, 5.0f, (ALO *)view->field_0x19E0, view->alookat[3], left);
+>>>>>>> new
+<<<<<<< old
+        RebuildJtXmg(jt, view->rightBall, 5.0f, view->rightHeel, view->rightAdj, right);
+=======
+        RebuildJtXmg(jt, (ALO *)view->field_0x19D4, 5.0f, (ALO *)view->field_0x19DC, view->alookat[4], right);
+>>>>>>> new
+<<<<<<< old
+        if (FMatchJtXmg(jt, left, view->leftAdj) == 0 || FMatchJtXmg(jt, right, view->rightAdj) == 0) {
+=======
+        if (FMatchJtXmg(jt, left, view->alookat[3]) == 0 || FMatchJtXmg(jt, right, view->alookat[4]) == 0) {
+>>>>>>> new

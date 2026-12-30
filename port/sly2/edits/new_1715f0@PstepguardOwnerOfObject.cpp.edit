@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/PstepguardOwnerOfObject.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct OWNED { u8 unknown_0x0[0x200]; LO *powner; };
+=======
+#include "bomb.h"
+struct OWNED { u8 unknown_0x0[__builtin_offsetof(BOMB, pbombOwner)]; LO *powner; }; /* host: a BOMB (class 0x4F) */
+>>>>>>> new

@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hide-puffer/GoalJump_Activate.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct LOCLASS13VIEW {
+    u8 unknown_0x0[0x124];
+    /* 0x124 */ s32 state;
+};
+=======
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+static inline s32 StateOfTarget(void *plo) { return *(s32 *)((char *)plo + sly2_host_option_offset(plo, 0x124)); }
+>>>>>>> new
+<<<<<<< old
+        } else if (FIsBasicDerivedFrom(pgoal->ploTarget, 0x13) != 0 && ((LOCLASS13VIEW *)pgoal->ploTarget)->state == 3) {
+=======
+        } else if (FIsBasicDerivedFrom(pgoal->ploTarget, 0x13) != 0 && StateOfTarget(pgoal->ploTarget) == 3) {
+>>>>>>> new

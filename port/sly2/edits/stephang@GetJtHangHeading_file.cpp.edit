@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of stephang/GetJtHangHeading_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct JtcsRadius { u8 unknown_0x0[0x134]; f32 radius; };
+=======
+struct JtcsRadius { f32 radius; };
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+static inline JtcsRadius *RadiusOfJtcs(void *plo) { return (JtcsRadius *)((char *)plo + sly2_host_option_offset(plo, 0x134)); }
+>>>>>>> new
+<<<<<<< old
+    QW radiusVector = VectorHolderFromMemory(((JtcsRadius *)psly->ploJtcs)->radius).m_q;
+=======
+    QW radiusVector = VectorHolderFromMemory(RadiusOfJtcs(psly->ploJtcs)->radius).m_q;
+>>>>>>> new

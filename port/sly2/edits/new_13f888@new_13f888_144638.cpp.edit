@@ -17,3 +17,15 @@ struct JTVJOY {
     /* 0x28 */ int fWarping;
 };
 >>>>>>> new
+<<<<<<< old
+struct GOALVIEW { u8 unknown_0x0[0x4C]; int field_0x4C; };
+=======
+#include "guardscriptbeh.h"
+struct GOALVIEW { u8 unknown_0x0[__builtin_offsetof(GUARDSCRIPTBEH, flag)]; int field_0x4C; }; /* host: GUARDSCRIPTBEH::flag */
+struct FOLLOWVIEW { u8 unknown_0x0[__builtin_offsetof(GOALFOLLOWCRV, state)]; int field_0x4C; }; /* host: GOALFOLLOWCRV::state */
+>>>>>>> new
+<<<<<<< old
+                GOALVIEW *pgoal = FindStepGoal(self->jt, GOALCID_FollowCrvVjoy);
+=======
+                FOLLOWVIEW *pgoal = (FOLLOWVIEW *)FindStepGoal(self->jt, GOALCID_FollowCrvVjoy);
+>>>>>>> new

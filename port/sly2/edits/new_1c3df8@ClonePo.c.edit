@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c3df8/ClonePo.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x168];
+    /* 0x168 */ struct POVIEW *ppoSelf;
+=======
+    void *vptr;
+>>>>>>> new
+<<<<<<< old
+    ppo->ppoSelf = ppo;
+=======
+    sly2_host_po_magnet_self(ppo);
+>>>>>>> new
+<<<<<<< old
+void CSo_Clone(struct POVIEW *ppo, struct POVIEW *ppoSource); /* extern */
+=======
+void CSo_Clone(struct POVIEW *ppo, struct POVIEW *ppoSource); /* extern */
+void sly2_host_po_magnet_self(void *ppo); /* host: member_services.cpp, which has the class */
+>>>>>>> new

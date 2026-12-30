@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/FCanSetGuardMode.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct GOALA9 { u8 unknown_0x0[0x4C]; s32 field_0x4C; };
+=======
+#include "guardscriptbeh.h"
+struct GOALA9 { u8 unknown_0x0[__builtin_offsetof(GUARDSCRIPTBEH, flag)]; s32 field_0x4C; }; /* host: GUARDSCRIPTBEH::flag */
+>>>>>>> new

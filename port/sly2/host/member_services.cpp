@@ -19,6 +19,8 @@
 #include "hbsk.h"
 #include "pipe.h"
 #include "xfm.h"
+#include "po.h"
+#include "cm.h"
 
 extern "C" {
 extern void *D_002D1B20[], *D_002D1B60[], *D_002D1D00[], *D_002D1EA8[], *D_002D1EE8[], *D_002D2090[], *g_vtableHbsk[], *D_002D2338[], *D_002D2378[];
@@ -192,3 +194,20 @@ extern "C" void sly2_host_hbsk_init(HBSK *phbsk) {
     SetAloInteract(phbsk, 0x03FFFFFF, 8);
     SetAloInteract(phbsk, 0x03188001, 0);
 }
+
+// Members that a C source of the game sets or reads through a view with retail's offsets.
+
+// ClonePo: a PO's collector record names the PO itself.
+extern "C" void sly2_host_po_magnet_self(void *object) {
+    PO *ppo = static_cast<PO *>(object);
+    ppo->magnet.ppo = ppo;
+}
+
+// GetCmPos (the camera's position option): the last row of the camera's matrix.
+extern "C" s128 sly2_host_cm_position(void *camera) { return (s128)static_cast<CM *>(camera)->mat.row[3]; }
+
+// func_00259AE8 (0x259AE8, a leaf the decompilation leaves inside its neighbour): an option's getter, whether bit 60 of the object's grfo is set.
+extern "C" int func_00259AE8(LO *plo) { return (int)(plo->grfo >> 60) & 1; }
+
+// PmatCm (the camera's matrix option).
+extern "C" void *sly2_host_cm_matrix(void *camera) { return &static_cast<CM *>(camera)->mat; }

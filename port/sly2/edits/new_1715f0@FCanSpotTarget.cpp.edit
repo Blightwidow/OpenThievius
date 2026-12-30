@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/FCanSpotTarget.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct HITOBJ { u8 unknown_0x0[0x14]; JT **pptarget; };
+=======
+struct HITOBJ { u8 unknown_0x0[__builtin_offsetof(LO, prootEntry)]; JT **pptarget; }; /* host: the object hit, an LO */
+>>>>>>> new

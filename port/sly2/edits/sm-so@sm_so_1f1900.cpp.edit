@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sm-so/sm_so_1f1900.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct LOTASK { u8 unknown_0x0[0x230]; TASK *ptask; };
+=======
+#include "dprize.h"
+struct LOTASK { u8 unknown_0x0[__builtin_offsetof(DPRIZEKEY, ptask)]; TASK *ptask; }; /* host: a DPRIZEKEY (class 0x5C) */
+>>>>>>> new

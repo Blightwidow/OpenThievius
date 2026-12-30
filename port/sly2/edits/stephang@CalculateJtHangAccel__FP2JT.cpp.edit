@@ -1,0 +1,15 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of stephang/CalculateJtHangAccel__FP2JT.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct JtcsRadius { u8 unknown_0x0[0x134]; f32 radius; };
+=======
+struct JtcsRadius { f32 radius; };
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+static inline JtcsRadius *RadiusOfJtcs(void *plo) { return (JtcsRadius *)((char *)plo + sly2_host_option_offset(plo, 0x134)); }
+>>>>>>> new
+<<<<<<< old
+    float sRopeNew = ApproachValueClampingVelocity(sRope, svRope, g_sRopeRest - ((JtcsRadius *)psly->ploJtcs)->radius, g_2dded0.dt,
+=======
+    float sRopeNew = ApproachValueClampingVelocity(sRope, svRope, g_sRopeRest - RadiusOfJtcs(psly->ploJtcs)->radius, g_2dded0.dt,
+>>>>>>> new

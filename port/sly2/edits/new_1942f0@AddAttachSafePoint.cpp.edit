@@ -1,0 +1,76 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1942f0/AddAttachSafePoint.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct ATTACHTARGETVIEW { u8 unknown_0x0[0xEC]; int unkEC; u8 unknown_0xF0[0x1C]; float unk10C; u8 unknown_0x110[0x74]; float unk184; u8 unknown_0x188[0x14]; int unk19C; };
+=======
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+>>>>>>> new
+<<<<<<< old
+static inline ATTACHTARGETVIEW *TargetOf(ATTACH *pattach) { return (ATTACHTARGETVIEW *)pattach->ptarget; }
+=======
+template <typename T> static inline T &OfTarget(ATTACH *pattach, int retail) { return *(T *)((char *)pattach->ptarget + sly2_host_option_offset(pattach->ptarget, retail)); }
+>>>>>>> new
+<<<<<<< old
+    switch (pattach->kind) {
+    case 3:
+        if (TargetOf(pattach)->unk19C != 0)
+            return;
+        AddSafePointOnMember(pattach->pjt->PvPart9E0(), pattach->imember, pattach->value);
+        break;
+    case 4:
+        if (TargetOf(pattach)->unkEC != 0)
+            return;
+        AddSafePointOnMember(pattach->pjt->PvPart9E0(), pattach->imember, 0.0f);
+        break;
+    case 0:
+    case 13:
+        if (FIsBasicDerivedFrom(pattach->ptarget, 0xC)) {
+            if (TargetOf(pattach)->unk19C != 0)
+                return;
+            AddSafePointOnMember(pattach->pjt->PvPart9E0(), pattach->imember, pattach->value);
+        } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x26)) {
+            if (TargetOf(pattach)->unkEC != 0)
+                return;
+            AddSafePointOnMember(pattach->pjt->PvPart9E0(), pattach->imember, 0.0f);
+        } else {
+            float scale;
+            if (FIsBasicDerivedFrom(pattach->ptarget, 0x22)) {
+                if (TargetOf(pattach)->unkEC != 0)
+                    return;
+                scale = TargetOf(pattach)->unk10C;
+            } else {
+                scale = TargetOf(pattach)->unk184;
+            }
+=======
+    switch (pattach->kind) {
+    case 3:
+        if (OfTarget<int>(pattach, 0x19C) != 0)
+            return;
+        AddSafePointOnMember(pattach->pjt->PvPart9E0(), pattach->imember, pattach->value);
+        break;
+    case 4:
+        if (OfTarget<int>(pattach, 0xEC) != 0)
+            return;
+        AddSafePointOnMember(pattach->pjt->PvPart9E0(), pattach->imember, 0.0f);
+        break;
+    case 0:
+    case 13:
+        if (FIsBasicDerivedFrom(pattach->ptarget, 0xC)) {
+            if (OfTarget<int>(pattach, 0x19C) != 0)
+                return;
+            AddSafePointOnMember(pattach->pjt->PvPart9E0(), pattach->imember, pattach->value);
+        } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x26)) {
+            if (OfTarget<int>(pattach, 0xEC) != 0)
+                return;
+            AddSafePointOnMember(pattach->pjt->PvPart9E0(), pattach->imember, 0.0f);
+        } else {
+            float scale;
+            if (FIsBasicDerivedFrom(pattach->ptarget, 0x22)) {
+                if (OfTarget<int>(pattach, 0xEC) != 0)
+                    return;
+                scale = OfTarget<float>(pattach, 0x10C);
+            } else {
+                scale = OfTarget<float>(pattach, 0x184);
+            }
+>>>>>>> new

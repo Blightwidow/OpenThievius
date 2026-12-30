@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_144b58/SetWipeState_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        unsigned tag = obj->tag;
+        if (!(tag & 1))
+            *(unsigned *)tag |= 0x100;
+        else
+            obj->tag = tag | 0x100;
+=======
+        SetLoGrfField((LO *)obj, 0x100); /* host: the class's own word (LO::grfSw or its entry) */
+>>>>>>> new
+<<<<<<< old
+struct WIPEASEG { u8 unknown_0x0[0x40]; unsigned tag; };
+=======
+struct WIPEASEG;
+struct LO;
+extern "C" void SetLoGrfField(LO *plo, unsigned bits);
+>>>>>>> new

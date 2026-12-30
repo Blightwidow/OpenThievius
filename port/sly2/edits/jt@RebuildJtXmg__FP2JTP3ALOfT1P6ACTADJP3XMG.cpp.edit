@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jt/RebuildJtXmg__FP2JTP3ALOfT1P6ACTADJP3XMG.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct XMGLINK {
+    /* 0x00 */ XF *pxf;
+    u8 unknown_0x4[0x9C];
+=======
+struct XMGLINK {
+    /* host: the two-bone limb (IKLIMB, iklimb.h) of the heel's transform */
+    XF *pxf;
+    XF *unknown_0x4[3];
+    u8 unknown_0x10[0x90];
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x0[0xA8];
+    /* 0xA8 */ XMGLINK *plink;
+=======
+    u8 unknown_0x0[__builtin_offsetof(XF, pxfSource)];
+    XMGLINK *plink;
+>>>>>>> new

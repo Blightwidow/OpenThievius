@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/PickSearchPoints.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x174];
+=======
+    u8 unknown_0x0[__builtin_offsetof(STGSWITCH, dle)]; /* host: the list holds switches (GoalPatrol_UpdateLookAt) */
+>>>>>>> new
+<<<<<<< old
+struct SOLISTED {
+=======
+#include "stgswitch.h"
+struct SOLISTED {
+>>>>>>> new

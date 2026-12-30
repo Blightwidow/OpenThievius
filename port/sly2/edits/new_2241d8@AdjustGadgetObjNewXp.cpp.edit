@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_2241d8/AdjustGadgetObjNewXp.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct Gadget { u8 unknown_0x0[0x98]; float bounce; };
+=======
+#include "xp.h"
+typedef XP Gadget; /* host: the contact record itself, whose sides are wider there */
+>>>>>>> new

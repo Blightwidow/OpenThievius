@@ -1,0 +1,11 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/PmatCm.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 PmatCm(s32 arg0) {
+    return arg0 + 0x60;
+=======
+void *sly2_host_cm_matrix(void *camera); /* host: member_services.cpp, which has the class */
+void *PmatCm(void *arg0) {
+    return sly2_host_cm_matrix(arg0);
+>>>>>>> new

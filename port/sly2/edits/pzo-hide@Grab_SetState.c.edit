@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of pzo-hide/Grab_SetState.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x0[0x294];
+    void *pobjB;
+=======
+    void *pobjB;
+>>>>>>> new
+<<<<<<< old
+            ((struct MOUNTVIEW *)grab->pmount)->pobjB = grab->anchor;
+=======
+            ((struct MOUNTVIEW *)((char *)grab->pmount + sly2_host_option_offset(grab->pmount, 0x294)))->pobjB = grab->anchor;
+>>>>>>> new
+<<<<<<< old
+void Mount_SetState(struct MOUNT *pmount, int newState);
+=======
+void Mount_SetState(struct MOUNT *pmount, int newState);
+long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+>>>>>>> new

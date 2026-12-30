@@ -10,3 +10,17 @@ extern const int sly2_host_sly_carry = (int)__builtin_offsetof(SLY, carry);
 extern const int sly2_host_sly_jtcs = (int)__builtin_offsetof(SLY, jtcs);
 struct BASIC;
 >>>>>>> new
+<<<<<<< old
+struct LOCLASS13VIEW {
+    u8 unknown_0x0[0x124];
+    /* 0x124 */ s32 state;
+};
+=======
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+static inline s32 StateOfTarget(void *plo) { return *(s32 *)((char *)plo + sly2_host_option_offset(plo, 0x124)); }
+>>>>>>> new
+<<<<<<< old
+                        if (((LOCLASS13VIEW *)plo)->state == 3)
+=======
+                        if (StateOfTarget(plo) == 3)
+>>>>>>> new

@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rwm-steprun/ClearGuardPathMode_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct PATHOBJECT { u8 unknown_0x0[0x124]; int field_0x124; };
+=======
+extern "C" long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+static inline s32 StateOfTarget(void *plo) { return *(s32 *)((char *)plo + sly2_host_option_offset(plo, 0x124)); }
+>>>>>>> new
+<<<<<<< old
+    } else if (FIsBasicDerivedFrom((BASIC *)guard->ptargetPath, 0x13) != 0 && ((PATHOBJECT *)guard->ptargetPath)->field_0x124 == 3) {
+=======
+    } else if (FIsBasicDerivedFrom((BASIC *)guard->ptargetPath, 0x13) != 0 && StateOfTarget(guard->ptargetPath) == 3) {
+>>>>>>> new
