@@ -6,16 +6,20 @@
 #include "sw.h"
 #include "cm.h"
 #include "button.h"
+#include "goalpatrol.h"
 #include "goals.h"
 #include "guardscriptbeh.h"
 #include "job.h"
 #include "jsg.h"
 #include "seqnode.h"
 #include "jt.h"
+#include "jmp.h"
 #include "joy.h"
 #include "po.h"
 #include "pzo_hide.h"
 #include "swfind.h"
+#include "stgswitch.h"
+#include "targetlist.h"
 #include "xfm.h"
 
 #include <cstdio>
@@ -104,6 +108,69 @@ void trace_attach_points() {
     }
 }
 
+template <typename Object>
+int count_reachable(const DL &list) {
+    int count = 0;
+    for (Object *object = static_cast<Object *>(list.head); object != nullptr; object = static_cast<Object *>(object->dleTarget.next)) ++count;
+    return count;
+}
+
+template <typename Object>
+void trace_reachable_list(const char *kind, DL &list) {
+    for (Object *object = static_cast<Object *>(list.head); object != nullptr; object = static_cast<Object *>(object->dleTarget.next)) {
+        LO *place_holder = reinterpret_cast<LO *>(object);
+        const Point place = place_of(place_holder);
+        const TARGET *target = object;
+        std::fprintf(stderr, "play: %s %d at %.0f %.0f %.0f, radius %.0f, for %#x, group %#llx, priority %d%s\n", kind, place_holder->oid,
+                     place.x, place.y, place.z, place_holder->radius, unsigned(target->grfTarget),
+                     static_cast<unsigned long long>(target->group), int(target->priority), FIsLoInWorld(place_holder) ? "" : ", hidden");
+    }
+}
+
+// Everything a character can reach for with circle, again when their number changes: the lists BuildJtTargetList goes through.
+void trace_reachable() {
+    static int known = 0;
+    const int count = count_reachable<TGTOBJA>(g_sw.dlAttachCrv) + count_reachable<TGTOBJB>(g_sw.dlAttachCyl) + count_reachable<TGTOBJB>(g_sw.dlAttachPt) +
+                      count_reachable<TGTOBJC>(g_sw.dlAttachZone) + count_reachable<TGTOBJA>(g_sw.dlPipe) + count_reachable<TGTOBJA>(g_sw.dlCrv) +
+                      count_reachable<TGTOBJB>(g_sw.dlAttachFlat);
+    if (count == known) return;
+    known = count;
+    trace_reachable_list<TGTOBJA>("rope", g_sw.dlAttachCrv);
+    trace_reachable_list<TGTOBJB>("pole", g_sw.dlAttachCyl);
+    trace_reachable_list<TGTOBJB>("point", g_sw.dlAttachPt);
+    trace_reachable_list<TGTOBJC>("zone", g_sw.dlAttachZone);
+    trace_reachable_list<TGTOBJA>("pipe", g_sw.dlPipe);
+    trace_reachable_list<TGTOBJA>("curve", g_sw.dlCrv);
+    trace_reachable_list<TGTOBJB>("flat", g_sw.dlAttachFlat);
+}
+
+// The objects a hit breaks: where they are, the stage each is at and how many it has, again when a stage changes.
+void trace_breakables(unsigned long long read) {
+    static std::map<const void *, int> stages;  // by address: several objects share an object id
+    static LO *breakables[kTaskLimit];
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, CID_STGSWITCH, nullptr, kTaskLimit, breakables);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        const STGSWITCH *breakable = static_cast<STGSWITCH *>(breakables[index]);
+        const auto known = stages.find(breakable);
+        if (known != stages.end() && known->second == breakable->istage) continue;
+        stages[breakable] = breakable->istage;
+        const Point place = place_of(breakables[index]);
+        std::fprintf(stderr, "play: read %llu breakable %d at %.0f %.0f %.0f, stage %d of %d\n", read, breakable->oid, place.x, place.y, place.z,
+                     breakable->istage, breakable->cstage);
+    }
+}
+
+// What circle would take now, the best first.
+void trace_candidates() {
+    for (int index = 0; index < g_sw.ctgt; ++index) {
+        const TGT &candidate = g_sw.atgt[index];
+        float place[4];
+        __builtin_memcpy(place, &candidate.pos, sizeof place);
+        std::fprintf(stderr, "play:   can reach %d at %.0f %.0f %.0f, distance %.0f, priority %d\n", reinterpret_cast<LO *>(candidate.oid)->oid, place[0],
+                     place[1], place[2], candidate.sRank, candidate.iRank);
+    }
+}
+
 // A point of the world inside a volume's shape: its centre, or the first of a grid over its sphere (an L-shaped volume leaves its centre out).
 bool find_inside(VolumeButton *volume, Point &found) {
     constexpr int kSteps = 8;
@@ -152,6 +219,7 @@ void print_character(JT *character) {
 }
 
 constexpr int kSequenceClass = 114;
+constexpr int kPatrolGuardClass = 63;
 constexpr int kArgumentsShown = 5;
 
 // A record of a sequence: its place, its kind (JSGEK in the game's stepguard-jsg/AddJsgContext_file.cpp), then its first arguments.
@@ -190,6 +258,27 @@ void trace_guard_script(unsigned long long read, LO *guard) {
     places[guard] = command;
     if (command == nullptr) std::fprintf(stderr, "play: read %llu guard %d has no script command\n", read, guard->oid);
     else std::fprintf(stderr, "play: read %llu guard %d at script command kind %d object %d\n", read, guard->oid, command->type, command->oid);
+}
+
+// Where a guard on a patrol path is and what it does there (GOALPATROLSTATE in the game's goalpatrol.h), when that has changed.
+void trace_patrol(unsigned long long read, LO *guard) {
+    static std::map<const LO *, std::array<int, 3>> known;
+    const auto *patrol = static_cast<const GOALPATROL *>(FindStepGoal(reinterpret_cast<STEPGUARD *>(guard), GOALCID_AnimB6));
+    if (patrol == nullptr) return;
+    const std::array<int, 3> now{patrol->state, patrol->inodeCur, patrol->inodeTarget};
+    const auto before = known.find(guard);
+    if (before != known.end() && before->second == now && read % kReadsBetweenLines != 0) return;
+    known[guard] = now;
+    const Point place = place_of(guard);
+    std::fprintf(stderr, "play: read %llu guard %d patrols, state %d, node %d to %d of %d, at %.0f %.0f %.0f, %s\n", read, guard->oid, patrol->state,
+                 patrol->inodeCur, patrol->inodeTarget, patrol->ppath == nullptr ? -1 : patrol->ppath->cnode, place.x, place.y, place.z,
+                 FIsLoInWorld(guard) ? "in the world" : "hidden");
+}
+
+void trace_patrols(unsigned long long read) {
+    static LO *guards[kTaskLimit];
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, kPatrolGuardClass, nullptr, kTaskLimit, guards);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) trace_patrol(read, guards[index]);
 }
 
 // The record each thread of a running sequence is at, when it has changed: the game waits there.
@@ -319,6 +408,7 @@ void play_trace(unsigned long long read) {
     PO *player = PpoSwFocusBase(&g_sw);
     if (player == nullptr) return;
     trace_sequences(read, states.empty());
+    trace_patrols(read);
     static LO *tasks[kTaskLimit];
     const int count = CploFindSwObjectsByClass(&g_sw, 5, CID_TASK, nullptr, kTaskLimit, tasks);
     for (int index = 0; index < count && index < kTaskLimit; ++index) {
@@ -338,6 +428,17 @@ void play_trace(unsigned long long read) {
         for (int before = 0; before < task->cprereq; ++before) std::fprintf(stderr, "%s %d", before ? "" : ", after", task->aprereq[before]->oid);
         std::fprintf(stderr, "\n");
     }
+    if (FIsBasicDerivedFrom(player, CID_JT)) {  // each change of what the character does, however short
+        static std::array<int, 4> known{};
+        JT *character = static_cast<JT *>(player);
+        const int jump = static_cast<const JMP *>(character->PvJmp())->state;
+        const std::array<int, 4> now{character->Slot89(), character->field_0x4CC, character->attachKind, jump};
+        if (now != known) {
+            known = now;
+            std::fprintf(stderr, "play: read %llu now, jump %d, ", read, jump);
+            print_character(character);
+        }
+    }
     if (read % kReadsBetweenLines != 0) return;
     const Point place = place_of(player);
     std::fprintf(stderr, "play: read %llu player %d at %.0f %.0f %.0f, job %d, task %d\n", read, player->oid, place.x, place.y, place.z,
@@ -346,6 +447,9 @@ void play_trace(unsigned long long read) {
         std::fprintf(stderr, "play:   character ");
         print_character(static_cast<JT *>(player));
     }
+    trace_breakables(read);
+    trace_reachable();
+    trace_candidates();
     trace_volumes_around(player);
 }
 
