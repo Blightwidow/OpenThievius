@@ -11,9 +11,12 @@
 //   types  otyp picks how many words are read and what is passed (a bool, an int, a float, a vector as a quadword or by address, ...)
 //   0x2000 in the type's high nibble (an object id): the object is looked up later, by a callback queued on the object (DCB)
 
+#include <cstdlib>
 #include <dlfcn.h>
 #include <new>
+#include <set>
 #include <stdio.h>
+#include <utility>
 
 #include "alloc.h"
 #include "bislayout.h"
@@ -79,6 +82,18 @@ extern const TargetMapEntry g_host_target_offsets[];
 // The host size of the annotated member the last translated offset names, 0 when it names none.
 static int g_translatedMemberSize = 0;
 
+// SLY2_TRACE_OPTIONS=1: says once of each offset that no annotation names exactly where it was put. Each is a guess to check against the class.
+static long Guessed(long host, int retail, const void* key, const char* label, const char* how) {
+    static const bool wanted = getenv("SLY2_TRACE_OPTIONS") != nullptr;
+    static std::set<std::pair<const void*, int>> said;
+    if (wanted && said.insert({key, retail}).second) {
+        Dl_info info;
+        const char* name = dladdr(key, &info) && info.dli_sname ? info.dli_sname : "?";
+        fprintf(stderr, "option: offset 0x%x of the %s %s put at 0x%lx, %s\n", retail, label, name, host, how);
+    }
+    return host;
+}
+
 static long TranslateOffset(const ClassOffsets* root, int retail, const void* key, const char* label) {
     g_translatedMemberSize = 0;
     for (const ClassOffsets* cls = root; cls != nullptr; cls = cls->base)
@@ -96,7 +111,7 @@ static long TranslateOffset(const ClassOffsets* root, int retail, const void* ke
             bool blocked = false;
             for (int other = 0; other < cls->count; ++other)
                 blocked = blocked || (cls->entries[other].retail > entry.retail && cls->entries[other].retail <= retail);
-            if (!blocked) return entry.host + (retail - entry.retail);
+            if (!blocked) return Guessed(entry.host + (retail - entry.retail), retail, key, label, "inside a member");
         }
     }
     // Not inside an annotated member: the pad or the unannotated member after one (the headers name the members the decomp read), moved as that member was.
@@ -110,8 +125,7 @@ static long TranslateOffset(const ClassOffsets* root, int retail, const void* ke
             // A pointer is 4 bytes in retail and 8 here: what follows it moves up by the difference.
             const int retailSize = nearest->size == 8 ? 4 : nearest->size;
             const int past = retail - (nearest->retail + retailSize);
-            if (past >= 0) return nearest->host + nearest->size + past;
-            return nearest->host + (retail - nearest->retail);
+            return Guessed(past >= 0 ? nearest->host + nearest->size + past : nearest->host + (retail - nearest->retail), retail, key, label, "after a member");
         }
     }
     static const void* said[64];
@@ -133,7 +147,7 @@ static long TranslateOffset(const ClassOffsets* root, int retail, const void* ke
                 last = &cls->entries[index];
     if (last == nullptr) return retail;
     const int lastRetailSize = last->size == 8 ? 4 : last->size;
-    return (long)last->host + last->size + (retail - (last->retail + lastRetailSize));
+    return Guessed((long)last->host + last->size + (retail - (last->retail + lastRetailSize)), retail, key, label, "far from any member");
 }
 
 extern "C" long sly2_host_option_offset(void* object, int retail) {

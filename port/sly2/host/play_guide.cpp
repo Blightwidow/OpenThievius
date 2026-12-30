@@ -19,6 +19,7 @@
 #include <string>
 #include <map>
 
+struct VOLUME;
 extern "C" {
 extern SW g_sw;
 extern s32 g_clevel;
@@ -26,6 +27,8 @@ PO *PpoSwFocusBase(SW *);
 QW PosLoWorld(LO *);
 QW ConvertAloPos(LO *from, LO *to, QW position);
 s32 IdCurrentLevel(void);
+int FIsLoInWorld(LO *);
+int FVolumeContainsPoint(VOLUME *, QW);
 LEVELID *PdescFromLevelRow(int);
 void RestartAtTaskOid(void *unused, void *level, int oid);
 void RequestTransition(SW *sw, void *level, int spawnId, int spawnParentId, unsigned flags, int blotId);
@@ -91,15 +94,36 @@ void trace_attach_points() {
     }
 }
 
+// A point of the world inside a volume's shape: its centre, or the first of a grid over its sphere (an L-shaped volume leaves its centre out).
+bool find_inside(VolumeButton *volume, Point &found) {
+    constexpr int kSteps = 8;
+    float centre[4];
+    __builtin_memcpy(centre, &volume->centre, sizeof centre);
+    const float radius = __builtin_sqrtf(volume->radiusSquared);
+    for (int step = -1; step < kSteps * kSteps * kSteps; ++step) {
+        float local[4] = {centre[0], centre[1], centre[2], 1.0f};
+        if (step >= 0) {
+            const int place[3] = {step % kSteps, step / kSteps % kSteps, step / kSteps / kSteps};
+            for (int axis = 0; axis < 3; ++axis) local[axis] += radius * ((2 * place[axis] + 1) / float(kSteps) - 1);
+        }
+        QW position;
+        __builtin_memcpy(&position, local, sizeof position);
+        position = ConvertAloPos(volume, nullptr, position);
+        if (!FVolumeContainsPoint(reinterpret_cast<VOLUME *>(volume), position)) continue;
+        __builtin_memcpy(&found, &position, sizeof found);
+        return true;
+    }
+    return false;
+}
+
 void trace_volume_buttons() {
     static LO *buttons[kTaskLimit];
     const int count = CploFindSwObjectsByClass(&g_sw, 5, kVolumeButtonClass, nullptr, kTaskLimit, buttons);
     for (int index = 0; index < count && index < kTaskLimit; ++index) {
-        const VolumeButton *volume = static_cast<VolumeButton *>(buttons[index]);
-        const QW position = ConvertAloPos(buttons[index], nullptr, volume->centre);
-        Point centre;
-        __builtin_memcpy(&centre, &position, sizeof centre);
-        std::fprintf(stderr, "play: volume %d at %.0f %.0f %.0f, radius %.0f", volume->oid, centre.x, centre.y, centre.z,
+        VolumeButton *volume = static_cast<VolumeButton *>(buttons[index]);
+        Point inside;
+        const bool open = find_inside(volume, inside);
+        std::fprintf(stderr, "play: volume %d%s at %.0f %.0f %.0f, radius %.0f", volume->oid, open ? "" : " (no inside found)", inside.x, inside.y, inside.z,
                      __builtin_sqrtf(volume->radiusSquared));
         print_requests(volume->button.ctaskreq, volume->button.ataskreq);
         if (volume->button.pjsg != nullptr) std::fprintf(stderr, ", sequence %d", static_cast<LO *>(volume->button.pjsg)->oid);
@@ -149,6 +173,24 @@ void trace_sequences(unsigned long long read, bool new_level) {
         }
     }
     places.swap(now);
+}
+
+// The volumes whose sphere the player is in: the shape inside it is what counts, and only while the volume is in the world.
+void trace_volumes_around(PO *player) {
+    static LO *buttons[kTaskLimit];
+    const QW place = PosLoWorld(player);
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, kVolumeButtonClass, nullptr, kTaskLimit, buttons);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        VolumeButton *volume = static_cast<VolumeButton *>(buttons[index]);
+        float local[4], centre[4], squared = 0;
+        const QW position = ConvertAloPos(nullptr, volume, place);
+        __builtin_memcpy(local, &position, sizeof local);
+        __builtin_memcpy(centre, &volume->centre, sizeof centre);
+        for (int axis = 0; axis < 3; ++axis) squared += (local[axis] - centre[axis]) * (local[axis] - centre[axis]);
+        if (squared > volume->radiusSquared) continue;
+        std::fprintf(stderr, "play:   volume %d %s, player %s its shape\n", volume->oid, FIsLoInWorld(volume) ? "in the world" : "hidden",
+                     FVolumeContainsPoint(reinterpret_cast<VOLUME *>(volume), place) ? "in" : "out of");
+    }
 }
 
 const char *name_of_state(int state) {
@@ -224,6 +266,7 @@ void play_trace(unsigned long long read) {
     const Point place = place_of(player);
     std::fprintf(stderr, "play: read %llu player %d at %.0f %.0f %.0f, job %d, task %d\n", read, player->oid, place.x, place.y, place.z,
                 g_sw.pjobCurrent ? g_sw.pjobCurrent->oid : -1, g_sw.ptaskCurrent ? g_sw.ptaskCurrent->oid : -1);
+    trace_volumes_around(player);
 }
 
 }  // namespace sly2::host
