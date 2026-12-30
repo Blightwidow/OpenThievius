@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of smartguard-ac/OpenOptionsMenu.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            dest++;
+        }
+=======
+            dest++;
+            if (source->kind == PAUSEKIND_AimNormal)
+                *dest++ = sly2_host_camera_item(); /* host: a row of the port's own after the game's two */
+        }
+>>>>>>> new

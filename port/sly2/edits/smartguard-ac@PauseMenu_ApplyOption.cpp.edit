@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of smartguard-ac/PauseMenu_ApplyOption.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    switch (pitem->kind) {
+=======
+    if (sly2_host_apply_option(pitem)) /* host: a row of the port's own */
+        return;
+    switch (pitem->kind) {
+>>>>>>> new

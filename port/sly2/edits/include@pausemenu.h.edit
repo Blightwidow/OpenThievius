@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/pausemenu.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x1EC */ s32 depthNext; /* -1 when none */
+};
+=======
+    /* 0x1EC */ s32 depthNext; /* -1 when none */
+};
+/* host: the rows the port adds to the Options page (port/sly2/host/options_menu.cpp) */
+extern "C" {
+PAUSEITEM sly2_host_camera_item(void);
+int sly2_host_refresh_option(PAUSEITEM *item); /* 0 for an item of the game's; gives the item the kind that shows the setting */
+int sly2_host_apply_option(PAUSEITEM *item);   /* 0 for an item of the game's; keeps the setting the item shows */
+const char *sly2_host_option_text(int kind);   /* 0 for a kind of the game's */
+}
+>>>>>>> new

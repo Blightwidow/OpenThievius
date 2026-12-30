@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn/UpdateCptn__FP4CPTNP6CPDEFIP3JOYf.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            float x = pjoy->xStickRight;
+=======
+            float x = pjoy->xStickRight * sly2_host_camera_pan_sign(); /* host: the port's own option */
+>>>>>>> new
+<<<<<<< old
+extern "C" void SetEmitterUnpositioned(AMB *pamb, LO *palo);
+=======
+extern "C" float sly2_host_camera_pan_sign(void);
+extern "C" void SetEmitterUnpositioned(AMB *pamb, LO *palo);
+>>>>>>> new

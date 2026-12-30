@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of po-screen/BindTextMenuRow.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    strcpy(pchzDest, PchzStringFromId(&g_sw, ppage->aitem[iitem].kind));
+=======
+    if (const char *own = sly2_host_option_text(ppage->aitem[iitem].kind)) { /* host: a row of the port's own */
+        strcpy(pchzDest, own);
+        return;
+    }
+    strcpy(pchzDest, PchzStringFromId(&g_sw, ppage->aitem[iitem].kind));
+>>>>>>> new

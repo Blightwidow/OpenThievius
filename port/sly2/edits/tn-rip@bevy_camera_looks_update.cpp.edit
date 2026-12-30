@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn-rip/bevy_camera_looks_update.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        float signPan = pjoy->xStickRight > 0.0f ? -1.0f : 1.0f;
+=======
+        float signPan = (pjoy->xStickRight > 0.0f ? -1.0f : 1.0f) * sly2_host_camera_pan_sign(); /* host: the port's own option */
+>>>>>>> new
+<<<<<<< old
+extern "C" float GRandInRange(float, float);
+=======
+extern "C" float GRandInRange(float, float);
+extern "C" float sly2_host_camera_pan_sign(void);
+>>>>>>> new

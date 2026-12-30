@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of smartguard-ac/RefreshOptionItem.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    switch (pitem->kind) {
+    case PAUSEKIND_ScreenPosition:
+=======
+    if (sly2_host_refresh_option(pitem)) /* host: a row of the port's own */
+        return;
+    switch (pitem->kind) {
+    case PAUSEKIND_ScreenPosition:
+>>>>>>> new

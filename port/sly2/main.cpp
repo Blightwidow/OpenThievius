@@ -57,6 +57,7 @@
 #include "platform/audio.h"
 #include "player_input.h"
 #include "renderer/renderer.h"
+#include "settings.h"
 #include "sly2_host_mmio.h"
 #include "sound_mixer.h"
 #include "sound_services.h"
@@ -136,6 +137,7 @@ int main(int argument_count, char **arguments) {
     if (disc) say("globals filled from the disc%s: %lld\n", "", sly2_host_load_disc_data());
     const std::string data_folder = show ? sly2::host::default_data_folder() : "";
     const std::string save_folder = data_folder + "/saves";
+    if (!data_folder.empty()) sly2::host::open_settings(data_folder + "/settings.txt");
     if (!data_folder.empty() && card == nullptr) card = save_folder.c_str();
     if (card && sly2_host_memcard_insert(0, 0, card, 1) != 0) { say("%s is not a memory card: %lld\n", card, 0); return 2; }
     static sly2::host::InputScript script;
