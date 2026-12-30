@@ -31,3 +31,8 @@ extern "C" CRef RefSetArgsFromSplice__FiP4CRefP4OTYPe(int carg, void *aref, void
                 slot = &((void **)apvArg)[*pcArg]; /* an object's address takes a pointer's room (SetGuardRefLists) */
             ref = RefSetArgsFromSplice__FiP4CRefP4OTYPe_2013D8(1, &ppair->ref, &otyp, slot);
 >>>>>>> new
+<<<<<<< old
+        eopid.get.ibGet = index * 4;
+=======
+        eopid.get.ibGet = index * ((otyp & 0x2000) ? (int)sizeof(void *) : 4); /* host: an object's slot is an address wide */
+>>>>>>> new

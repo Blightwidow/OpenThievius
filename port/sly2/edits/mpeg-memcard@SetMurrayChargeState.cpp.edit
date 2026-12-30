@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/SetMurrayChargeState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    MURRAYJUMPVIEW *pview = (MURRAYJUMPVIEW *)pmurray;
+=======
+    /* host: the part itself; what precedes it is wider than the view's padding */
+    MURRAYJUMPVIEW *pview = (MURRAYJUMPVIEW *)((char *)pmurray->part1850 - __builtin_offsetof(MURRAYJUMPVIEW, jumpanim));
+>>>>>>> new
+<<<<<<< old
+        paseg = pview->pasegState3;
+=======
+        paseg = pmurray->pasegChargeState3;
+>>>>>>> new

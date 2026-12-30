@@ -1,3 +1,8 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of rip/FBounceLeaf_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+    effect->oidImpact = record->pinfo->field_0xC;
+=======
+    effect->impactObject = (ALO *)record->pinfo->field_0xC; /* host: the object by then, not its id */
+>>>>>>> new

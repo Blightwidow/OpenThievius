@@ -1,0 +1,29 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bomb-crusher/SortUniquePso.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" s32 func_0013B7A0(s32 arg0, s32 arg1);
+=======
+/* host: the elements are addresses; what matters is that repeats end up side by side */
+static int ComparePso(const void *pvA, const void *pvB)
+{
+    __UINTPTR_TYPE__ a = *(const __UINTPTR_TYPE__ *)pvA, b = *(const __UINTPTR_TYPE__ *)pvB;
+    return a < b ? -1 : a > b;
+}
+>>>>>>> new
+<<<<<<< old
+SortUniquePso(void *unused, int *pcpso, int *apso)
+=======
+SortUniquePso(void *unused, int *pcpso, void **apso)
+>>>>>>> new
+<<<<<<< old
+        qsort(apso, cpso, 4, (int (*)(const void *, const void *))func_0013B7A0);
+        int *ppsoLast = apso;
+        int *ppsoEnd = apso + cpso;
+        for (int *ppsoNext = apso; ppsoNext < ppsoEnd; ppsoNext++) {
+=======
+        qsort(apso, cpso, sizeof(void *), ComparePso);
+        void **ppsoLast = apso;
+        void **ppsoEnd = apso + cpso;
+        for (void **ppsoNext = apso; ppsoNext < ppsoEnd; ppsoNext++) {
+>>>>>>> new

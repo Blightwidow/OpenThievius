@@ -6,3 +6,8 @@ Host edits of step-rwm/ApplyAnimrefMotion.cpp (sly2-decomp, GPL-3.0-or-later).
 =======
 #include "sly2_host_diranim.h" /* DIRANIM at a host's sizes, for diranim.h's */
 >>>>>>> new
+<<<<<<< old
+        scale = VectorHolderFromMemory(*pscale->pvalue);
+=======
+        scale = VectorHolderFromMemory(*(f32 *)((struct ACT *)pscale)->pxf); /* host: the act's transform, past a wider address */
+>>>>>>> new

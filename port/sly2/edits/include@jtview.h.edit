@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/jtview.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x9C8 */ s32 field_0x9C8;            /* func_001424E0 (which sets sidDefault too): the default of field_0x9CC */
+=======
+    /* 0x9C8 */ struct ASEG *field_0x9C8;            /* func_001424E0 (which sets sidDefault too): the default of field_0x9CC */
+>>>>>>> new
+<<<<<<< old
+    /* 0x9CC */ s32 field_0x9CC;            /* func_001424E0 */
+=======
+    /* 0x9CC */ struct ASEG *field_0x9CC;            /* func_001424E0 */
+>>>>>>> new

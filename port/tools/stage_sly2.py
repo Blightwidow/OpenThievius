@@ -1880,7 +1880,7 @@ add_typed_edits({
          "    } __attribute__((aligned(16)));\n", 1),
         (r"s32 imember;", "sptr imember;", 1),
         (r"LO \*ptarget, s32 imember\);", "LO *ptarget, sptr imember);", 1),
-        (r"    u8 unknown_0x504\[0x8\];\n", "    /* 0x504 */ void *ptemplateTargetIndicator; /* JT's name for it */\n    u8 unknown_0x508[0x4];\n", 1),
+        (r"    u8 unknown_0x504\[0x8\];\n", "    /* 0x504 */ void *ptemplateTargetIndicator; /* JT's name for it */\n    /* 0x508 */ struct ASEG *pasegPeekDefault; /* func_001424E0 */\n", 1),
         (r"    /\* 0x440 \*/ u8 carry\[0x30\];[^\n]*\n    /\* 0x470 \*/ struct ASEG \*pasegCarry;[^\n]*\n    u8 unknown_0x474\[0x50\];\n    /\* 0x4C4 \*/ LO \*carryTarget;[^\n]*\n    u8 unknown_0x4C8\[0x28\];\n",
          "    union { /* the carry part, with the two of its words the attachment names */\n"
          "        /* 0x440 */ u8 carry[sizeof(CARRYPART)];\n"

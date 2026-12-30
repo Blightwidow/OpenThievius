@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn-rip/ActivateCpattach.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    g_cm.radFovTarget = source->radFov;
+=======
+    g_cm.radFovTarget = *(f32 *)((char *)source + sly2_host_option_offset(source, 0x1BC)); /* host: where the source's class keeps it */
+>>>>>>> new
+<<<<<<< old
+extern struct CM g_cm;
+=======
+extern struct CM g_cm;
+long sly2_host_option_offset(void *object, int retail); /* option_services.cpp */
+>>>>>>> new

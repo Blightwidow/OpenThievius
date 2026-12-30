@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/guardview.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    /* 0x390 */ s32 field_0x390;
+=======
+    /* 0x390 */ struct LO *field_0x390;
+>>>>>>> new

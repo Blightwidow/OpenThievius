@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of bbmark-blend/CalcBentleyBombTarget.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    int apso;
+=======
+    __INTPTR_TYPE__ apso; /* host: the array's address */
+>>>>>>> new
+<<<<<<< old
+pbentley->poxa, &cpso, &apso);
+=======
+pbentley->poxa, &cpso, (int *)&apso);
+>>>>>>> new

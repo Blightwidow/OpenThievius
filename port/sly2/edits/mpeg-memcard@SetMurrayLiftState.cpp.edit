@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/SetMurrayLiftState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct GADGETSTATE { u8 unknown_0x0[0x1C]; int flag; };
+=======
+struct GADGETSTATE { u8 unknown_0x0[__builtin_offsetof(ALERT, field_0x1C)]; int flag; }; /* host: PalertEnsure's ALERT (guard.h) */
+>>>>>>> new
+<<<<<<< old
+#include "stepguard.h"
+=======
+#include "stepguard.h"
+#include "guard.h"
+>>>>>>> new

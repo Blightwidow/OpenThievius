@@ -16,3 +16,8 @@ Host edits of sprbuf-stepguard/bevy_ui_binoc_recon_202768.cpp (sly2-decomp, GPL-
 =======
         plo->pgrfentry->grf |= bits;
 >>>>>>> new
+<<<<<<< old
+            ((RECONBLOTVIEW *)pbinocrecon->pblotB)->precon = pbinocrecon->precon;
+=======
+            pbinocrecon->pblotB->plo = pbinocrecon->precon; /* host: the object the blot follows (blot.h), past wider addresses */
+>>>>>>> new

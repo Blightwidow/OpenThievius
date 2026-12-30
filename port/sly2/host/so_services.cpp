@@ -1056,3 +1056,11 @@ extern "C" void SetSoProperties(SO *pso, int cprop, const SOPROPERTYHOST *aprop)
         }
     }
 }
+
+// The broad phase brought an object together with itself (UpdateSwPox, which leaves the pair out): said once a run, as nobody knows why yet.
+extern "C" void sly2_host_note_self_pair(int oid, int oneRecord) {
+    static bool said;
+    if (!said)
+        fprintf(stderr, "sly2: object %d would collide with itself (%s record)\n", oid, oneRecord ? "one" : "a second");
+    said = true;
+}

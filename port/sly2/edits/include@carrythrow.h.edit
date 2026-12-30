@@ -1,3 +1,11 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of include/carrythrow.h (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+struct ARCDISPLAY {
+    u8 unknown_0x0[0x154];
+=======
+#include "so.h"
+struct ARCDISPLAY : SO { /* host: a fragile object (InitFragile_file.cpp) at the host's sizes */
+    /* 0x150 */ f32 dtBreak;
+>>>>>>> new

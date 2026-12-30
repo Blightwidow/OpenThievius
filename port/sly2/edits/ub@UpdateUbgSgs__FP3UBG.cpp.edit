@@ -10,3 +10,18 @@ Host edits of ub/UpdateUbgSgs__FP3UBG.cpp (sly2-decomp, GPL-3.0-or-later).
     s32 unknown_0x4[3];
     s32 *pcount;
 >>>>>>> new
+<<<<<<< old
+extern "C" void func_801A0B40(void *p, int state);
+=======
+extern "C" void SetJtZapState(void *p, int state); /* host: retail calls it at 0x801A0B40, the same place in another address window */
+>>>>>>> new
+<<<<<<< old
+        func_801A0B40(pubg, 0);
+=======
+        SetJtZapState(pubg, 0);
+>>>>>>> new
+<<<<<<< old
+        func_801A0B40(pubg, 8);
+=======
+        SetJtZapState(pubg, 8);
+>>>>>>> new

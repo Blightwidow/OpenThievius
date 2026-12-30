@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/UpdateSpawnSlots.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            float seen = *(float *)((char *)actor + 0x84);
+=======
+            float seen = *(float *)actor->globset.unknown_0x4; /* host: when it was last drawn, wherever the globset is */
+>>>>>>> new

@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/GoalNotice_SetState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            GOAL_GUARD(goal)->tCooldown = now + GRandInRange(range->lo, range->hi);
+=======
+            GOAL_GUARD(goal)->tCooldown = now + GRandInRange(((AIMSTATE *)range)->field_0x60, ((AIMSTATE *)range)->field_0x64); /* host: the guard's aim object (guard.h) */
+>>>>>>> new

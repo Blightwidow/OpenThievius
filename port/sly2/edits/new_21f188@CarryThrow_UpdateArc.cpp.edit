@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_21f188/CarryThrow_UpdateArc.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    int papso;
+=======
+    __INTPTR_TYPE__ papso; /* host: the array's address */
+>>>>>>> new
+<<<<<<< old
+pcarry->pso->poxa, &cpso, &papso);
+=======
+pcarry->pso->poxa, &cpso, (int *)&papso);
+>>>>>>> new

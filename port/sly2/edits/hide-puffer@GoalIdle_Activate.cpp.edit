@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hide-puffer/GoalIdle_Activate.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    if (*(int *)((STEPGUARD *)pgoal->pstep)->scratch != 0) {
+=======
+    if (*(void **)((STEPGUARD *)pgoal->pstep)->scratch != 0) {
+>>>>>>> new

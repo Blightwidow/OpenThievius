@@ -7,3 +7,8 @@ HITFX *PhitfxSpawn(int, QW, void *);
 struct HITFXDEF;
 HITFX *PhitfxSpawn(HITFXDEF *, QW, void *);
 >>>>>>> new
+<<<<<<< old
+struct OWNERLINK { u8 unknown_0x0[0x14]; void **ppv; };
+=======
+struct OWNERLINK { u8 unknown_0x0[__builtin_offsetof(LO, prootEntry)]; void **ppv; }; /* host: an LO */
+>>>>>>> new

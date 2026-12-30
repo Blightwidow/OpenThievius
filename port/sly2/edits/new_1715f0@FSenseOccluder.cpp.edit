@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/FSenseOccluder.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct Arg0_175820 { u8 unknown_0x0[0x74]; int field_0x74; };
+=======
+struct Arg0_175820 { u8 unknown_0x0[__builtin_offsetof(AIMSTATE, unknown_0x74)]; int field_0x74; }; /* host: the guard's aim object */
+>>>>>>> new
+<<<<<<< old
+#include "stgswitch.h"
+=======
+#include "stgswitch.h"
+#include "guard.h"
+>>>>>>> new

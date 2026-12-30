@@ -103,7 +103,11 @@ Host edits of include/murray.h (sly2-decomp, GPL-3.0-or-later).
 <<<<<<< old
         u8 part1850[0xB8]; /* reader: InitMurray (7) passes its address to InitJumpAnim */
 =======
-        u8 part1850[0xB8 + 0x40]; /* reader: InitMurray (7) passes its address to InitJumpAnim */
+        u8 part1850[0xB8 + 0x48]; /* reader: InitMurray (7) passes its address to InitJumpAnim */
+        struct {
+            u8 host_pad_pasegChargeJump[8]; /* JUMPANIM (guard.h): its object, which the property list sets (key 0x1BA) */
+            /* 0x1854 */ struct ASEG *pasegChargeJump;
+        };
 >>>>>>> new
 <<<<<<< old
     /* 0x1ACC */ s32 field_0x1ACC; /* PostMurrayLoad (15) */
@@ -114,4 +118,15 @@ Host edits of include/murray.h (sly2-decomp, GPL-3.0-or-later).
     u8 unknown_0x1514[0x8];
 =======
     /* 0x1514 */ struct ASEG *host_apaseg0x1514[2]; /* host: g_asopropertyMurray's, a pointer each */
+>>>>>>> new
+<<<<<<< old
+            /* 0x1900 */ struct JUMPER *jumper; /* UpdateMurrayCharge hands it to FJumperDone and UpdateJumper; SetMurrayChargeState starts it */
+=======
+            /* 0x1900 */ struct JUMPER *jumper; /* UpdateMurrayCharge hands it to FJumperDone and UpdateJumper; SetMurrayChargeState starts it */
+            /* 0x1904 */ struct ASEG *pasegChargeState3; /* SetMurrayChargeState applies it in state 3 (property list) */
+>>>>>>> new
+<<<<<<< old
+    /* 0x1910 */ struct JT *pjtCarryThrowMurray; /* CARRYTHROW::pjtOwner: CarryThrow_Init stores its argument */
+=======
+    /* 0x1910 */ struct JT *pjtCarryThrowMurray __attribute__((aligned(16))); /* host: PvCarry() hands the part out as a CARRYTHROW, which is aligned so; CARRYTHROW::pjtOwner: CarryThrow_Init stores its argument */
 >>>>>>> new

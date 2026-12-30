@@ -1,0 +1,22 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_144b58/GoalGotoPos_Init.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct Object { u8 unknown_0x0[0x34]; float field34; int field38; float field3C; };
+=======
+#include "goals.h" /* host: the goal itself, for a view at the console's offsets (its child's address is there) */
+>>>>>>> new
+<<<<<<< old
+void GoalGotoPos_Init(struct Object *object) {
+=======
+void GoalGotoPos_Init(struct GOALGOTOPOS *object) {
+>>>>>>> new
+<<<<<<< old
+    object->field34 = 40.0f;
+    object->field38 = 1;
+    object->field3C = 1.0f;
+=======
+    object->field_0x34 = 40.0f;
+    object->field_0x38 = 1;
+    object->field_0x3C = 1.0f;
+>>>>>>> new

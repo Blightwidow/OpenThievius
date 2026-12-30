@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_13f888/fun_001424e0.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    s32 field_0x9CC = request;
+=======
+    struct ASEG *field_0x9CC = (struct ASEG *)request; /* host: an animation's address */
+>>>>>>> new

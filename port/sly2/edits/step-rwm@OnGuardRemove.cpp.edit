@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/OnGuardRemove.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    memset(guard->scratch, 0, 0xC);
+=======
+    memset(guard->scratch, 0, sizeof(guard->scratch));
+>>>>>>> new

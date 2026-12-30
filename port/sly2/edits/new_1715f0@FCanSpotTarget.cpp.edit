@@ -6,3 +6,14 @@ struct HITOBJ { u8 unknown_0x0[0x14]; JT **pptarget; };
 =======
 struct HITOBJ { u8 unknown_0x0[__builtin_offsetof(LO, prootEntry)]; JT **pptarget; }; /* host: the object hit, an LO */
 >>>>>>> new
+<<<<<<< old
+    int count, list;
+=======
+    int count;
+    __INTPTR_TYPE__ list; /* host: the array's address */
+>>>>>>> new
+<<<<<<< old
+pnotice->pstep)->poxa, &count, &list);
+=======
+pnotice->pstep)->poxa, &count, (int *)&list);
+>>>>>>> new

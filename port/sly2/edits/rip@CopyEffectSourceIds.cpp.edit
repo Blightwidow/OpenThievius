@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rip/CopyEffectSourceIds.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    effect->oidHitMark = record->pinfo->field_0xC;
+=======
+    effect->hitMarkObject = (ALO *)record->pinfo->field_0xC; /* host: the object by then, not its id */
+>>>>>>> new

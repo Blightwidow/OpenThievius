@@ -81,3 +81,23 @@ extern "C" STREAMAMB **UnqueueStream_1FE150(STREAMAMB **, SNDSYSTEM *, int);
 =======
                             change(psnd->pambStream);
 >>>>>>> new
+<<<<<<< old
+                target->x = curveX->g0 + progress * (curveX->g1 + progress * curveX->g2);
+=======
+                /* host: the definition's strength and its height range, past wider addresses */
+                HITFXDEF *pdef = g_sw.phitfxdef2C7;
+                pdef->strength = curveX->g0 + progress * (curveX->g1 + progress * curveX->g2);
+>>>>>>> new
+<<<<<<< old
+                target->z = z;
+                target->negZ = -z;
+=======
+                pdef->lmHeight.gMax = z;
+                pdef->lmHeight.gMin = -z;
+>>>>>>> new
+<<<<<<< old
+#include "sndplay.h"
+=======
+#include "sndplay.h"
+#include "hitfx.h"
+>>>>>>> new

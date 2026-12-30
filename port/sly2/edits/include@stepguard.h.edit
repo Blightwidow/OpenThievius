@@ -16,3 +16,8 @@ Host edits of include/stepguard.h (sly2-decomp, GPL-3.0-or-later).
 =======
     /* 0xFCC */ __INTPTR_TYPE__ field_0xFCC; /* OnGuardRemove (27) clears it; GoalAnim9E_Activate copies it to its goal when nonzero */
 >>>>>>> new
+<<<<<<< old
+    /* 0x2DC */ u8 scratch[0xC]; /* SetGuardIdleVariant clears it (memset 0xC) */
+=======
+    /* 0x2DC */ u8 scratch[2 * sizeof(void *) + 8] __attribute__((aligned(8))); /* host: FindClosestScriptCmd's record, two addresses and a float */
+>>>>>>> new

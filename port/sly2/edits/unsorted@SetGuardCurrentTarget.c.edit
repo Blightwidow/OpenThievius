@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/SetGuardCurrentTarget.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void SetGuardCurrentTarget(struct STEPGUARDVIEW *guard, s32 value) {
+=======
+void SetGuardCurrentTarget(struct STEPGUARDVIEW *guard, struct LO *value) {
+>>>>>>> new

@@ -14,3 +14,8 @@ struct LETHALVTABLE { char pad[0x2B0]; short delta; short index; int (*FIsGuardW
 =======
         if (((int (*)(void *, void *))sly2_host_retail_table(pview)[2 * 86 + 1])(pview, phit)) {
 >>>>>>> new
+<<<<<<< old
+*(int *)((sptr)phit->psoSource + 0x143C))
+=======
+((MURRAY *)phit->psoSource)->field_0x143C)
+>>>>>>> new

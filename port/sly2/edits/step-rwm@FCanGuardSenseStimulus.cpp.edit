@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of step-rwm/FCanGuardSenseStimulus.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    struct { char frame[4]; int cpso; int apso; } l;
+=======
+    struct { char frame[0x10]; int cpso; __INTPTR_TYPE__ apso; } l; /* host: the allocator's frame and the array's address at their own sizes */
+>>>>>>> new
+<<<<<<< old
+guard->poxa, &l.cpso, &l.apso);
+=======
+guard->poxa, &l.cpso, (int *)&l.apso);
+>>>>>>> new

@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hide-puffer/GoalAlertStand_PosFindStand.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            float scale = pact->scale;
+=======
+            float scale = *(float *)&((ACT1 *)pact)->posTarget; /* host: past wider addresses */
+>>>>>>> new
+<<<<<<< old
+    /* 0x20 */ f32 scale;
+};
+=======
+    /* 0x20 */ f32 scale;
+};
+#include "act.h"
+>>>>>>> new

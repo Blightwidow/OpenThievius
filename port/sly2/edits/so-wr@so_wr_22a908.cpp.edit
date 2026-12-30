@@ -1,0 +1,26 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of so-wr/so_wr_22a908.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "beacon.h"
+=======
+#include "beacon.h"
+#include "job.h"
+
+/* host: what a beacon stands for is a task, and its text the name of the task's job; job.h has both at the host's sizes */
+static inline int StringIdOfBeacon(BEACON *beacon)
+{
+    TASK *ptask = (TASK *)beacon->source;
+    return ptask && ptask->job ? ptask->job->field_0x6C : -1;
+}
+>>>>>>> new
+<<<<<<< old
+        if (textAlpha > 0.0f && beacon->source && beacon->source->text && beacon->source->text->stringId != -1) {
+=======
+        if (textAlpha > 0.0f && StringIdOfBeacon(beacon) != -1) {
+>>>>>>> new
+<<<<<<< old
+            bevy_camera_cm_screen_px_ps2(textPosition, scale, PchzStringFromId(&g_sw, beacon->source->text->stringId), &backColorCopy, &textColorCopy);
+=======
+            bevy_camera_cm_screen_px_ps2(textPosition, scale, PchzStringFromId(&g_sw, StringIdOfBeacon(beacon)), &backColorCopy, &textColorCopy);
+>>>>>>> new

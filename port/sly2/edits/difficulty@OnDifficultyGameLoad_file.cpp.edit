@@ -11,3 +11,8 @@ f32 GetSuck_154D88(DIFFICULTY *);                                      /* extern
 =======
     ChangeSuck__FfP10DIFFICULTY_154D88(difficulty, GetSuck_154D88(difficulty) + fparg0);
 >>>>>>> new
+<<<<<<< old
+    CurveData *curve = crvl->curve;
+=======
+    CurveData *curve = (CurveData *)((DIFFICULTY *)crvl)->pparams; /* host: the member, past wider addresses */
+>>>>>>> new

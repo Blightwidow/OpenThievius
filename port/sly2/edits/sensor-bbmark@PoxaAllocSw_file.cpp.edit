@@ -6,7 +6,7 @@ Host edits of sensor-bbmark/PoxaAllocSw_file.cpp (sly2-decomp, GPL-3.0-or-later)
 /* one entry of an axis list: a record's low or high bound */
 =======
 
-extern "C" int dprintf(int, const char *, ...);
+extern "C" void sly2_host_note_self_pair(int oid, int oneRecord); /* so_services.cpp */
 /* one entry of an axis list: a record's low or high bound */
 >>>>>>> new
 <<<<<<< old
@@ -17,9 +17,7 @@ extern "C" int dprintf(int, const char *, ...);
     if (poxa->owner == poxaOther->owner) {
         /* host: an object paired with itself is left with half a pair when its record goes, and the other half is then looked for in a null
            record, which retail reads as an empty one. Seen in about one run in twenty; what brings the two together is not known. */
-        static int fSaid;
-        if (!fSaid++)
-            dprintf(2, "sly2: object %d would collide with itself (%s record)\n", poxa->owner->oid, poxa == poxaOther ? "one" : "a second");
+        sly2_host_note_self_pair(poxa->owner->oid, poxa == poxaOther);
         return;
     }
     OX *poxFound = poxa->first;

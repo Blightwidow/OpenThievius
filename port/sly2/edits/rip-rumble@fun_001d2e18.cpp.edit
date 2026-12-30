@@ -1,0 +1,12 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rip-rumble/fun_001d2e18.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void AddVehicleGravityAcceleration(VEHICLE *vehicle)
+=======
+/* host: the name the class's table has it under */
+void AddVehicleGravityAcceleration(VEHICLE *vehicle);
+extern "C" void func_001D2E18(VEHICLE *vehicle) { AddVehicleGravityAcceleration(vehicle); }
+
+void AddVehicleGravityAcceleration(VEHICLE *vehicle)
+>>>>>>> new

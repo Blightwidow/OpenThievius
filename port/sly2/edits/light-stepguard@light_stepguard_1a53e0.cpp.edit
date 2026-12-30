@@ -37,3 +37,8 @@ extern "C" MATRIX4 InvertMatrix4AffineByValue(MATRIX4 *);
 =======
         matCur = c1A71B0__ml__FRC7MATRIX4T0(InvertMatrix4AffineByValue(paloTo->PmatWorld()), matCur);
 >>>>>>> new
+<<<<<<< old
+        grfSw = (s32)lo->grfSw;
+=======
+        grfSw = (sptr)lo->pgrfentry; /* host: the flags, or a whole address */
+>>>>>>> new

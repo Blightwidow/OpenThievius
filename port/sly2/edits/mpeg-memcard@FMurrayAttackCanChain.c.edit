@@ -1,0 +1,17 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/FMurrayAttackCanChain.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 FMurrayAttackCanChain(struct MURRAYATTACKVIEW *pmurray) {
+=======
+long sly2_host_option_offset(void *object, int retail); /* host: where the object's class keeps a retail offset (option_services.cpp) */
+#define MURRAY_MEMBER(type, retail) (*(type *)((char *)pmurray + sly2_host_option_offset((void *)pmurray, retail)))
+s32 FMurrayAttackCanChain(struct MURRAYATTACKVIEW *pmurray) {
+>>>>>>> new
+<<<<<<< old
+    if ((pmurray->field_0x190C != 0) || (pmurray->field_0x1810 != -1)) {
+        return pmurray->fCanChain;
+=======
+    if ((MURRAY_MEMBER(void *, 0x190C) != 0) || (MURRAY_MEMBER(s32, 0x1810) != -1)) {
+        return MURRAY_MEMBER(s32, 0x1820);
+>>>>>>> new
