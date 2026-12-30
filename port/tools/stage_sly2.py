@@ -1095,7 +1095,8 @@ def add_typed_edits(edits_by_unit):
 # The lists of the world that link the attachment and curve classes through a member (SW::dlCrv ... dlAttachZone, Sw_Construct) hold retail's item offset,
 # and a retail entry is 8 bytes: a host entry is 16, so the member the entry lives in is a union with a DLE and the offset is the host's.
 TYPED_EDITS["include/pipe.h"] = [
-    (r"/\* 0x1B4 \*/ BYTES8 kept;", "union { BYTES8 kept; struct DLE dle; };", 2),
+    (r"/\* 0x1B4 \*/ BYTES8 kept;", "/* 0x1B4 */ struct DLE dle;", 2),
+    (r"u8 unknown_0x1BC\[0x4\];", "/* 0x1BC */ s32 field_0x1BC;", 2),  # an option of the level sets it: without a name it was put in the link
 ]
 TYPED_EDITS["stream-chkpnt/Sw_Construct.cpp"] = [
     (r"InitDl__FP2DLi\(&this_->dlCrv, 0x1B4\);", "InitDl__FP2DLi(&this_->dlCrv, (int)__builtin_offsetof(CRV13, dle));", 1),
@@ -1119,8 +1120,9 @@ TYPED_EDITS["po-screen/LoadBlotFromBrx.cpp"] = [
 
 # An obstacle sits in two lists through 8-byte members (retail's DLE); a host entry is 16 bytes and would overlap the next field.
 TYPED_EDITS["include/pathzone.h"] = [
-    (r"/\* 0x1D0 \*/ QB link;", "union { QB link; DLE dleLink; };", 1),
-    (r"/\* 0x1E0 \*/ QB state;", "union { QB state; DLE dleState; };", 1),
+    (r"struct QB \{ char b\[8\]; \};", "struct QB { char b[16]; };", 1),  # Obstacle_Clone keeps the links with it: all of a host's
+    (r"/\* 0x1D0 \*/ QB link;", "/* 0x1D0 */ union { QB link; DLE dleLink; };", 1),
+    (r"/\* 0x1E0 \*/ QB state;", "/* 0x1E0 */ union { QB state; DLE dleState; };", 1),
 ]
 
 TYPED_EDITS["screen-font/LoadMovieDictionary.cpp"].append(

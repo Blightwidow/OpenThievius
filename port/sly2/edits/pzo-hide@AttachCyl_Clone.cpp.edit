@@ -1,3 +1,14 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of pzo-hide/AttachCyl_Clone.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+    BYTES8 kept = attach->kept;
+=======
+    DLE kept = attach->dle;  // host: the link is wider than the eight bytes of retail
+>>>>>>> new
+
+<<<<<<< old
+    attach->kept = kept;
+=======
+    attach->dle = kept;
+>>>>>>> new

@@ -1,0 +1,19 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/hbsk.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct HBSK : SO {
+    HBSK_FIELDS
+};
+=======
+/* written out: the staging reads the offsets of the options from these lines, and does not expand the macro */
+struct HBSK : SO {
+    /* 0x150 */ struct MEMBER member;
+    /* 0x174 */ struct DLE dle;
+    /* 0x17C */ s32 hbsks;
+    /* 0x180 */ f32 uFade;
+    u8 unknown_0x184[0x8];
+    /* 0x18C */ s32 fLocked;
+    /* 0x190 */ struct JT *pjt;
+};
+>>>>>>> new

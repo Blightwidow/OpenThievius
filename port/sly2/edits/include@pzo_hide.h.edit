@@ -15,9 +15,9 @@ struct ATTACHCRV {
 #include "crv.h"
 struct ATTACHCRV : CRV {
     u8 unknown_0x180[0x10]; /* as in PIPE and CRV13: BuildJtTargetList takes all three as TGTOBJA */
-    MEMBER member;
-    union { struct BYTES8 kept; struct DLE dle; };
-    s32 field_0x1BC;
+    /* 0x190 */ MEMBER member;
+    /* 0x1B4 */ struct DLE dle;
+    /* 0x1BC */ s32 field_0x1BC;
 };
 #else
 struct ATTACHCRV {
@@ -36,9 +36,9 @@ struct ATTACHCRV {
 #ifdef __cplusplus
 #include "xfm.h"
 struct ATTACHCYL : XFM {
-    MEMBER member;
-    union { struct BYTES8 kept; struct DLE dle; };
-    f32 heightOffset;
+    /* 0xE0 */ MEMBER member;
+    /* 0x104 */ struct DLE dle;
+    /* 0x10C */ f32 heightOffset;
 };
 #else
 >>>>>>> new
@@ -55,9 +55,9 @@ struct ATTACHCYL : XFM {
 /* a flat attachment: an XFM with a MEMBER at +0xE0 */
 #ifdef __cplusplus
 struct ATTACHFLAT : XFM {
-    MEMBER member;
-    union { struct BYTES8 kept; struct DLE dle; };
-    s32 fNoReach;
+    /* 0xE0 */ MEMBER member;
+    /* 0x104 */ struct DLE dle;
+    /* 0x10C */ s32 fNoReach;
 };
 #else
 >>>>>>> new
@@ -77,7 +77,7 @@ struct ATTACHPT {
    AttachPt_OnRemove keep it in g_sw_dlAttachPt) */
 #ifdef __cplusplus
 struct ATTACHPT : XFM {
-    MEMBER member;
+    /* 0xE0 */ MEMBER member;
     union { u8 unknown_0x104[0xC]; /* 0x104 */ struct DLE dle; };
     /* 0x10C */ void *ploGrab;
     /* 0x110 */ f32 field_0x110;
@@ -118,8 +118,8 @@ struct ATTACHZONE : XFM {
     u8 unknown_0xE0[0x50];
     /* 0x110 */ QW field_0x110;
     u8 unknown_0x120[0x10];
-    MEMBER member;
-    union { u8 unknown_0x154[0x8]; struct DLE dle; };
+    /* 0x130 */ MEMBER member;
+    /* 0x154 */ struct DLE dle;
     /* 0x15C */ void *field_0x15C;
 };
 #else

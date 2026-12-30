@@ -1,0 +1,14 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of pipe-steppipe/ClonePipe.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    BYTES8 saved = pipe->kept;
+=======
+    DLE saved = pipe->dle;  // host: the link is wider than the eight bytes of retail
+>>>>>>> new
+
+<<<<<<< old
+    pipe->kept = saved;
+=======
+    pipe->dle = saved;
+>>>>>>> new
