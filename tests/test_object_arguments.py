@@ -36,6 +36,11 @@ class ObjectArgumentsTest(unittest.TestCase):
     def test_words_written_as_text_are_read(self):
         self.assertEqual(object_arguments.table_words('"0 ", 0x2002, "\\012"'), [0x2030, 0x2002, 10])
 
+    def test_table_written_as_a_structure_is_read(self):
+        table = 'extern const struct {\n    char m0[4];\n    unsigned int m1[1];\n} D_002A3AE0 = {\n    "0 ",\n    {0x100c}\n};'
+        changed, _ = widened("    PAIR types = RO_002A3AE0;\n    int first;\n    int second;", **{"data.cpp": table})
+        self.assertIn("    __INTPTR_TYPE__ first;\n    int second;", changed["binding.cpp"])
+
     def test_table_stored_word_by_word_is_read(self):
         changed, _ = widened("    PAIR types;\n    types.v[1] = 0x2002;\n    int first;\n    int second;")
         self.assertIn("    int first;\n    __INTPTR_TYPE__ second;", changed["binding.cpp"])
@@ -56,6 +61,12 @@ class ObjectArgumentsTest(unittest.TestCase):
         definition = "void Attach(BASIC *object, int kind, int parent)\n{\n}\n"
         changed, _ = widened("    int types[2] = {6, 0x2002};\n    int first;\n    int second;", "types", **{"attach.cpp": definition})
         self.assertIn("Attach(BASIC *object, int kind, __INTPTR_TYPE__ parent)", changed["attach.cpp"])
+
+    def test_function_called_with_a_cast_object_is_widened(self):
+        binding = BINDING.replace("Attach(object", "Attach((LO *)object") % ("    int types[2] = {6, 0x2002};\n    int first;\n    int second;", "types")
+        definition = "void Attach(LO *object, int kind, int parent)\n{\n}\n"
+        changed, _ = object_arguments.widen_objects({"binding.cpp": binding, "attach.cpp": definition})
+        self.assertIn("Attach(LO *object, int kind, __INTPTR_TYPE__ parent)", changed["attach.cpp"])
 
 
 if __name__ == "__main__":

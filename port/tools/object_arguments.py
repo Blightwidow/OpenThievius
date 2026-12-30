@@ -13,8 +13,9 @@ import re
 
 READER = re.compile(r"\bRefSetArgsFromSplice\w*\(([^;{}]*)\)\s*;")
 TABLE_SYMBOL = re.compile(r"(?:RO|D)_([0-9A-F]{8})")
-TABLE = re.compile(r'\b(?:RO|D)_([0-9A-F]{8})\s*(?:\[[^\]]*\])?\s*=\s*\{((?:[\s\d,xXa-fA-F]|"(?:\\.|[^"\\])*")*)\};')
+TABLE = re.compile(r'\b(?:RO|D)_([0-9A-F]{8})\s*(?:\[[^\]]*\])?\s*=\s*\{((?:[\s\d,xXa-fA-F{}]|"(?:\\.|[^"\\])*")*)\};')
 TABLE_ITEM = re.compile(r'"((?:\\.|[^"\\])*)"|(?<![\w"])(0[xX][0-9a-fA-F]+|\d+)\b')
+POINTER_CAST = re.compile(r"\(\s*(?:const\s+|struct\s+)*\w+\s*\*+\s*\)")
 NUMBER = re.compile(r"\b(?:0[xX][0-9a-fA-F]+|\d+)\b")
 WORD_TYPES = r"(?:unsigned int|unsigned|int|s32|u32)"
 
@@ -87,7 +88,7 @@ def widen_object_variables(text, tables):
         for name in objects:
             body, widened = re.subn(r"(?m)(^\s*|; )%s(\s+%s\s*(?:=[^;,]*)?;)" % (WORD_TYPES, name), r"\1__INTPTR_TYPE__\2", body)
             count += widened
-        for use in re.finditer(r"\b(\w+)\(([^(){};]*)\)", rest.split("\n}")[0]):
+        for use in re.finditer(r"\b(\w+)\(([^(){};]*)\)", POINTER_CAST.sub("", rest.split("\n}")[0])):
             receivers |= {(use[1], position) for position, value in enumerate(use[2].split(",")) if value.strip() in objects}
         text = text[:start] + body + text[call.start():]
     return text, count, receivers
