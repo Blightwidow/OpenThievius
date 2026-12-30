@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of sdk/fun_00256328.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+=======
+#include "targetholder.h"
+>>>>>>> new
+<<<<<<< old
+struct Inner { u8 unknown_0x0[0x18]; int field18; };
+struct Outer { u8 unknown_0x0[0x20]; int field20; Inner *inner; };
+void MarkSoOxaDirty(int);
+void func_00256328(Outer *outer, int value) {
+    outer->inner->field18 = value;
+    MarkSoOxaDirty(outer->field20);
+=======
+void MarkSoOxaDirty(void *);
+void func_00256328(TARGETHOLDER *outer, int value) {
+    outer->values->field_0x18 = value;
+    MarkSoOxaDirty(outer->owner);
+>>>>>>> new

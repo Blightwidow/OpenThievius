@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_00256318.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+struct PART {
+    u8 unknown_0x0[0x14];
+    s16 field_0x14;
+};
+struct PARTOWNER {
+    u8 unknown_0x0[0x24];
+    struct PART *ppart;
+};
+=======
+#include "targetholder.h"
+>>>>>>> new
+<<<<<<< old
+s16 func_00256318(struct PARTOWNER *owner) {
+    return owner->ppart->field_0x14;
+=======
+s16 func_00256318(TARGETHOLDER *owner) {
+    return owner->values->field_0x14;
+>>>>>>> new

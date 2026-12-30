@@ -1,0 +1,31 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/targetholder.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+typedef struct TARGETVALUES {
+    u8 unknown_0x0[0x8];
+=======
+#include "types.h"
+/* host: the object is the handle PhandleNewAloPart makes (XFREF, so_sm_1f77c0) and the values are the part's own (GEOM: its
+   radius, its damage and its take flags), so both follow the host's layout of those */
+typedef struct TARGETVALUES {
+    void *pxf;
+    void *pso;
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0xC[0x8];
+=======
+    s32 alo;
+    u8 unknown_0x10[0x4];
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x0[0x20];
+=======
+    void *vptr;
+    void *pframe;
+    void *psidebag;
+    void *psubFirst;
+    s32 referenceCount;
+    u8 unknown_0x14[0xC];
+>>>>>>> new
