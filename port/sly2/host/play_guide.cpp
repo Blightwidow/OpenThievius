@@ -421,6 +421,7 @@ void play_trace(unsigned long long read) {
         }
         states[task->oid] = task->state;
         std::fprintf(stderr, "play: read %llu task %d %s, job %d", read, task->oid, name_of_state(task->state), task->job ? task->job->oid : -1);
+        if (task->levelRow != -1) std::fprintf(stderr, ", in level %d", task->levelRow);
         if (task->ploMarker != nullptr) {
             const Point marker = place_of(task->ploMarker);
             std::fprintf(stderr, ", marker %.0f %.0f %.0f", marker.x, marker.y, marker.z);
