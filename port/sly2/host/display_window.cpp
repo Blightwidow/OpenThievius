@@ -12,6 +12,7 @@
 #include <span>
 #include <utility>
 
+#include "gpu_gs.h"
 #include "gs_bridge.h"
 #include "mmio.h"
 #include "platform/window.h"
@@ -32,6 +33,7 @@ struct DisplayWindow::Impl {
     std::vector<std::uint8_t> queued;
     std::vector<std::uint8_t> last;
     bool repeat = false;
+    std::unique_ptr<GpuGs> gpu;  // draws for `software`, whose thread uses it: it goes after it
     std::unique_ptr<GsThread> software;
     std::uint64_t primitives_shown = 0;
     unsigned picture = 0, picture_frame = 0;  // the software GS's picture, as a texture and a frame to copy it from
@@ -50,8 +52,13 @@ struct DisplayWindow::Impl {
     unsigned frame = 0, frame_colour = 0, frame_depth = 0;
     int frame_width = 0, frame_height = 0;
 
-    // The buffer the display registers show.
-    void read_software_picture(Captured& into) const {
+    struct Shown {
+        std::uint32_t block, width;
+        std::uint8_t psm;
+        int x, y, columns, lines;
+    };
+    // The buffer the display registers show; false when they show none.
+    static bool shown_buffer(Shown& shown) {
         constexpr std::uint32_t kPmode = 0x12000000, kSmode2 = 0x12000020, kDispFb1 = 0x12000070, kDisplay1 = 0x12000080, kCircuit = 0x20;
         const auto bits = [](std::uint64_t value, int first, int count) { return static_cast<std::uint32_t>(value >> first & ((std::uint64_t{1} << count) - 1)); };
         const std::uint32_t circuit = (sly2_host_mmio_read64(kPmode) & 2) != 0 ? kCircuit : 0;
@@ -59,12 +66,29 @@ struct DisplayWindow::Impl {
         const int columns = static_cast<int>((bits(display, 32, 12) + 1) / (bits(display, 23, 4) + 1));
         int lines = static_cast<int>((bits(display, 44, 11) + 1) / (bits(display, 27, 2) + 1));
         if ((sly2_host_mmio_read64(kSmode2) & 3) == 3) lines /= 2;  // interlaced, each field the whole buffer
-        if (columns < 16 || columns > 2048 || lines < 16 || lines > 2048) return;
-        into.columns = columns;
-        into.lines = lines;
-        into.pixels.resize(static_cast<std::size_t>(columns) * static_cast<std::size_t>(lines) * 4);
-        software->gs().read_drawn(bits(buffer, 0, 9) * 32, bits(buffer, 9, 6), static_cast<std::uint8_t>(bits(buffer, 15, 5)),
-                                  static_cast<int>(bits(buffer, 32, 11)), static_cast<int>(bits(buffer, 43, 11)), columns, lines, into.pixels.data());
+        if (columns < 16 || columns > 2048 || lines < 16 || lines > 2048) return false;
+        shown = {bits(buffer, 0, 9) * 32, bits(buffer, 9, 6), static_cast<std::uint8_t>(bits(buffer, 15, 5)), static_cast<int>(bits(buffer, 32, 11)),
+                 static_cast<int>(bits(buffer, 43, 11)), columns, lines};
+        return true;
+    }
+
+    void read_software_picture(Captured& into) const {
+        Shown buffer;
+        if (!shown_buffer(buffer)) return;
+        into.columns = buffer.columns;
+        into.lines = buffer.lines;
+        into.pixels.resize(static_cast<std::size_t>(buffer.columns) * static_cast<std::size_t>(buffer.lines) * 4);
+        software->gs().read_drawn(buffer.block, buffer.width, buffer.psm, buffer.x, buffer.y, buffer.columns, buffer.lines, into.pixels.data());
+    }
+
+    // What was drawn until now goes to the graphics card, and then the picture is this buffer.
+    void show_on_card() {
+        Shown buffer;
+        if (!shown_buffer(buffer)) return;
+        software->with([&](SoftwareGs& gs) {
+            gs.draw_queued();
+            gpu->show(gs, buffer.block, buffer.width, buffer.psm, buffer.x, buffer.y, buffer.columns, buffer.lines);
+        });
     }
 
     // The newest picture, over the whole frame.
@@ -73,6 +97,17 @@ struct DisplayWindow::Impl {
         const std::uint64_t primitives = software->gs().primitives();
         draws = vertices = static_cast<std::size_t>(primitives - primitives_shown);
         primitives_shown = primitives;
+        if (gpu) {
+            bool from_outside;
+            {
+                std::lock_guard<std::mutex> lock(captured_mutex);
+                from_outside = captures;
+            }
+            if (!from_outside) show_on_card();
+            gpu->play();
+            gpu->copy_picture(frame, width, height);
+            return;
+        }
         {
             std::lock_guard<std::mutex> lock(captured_mutex);
             if (!captures) read_software_picture(captured);
@@ -162,6 +197,16 @@ std::unique_ptr<DisplayWindow> DisplayWindow::open(const DisplayWindowConfig& co
         openrac::renderer::DirectConfig{config.picture_width, config.picture_height, 0}, openrac::renderer::DirectRenderer::Input::Gif);
     if (!impl.direct->init(state, error)) return nullptr;
     if (config.software) impl.software = std::make_unique<GsThread>();
+    if (config.software && config.scale > 0) {
+        impl.gpu = std::make_unique<GpuGs>();
+        std::string reason;
+        if (impl.gpu->open(openrac::platform::Window::gl_loader(), config.scale, reason)) {
+            impl.software->with([&](SoftwareGs& gs) { gs.set_drawer(impl.gpu.get()); });
+        } else {
+            std::fprintf(stderr, "[warn] the graphics card does not draw, the software GS does: %s\n", reason.c_str());
+            impl.gpu.reset();
+        }
+    }
     return display;
 }
 
@@ -191,8 +236,12 @@ static void dump_packets(const void* data, std::size_t bytes, GsThread* software
 
 void DisplayWindow::capture() {
     if (!m_impl->software) return;
+    {
+        std::lock_guard<std::mutex> lock(m_impl->captured_mutex);
+        m_impl->captures = true;
+    }
+    if (m_impl->gpu) return m_impl->show_on_card();
     std::lock_guard<std::mutex> lock(m_impl->captured_mutex);
-    m_impl->captures = true;
     m_impl->read_software_picture(m_impl->captured);
 }
 

@@ -49,7 +49,8 @@ about -4000 and walked on there in the dark: look for the water or fall volume t
    `DrawRogWindow0/1`, then the texture `DrawMovieBitmapCharacter` uses.
 2. Shadows of characters are solid rectangles on some floors. Large purple, black and grey polygons stand on the left of the rooftop scene.
 3. The cane has no hook in the opening (reference 07).
-4. The picture has retail's 224 lines. It shows 60 frames a second (`random_play.txt`: 59.7 on average), and about 78 with `--fps 240`.
+4. The picture has retail's 224 lines. It is drawn by the graphics card at three times that (`--scale N`; 0 is the
+   software GS) and shows 60 frames a second (`random_play.txt`: 59.6 on average), 113 to 123 with `--fps 240`.
 
 **Next action:** task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), then the fall
 under the street; join the tasks in one script from the first hall to 1689; then the rows 12 and 14 stops; then the picture.
@@ -66,9 +67,15 @@ Sequence kinds are `JSGEK_` in `stepguard-jsg/AddJsgContext_file.cpp`; script co
 nonsense, find the other struct of the same object and compare host offsets.
 
 **Speed:** the build translates the disc's five VU1 programs to C++ (`port/tools/vu1_programs.py`, `vu1_translate.cpp`), given `--disc` or `SLY2_DISC`;
-the interpreter (`host/vu1.cpp`) runs the rest, and all with `SLY2_INTERPRET_VU1`. The software GS is the limit now. It draws in bands on up to eight
+the interpreter (`host/vu1.cpp`) runs the rest, and all with `SLY2_INTERPRET_VU1`. The software GS (`--scale 0`) draws in bands on up to eight
 threads (`common/parallel.cpp`), also sprites that read their own target when they do not read what they drew. `SLY2_TRACE_FRAMES=1` prints the
 frames of each second. The game's clock follows real time, between a frame of 1/60 s (less with `--fps` above 60) and one of 1/30 s.
+
+**Graphics card:** `host/gpu_gs` draws what the software GS's front end (packets, registers, memory, palettes) hands it. Each frame buffer is a texture;
+each 8 KiB page of the memory has an owner, which says whether a texture is read from the memory or from a buffer. Bits masked one by one, sums that
+wrap, the test of the frame's alpha and 16-bit pixels over 32-bit ones are done in the shader. On recorded packets, over 99% of the pixels are within 8 of
+the software GS at its resolution. When a picture looks wrong, compare with `--scale 0`, and look for `[warn] GPU GS`: it names what is not done.
+`SLY2_TRACE_GPU=1` lists what each frame's draws are; `SLY2_NO_TEXTURE_BARRIER=1` takes the way of cards without that extension.
 
 **Interlacing:** staging draws every frame for the same field (`stage_sly2.py`); retail's half-line steps made the picture jump at 60 frames.
 

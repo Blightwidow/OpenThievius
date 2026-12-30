@@ -15,6 +15,7 @@
 // the keys), beside the script if there is one.
 // --fps is how many frames a second the game may show at most, 30 to 1000 (retail's 60 when it is left out): the game waits for them as
 // for the television's, and its clock follows the time that passes.
+// --scale draws at so many times the console's resolution (3; host/gpu_gs.h); 0 is the software GS (host/software_gs.h), the reference.
 // SLY2_INTERPRET_VU1 leaves the translated VU1 programs (tools/vu1_programs.py) out.
 // SLY2_TRACE_FRAMES prints how many frames were shown in each second.
 // tools/build_sly2.py builds this file with every staged unit of sly2-decomp (it puts the double-buffer data aliases of
@@ -99,6 +100,7 @@ int main(int argument_count, char **arguments) {
     bool show = getenv("SLY2_SHOW") != nullptr;
     long long seconds = 0;
     long long frames_a_second = 60;
+    long long scale = 3;
     bool threads = false;
     const char *calls = nullptr;
     const char *card = getenv("SLY2_CARD");
@@ -116,7 +118,8 @@ int main(int argument_count, char **arguments) {
         else if (!strcmp(arguments[index], "--input") && index + 1 < argument_count) input = arguments[++index];
         else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
         else if (!strcmp(arguments[index], "--fps") && index + 1 < argument_count && atoll(arguments[index + 1]) >= 30 && atoll(arguments[index + 1]) <= 1000) frames_a_second = atoll(arguments[++index]);
-        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--screenshots DIRECTORY] [--threads] [--calls FILE] [--fps 30-1000]%s%lld\n", "", 0); return 2; }
+        else if (!strcmp(arguments[index], "--scale") && index + 1 < argument_count && atoll(arguments[index + 1]) >= 0 && atoll(arguments[index + 1]) <= 8) scale = atoll(arguments[++index]);
+        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--screenshots DIRECTORY] [--threads] [--calls FILE] [--fps 30-1000] [--scale 0-8]%s%lld\n", "", 0); return 2; }
     }
     if (getenv("SLY2_INTERPRET_VU1") == nullptr) sly2::host::use_translated_vu1_programs();
     sly2_host_mmio_reset();
@@ -172,7 +175,8 @@ int main(int argument_count, char **arguments) {
     config.hidden = !show;
     config.vsync = false;
     config.picture_width = 512;
-    config.software = getenv("SLY2_DIRECT_RENDERER") == nullptr;  // set it to compare with the GPU renderer
+    config.software = true;
+    config.scale = static_cast<int>(scale);
     auto window = sly2::host::DisplayWindow::open(config, error);
     if (!window) { say("no window: %s%lld\n", error.c_str(), 0); return 3; }
     window->connect();

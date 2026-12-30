@@ -24,35 +24,11 @@ namespace sly2::host {
 
 inline constexpr std::size_t kGsMemoryBytes = 4 * 1024 * 1024;
 
+class GsDrawer;
+
 class SoftwareGs {
 public:
-    SoftwareGs();
-
-    // GIF tags and their data, in whole quadwords; a tag's data may go on in the next call.
-    void gif(const void* data, std::size_t bytes);
-    // One register write, as an A+D pair carries it.
-    void write_register(std::uint8_t address, std::uint64_t value);
-
-    // Primitives are gathered to be drawn together: this draws the ones gathered so far (read() and peek() do it themselves).
-    void draw_queued() { flush(); }
-
-    // A rectangle of a buffer (its base in 256-byte blocks, its width in 64 pixels) as RGBA bytes, top row first, alpha 255.
-    void read(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y, int width, int height, std::uint8_t* rgba);
-    // A pixel as the memory holds it, for tests: its raw bits in the format's size.
-    std::uint32_t peek(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y);
-
-    // The whole local memory, as it is once the gathered primitives are drawn.
-    std::uint8_t* memory() {
-        flush();
-        return memory_.get();
-    }
-
-    // The same without drawing what is gathered: for a buffer that nothing gathered draws into, from any thread.
-    void read_drawn(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y, int width, int height, std::uint8_t* rgba) const;
-
-    std::uint64_t primitives() const { return primitives_.load(std::memory_order_relaxed); }  // drawn since the start; from any thread
-
-private:
+    using Palette = std::array<std::uint32_t, 256>;
     struct Vertex {
         std::int32_t x = 0, y = 0;  // 12.4, from the drawing offset on
         std::uint32_t z = 0;
@@ -94,6 +70,43 @@ private:
         int first_line, last_line;
         Vertex vertices[3];
     };
+
+    SoftwareGs();
+
+    // From now on `drawer` draws the primitives, and the memory holds only what is transferred into it.
+    void set_drawer(GsDrawer* drawer) { drawer_ = drawer; }
+
+    // Four bytes of the memory, by their number, without drawing what is gathered.
+    std::uint32_t word(std::uint32_t index) const;
+
+    // A level of a state's texture as RGBA, line after line.
+    void read_texture(const State& state, const Palette& palette, int level, std::uint32_t* colours) const;
+
+    // GIF tags and their data, in whole quadwords; a tag's data may go on in the next call.
+    void gif(const void* data, std::size_t bytes);
+    // One register write, as an A+D pair carries it.
+    void write_register(std::uint8_t address, std::uint64_t value);
+
+    // Primitives are gathered to be drawn together: this draws the ones gathered so far (read() and peek() do it themselves).
+    void draw_queued() { flush(); }
+
+    // A rectangle of a buffer (its base in 256-byte blocks, its width in 64 pixels) as RGBA bytes, top row first, alpha 255.
+    void read(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y, int width, int height, std::uint8_t* rgba);
+    // A pixel as the memory holds it, for tests: its raw bits in the format's size.
+    std::uint32_t peek(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y);
+
+    // The whole local memory, as it is once the gathered primitives are drawn.
+    std::uint8_t* memory() {
+        flush();
+        return memory_.get();
+    }
+
+    // The same without drawing what is gathered: for a buffer that nothing gathered draws into, from any thread.
+    void read_drawn(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y, int width, int height, std::uint8_t* rgba) const;
+
+    std::uint64_t primitives() const { return primitives_.load(std::memory_order_relaxed); }  // drawn since the start; from any thread
+
+private:
     struct Source {
         std::uint8_t rgba[4];
         std::uint8_t fog;
@@ -116,6 +129,7 @@ private:
     void transfer_data(const std::uint8_t* data, std::size_t bytes);
     void write_upload();
     void move_local();
+    void tell_written(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, std::size_t left, std::size_t top, std::size_t width, std::size_t height);
 
     void flush();
     bool separate_texture(int first_line, int last_line);
@@ -159,11 +173,33 @@ private:
     bool state_dirty_ = true, palette_dirty_ = true, state_visible_ = false;
     std::uint64_t palette_key_ = ~std::uint64_t{0};
     std::vector<State> states_;
-    std::vector<std::array<std::uint32_t, 256>> palettes_;
+    std::vector<Palette> palettes_;
     std::vector<Primitive> primitives_queue_;
     int queued_lines_ = 0;  // the lines of the buffers they reach
     bool serial_ = false;  // the batch may read what it draws, so it has one state only
     std::atomic<std::uint64_t> primitives_{0};
+    GsDrawer* drawer_ = nullptr;
+};
+
+// The 8 KiB pages of the memory a buffer's lines are in.
+struct GsPages {
+    std::uint32_t first, count;
+};
+GsPages gs_pages(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int first_line, int last_line);
+// Those of one line's pixels from `first` to `last`.
+GsPages gs_line_pages(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int line, int first, int last);
+// The number of a pixel in the memory, counted in pixels of the format's size.
+std::uint32_t gs_pixel_index(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int x, int y);
+
+// Draws in the software GS's place (gpu_gs.h).
+class GsDrawer {
+public:
+    virtual ~GsDrawer() = default;
+    // Primitives in their order; each names its state, and a state its palette.
+    virtual void draw(const SoftwareGs& gs, const std::vector<SoftwareGs::State>& states, const std::vector<SoftwareGs::Palette>& palettes,
+                      const std::vector<SoftwareGs::Primitive>& primitives) = 0;
+    // A transfer wrote to these pages.
+    virtual void written(GsPages pages) = 0;
 };
 
 }  // namespace sly2::host

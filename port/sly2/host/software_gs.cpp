@@ -172,6 +172,22 @@ void warn_once(bool& told, const char* what) {
 
 }  // namespace
 
+GsPages gs_pages(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int first_line, int last_line) {
+    const Range range = buffer_range(psm, block, buffer_width, last_line + 1, first_line);
+    const std::uint32_t first = range.first / 32;
+    return {first, (range.first + range.count + 31) / 32 - first};
+}
+
+GsPages gs_line_pages(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int line, int first, int last) {
+    const std::uint32_t row = buffer_range(psm, block, buffer_width, line + 1, line).first, bits = static_cast<std::uint32_t>(layout_of(psm).width_bits);
+    const std::uint32_t begin = row + (static_cast<std::uint32_t>(first) >> bits) * 32, end = row + ((static_cast<std::uint32_t>(last) >> bits) + 1) * 32;
+    return {begin / 32, (end + 31) / 32 - begin / 32};
+}
+
+std::uint32_t gs_pixel_index(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int x, int y) {
+    return pixel_index(layout_of(psm), block, buffer_width, x, y);
+}
+
 SoftwareGs::SoftwareGs() : memory_(new std::uint8_t[kGsMemoryBytes]()) {
     primitives_queue_.reserve(kLongestQueue);
     prmode_ = 0;
@@ -456,6 +472,7 @@ void SoftwareGs::write_upload() {
     const std::uint8_t psm = static_cast<std::uint8_t>(field(bitbltbuf_, 56, 6));
     const std::size_t left = field(trxpos_, 32, 11), top = field(trxpos_, 48, 11), width = field(trxreg_, 0, 12), height = field(trxreg_, 32, 12);
     const std::size_t bits = raster_bits(psm), arrived = std::min(upload_.size() * 8 / bits, width * height);
+    if (drawer_ != nullptr && arrived > upload_pixels_) tell_written(psm, block, buffer_width, left, top + upload_pixels_ / width, width, (arrived - 1) / width - upload_pixels_ / width + 1);
     for (; upload_pixels_ < arrived; ++upload_pixels_) {
         const std::size_t position = upload_pixels_ * bits / 4;  // in nibbles
         const std::uint8_t* from = &upload_[position / 2];
@@ -466,6 +483,13 @@ void SoftwareGs::write_upload() {
     }
 }
 
+void SoftwareGs::tell_written(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, std::size_t left, std::size_t top, std::size_t width, std::size_t height) {
+    if (width == 0 || height == 0) return;
+    const std::size_t page_lines = std::size_t{1} << layout_of(psm).height_bits;
+    for (std::size_t line = top; line < top + height; line = (line / page_lines + 1) * page_lines)
+        drawer_->written(gs_line_pages(psm, block, buffer_width, static_cast<int>(line), static_cast<int>(left), static_cast<int>(left + width - 1)));
+}
+
 void SoftwareGs::move_local() {
     flush();
     const std::uint32_t from_block = field(bitbltbuf_, 0, 14), from_width = field(bitbltbuf_, 16, 6), to_block = field(bitbltbuf_, 32, 14),
@@ -473,6 +497,7 @@ void SoftwareGs::move_local() {
     const std::uint8_t from_psm = static_cast<std::uint8_t>(field(bitbltbuf_, 24, 6)), to_psm = static_cast<std::uint8_t>(field(bitbltbuf_, 56, 6));
     const int from_x = field(trxpos_, 0, 11), from_y = field(trxpos_, 16, 11), to_x = field(trxpos_, 32, 11), to_y = field(trxpos_, 48, 11),
               direction = field(trxpos_, 59, 2), width = field(trxreg_, 0, 12), height = field(trxreg_, 32, 12);
+    if (drawer_ != nullptr) tell_written(to_psm, to_block, to_width, static_cast<std::size_t>(to_x), static_cast<std::size_t>(to_y), static_cast<std::size_t>(width), static_cast<std::size_t>(height));
     for (int line = 0; line < height; ++line) {
         const int y = (direction & 1) != 0 ? height - 1 - line : line;
         for (int column = 0; column < width; ++column) {
@@ -705,6 +730,11 @@ void SoftwareGs::emit(const Vertex& first, const Vertex& second, const Vertex& t
 // ---- drawing
 
 void SoftwareGs::flush() {
+    if (drawer_ != nullptr && !primitives_queue_.empty()) {
+        drawer_->draw(*this, states_, palettes_, primitives_queue_);
+        primitives_queue_.clear();
+        queued_lines_ = 0;
+    }
     if (!primitives_queue_.empty()) {
         int first = INT32_MAX, last = 0;
         for (const Primitive& primitive : primitives_queue_) {
@@ -733,6 +763,31 @@ void SoftwareGs::flush() {
 }
 
 // ---- textures
+
+std::uint32_t SoftwareGs::word(std::uint32_t index) const {
+    std::uint32_t value;
+    std::memcpy(&value, &memory_[std::size_t{index} * 4], 4);
+    return value;
+}
+
+void SoftwareGs::read_texture(const State& state, const Palette& palette, int level, std::uint32_t* colours) const {
+    const int width = std::max(1 << state.width_bits >> level, 1), height = std::max(1 << state.height_bits >> level, 1);
+    const std::uint8_t psm = state.texture_psm;
+    for (int y = 0; y < height; ++y) {
+        const Line line(layout_of(psm), state.level_block[level], state.level_width[level], y);
+        for (int x = 0; x < width; ++x, ++colours) {
+            if (psm == gs::kPsmt8) {
+                *colours = palette[memory_[line[x]]];
+            } else if (psm == gs::kPsmt4) {
+                const std::uint32_t at = line[x];
+                *colours = palette[memory_[at >> 1] >> ((at & 1) * 4) & 15];
+            } else {
+                const std::uint32_t raw = get(psm, state.level_block[level], state.level_width[level], x, y);
+                *colours = indexed(psm) ? palette[raw] : texture_colour(psm, raw, state.alpha_zero, state.alpha_one, state.black_transparent);
+            }
+        }
+    }
+}
 
 int SoftwareGs::wrapped(int at, int bits, int level, std::uint8_t mode, int low, int high) {
     const int size = std::max(1 << bits >> level, 1);
