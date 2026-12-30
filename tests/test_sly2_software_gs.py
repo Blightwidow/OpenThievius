@@ -129,6 +129,16 @@ int main(int, char **argv) {
         gs.gif(&packet[4], 16);
         Vertex(0, 0), Vertex(1, 1);
         Show(0, 0);
+    } else if (!strcmp(scenario, "first colour")) {  // the colour comes before the tag's coordinates, whose Q is 0
+        std::vector<uint32_t> pixels(64);
+        for (uint32_t index = 0; index < 64; index++) pixels[index] = 0x80000000 | index;
+        Upload(kTexture, 0, 8, 8, pixels);
+        gs.write_register(TEX0, uint64_t(kTexture) | 1ull << 14 | 3ull << 26 | 3ull << 30 | 1ull << 34 | 1ull << 35);
+        constexpr uint64_t kOne = 0x3F800000, kSize = 8 * 16;
+        const uint64_t packet[] = {1ull | 1ull << 15 | 1ull << 46 | uint64_t(4 | 1 << 4) << 47 | 9ull << 60, 0x525252521, 0x80ull | 0x80ull << 32, 0x80ull | 0x80ull << 32,
+                                   0, 0, 0, 0, kOne, 0, kSize, 0, kOne << 32, 0, kSize << 32, 0, kOne | kOne << 32, 0, kSize | kSize << 32, 0};
+        gs.gif(packet, sizeof(packet)), gs.gif(packet, sizeof(packet));  // the second one follows a tag that left a Q of 0
+        Show(0, 0), Show(6, 0), Show(1, 6);
     }
 }
 """
@@ -195,6 +205,9 @@ class SoftwareGsTest(unittest.TestCase):
 
     def test_a_packet_may_come_in_pieces(self):
         self.assertEqual(self.output("split packet"), ["00000077"])
+
+    def test_a_colour_before_the_first_coordinates_has_a_q_of_one(self):
+        self.assertEqual(self.output("first colour"), ["80000000", "80000006", "80000031"])
 
 
 if __name__ == "__main__":

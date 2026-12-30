@@ -6,6 +6,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <span>
@@ -144,9 +145,26 @@ std::unique_ptr<DisplayWindow> DisplayWindow::open(const DisplayWindowConfig& co
 }
 
 // SLY2_DUMP_PACKETS=FILE in the environment: every packet of the run, one after another, to draw again or to read a frame's raw registers
-// (some 20 MB for each second of play).
-static void dump_packets(const void* data, std::size_t bytes) {
-    static std::FILE* file = std::getenv("SLY2_DUMP_PACKETS") != nullptr ? std::fopen(std::getenv("SLY2_DUMP_PACKETS"), "wb") : nullptr;
+// (some 20 MB for each second of play). With SLY2_DUMP_AFTER=SECONDS the packets start that long after the first one, and FILE.memory
+// holds the software GS's local memory at that moment: the textures and palettes that packets of before have left there.
+static void dump_packets(const void* data, std::size_t bytes, GsThread* software) {
+    static const char* path = std::getenv("SLY2_DUMP_PACKETS");
+    if (path == nullptr) return;
+    static const auto start = std::chrono::steady_clock::now();
+    static const double after = std::getenv("SLY2_DUMP_AFTER") != nullptr ? std::atof(std::getenv("SLY2_DUMP_AFTER")) : 0;
+    if (std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() < after) return;
+    static std::FILE* file = [&] {
+        if (after > 0 && software != nullptr) {
+            software->finish();
+            software->with([](SoftwareGs& gs) {
+                std::FILE* memory = std::fopen((std::string(path) + ".memory").c_str(), "wb");
+                if (memory == nullptr) return;
+                std::fwrite(gs.memory(), 1, kGsMemoryBytes, memory);
+                std::fclose(memory);
+            });
+        }
+        return std::fopen(path, "wb");
+    }();
     if (file != nullptr) std::fwrite(data, 1, bytes, file);
 }
 
@@ -155,7 +173,7 @@ void DisplayWindow::connect() {
         [](void* context, const void* data, size_t bytes, const char*) {
             auto* impl = static_cast<Impl*>(context);
             const auto* begin = static_cast<const std::uint8_t*>(data);
-            dump_packets(data, bytes);
+            dump_packets(data, bytes, impl->software.get());
             if (impl->software) return impl->software->gif(data, bytes);
             std::lock_guard<std::mutex> lock(impl->mutex);
             impl->queued.insert(impl->queued.end(), begin, begin + bytes);

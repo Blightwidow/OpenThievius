@@ -233,6 +233,7 @@ void SoftwareGs::gif(const void* data, std::size_t bytes) {
         if (tag_left_ == 0) {
             tag_ = gs::GifTag::decode(words[0], words[1]);
             tag_register_ = 0;
+            packed_q_ = 1;  // a colour before the tag's first ST takes this Q, whatever the last tag's was
             if (tag_.pre && tag_.flg == gs::GifTag::kPacked && tag_.nloop != 0) write_register(gs::kPrim, tag_.prim);
             const std::uint32_t registers = tag_.nloop * tag_.nreg;
             tag_left_ = tag_.flg == gs::GifTag::kPacked ? registers : tag_.flg == gs::GifTag::kReglist ? (registers + 1) / 2 : tag_.nloop;

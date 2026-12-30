@@ -146,6 +146,7 @@ bool GifInterpreter::gif(std::span<const std::uint8_t> input) {
         const gs::GifTag tag = gs::GifTag::decode(read64(packet, at), read64(packet, at + 8));
         const std::size_t tag_at = at;
         at += 16;
+        m_packed_q = 1.0f;  // a colour before the tag's first ST takes this Q, whatever the last tag's was
         switch (tag.flg) {
             case gs::GifTag::kPacked: {
                 const std::size_t size = std::size_t{tag.nloop} * tag.nreg * 16;

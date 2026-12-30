@@ -40,6 +40,12 @@ public:
     // A pixel as the memory holds it, for tests: its raw bits in the format's size.
     std::uint32_t peek(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y);
 
+    // The whole local memory, as it is once the gathered primitives are drawn.
+    std::uint8_t* memory() {
+        flush();
+        return memory_.get();
+    }
+
     std::uint64_t primitives() const { return primitives_; }  // drawn since the start
 
 private:
@@ -124,7 +130,7 @@ private:
     std::uint32_t cbp0_ = 0xFFFFFFFF, cbp1_ = 0xFFFFFFFF;
 
     Vertex current_;
-    float packed_q_ = 1;
+    float packed_q_ = 1;  // the Q of the tag's last packed ST: the next packed RGBAQ takes it
     Vertex queue_[3];
     int queued_ = 0;
 
