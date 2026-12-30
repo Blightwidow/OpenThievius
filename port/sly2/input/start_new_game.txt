@@ -1,0 +1,13 @@
+# Starts a new game without a memory card: past the "no memory card" prompt (square), then START on the title screen, which shows after some
+# 1800 reads of the controller. Presses before it or during the conversation that follows do nothing.
+100 4 square
+130 4 square
+160 4 square
+200 4 square
+240 4 square
+1900 4 start
+2000 4 start
+2100 4 start
+2200 4 start
+2300 4 start
+2400 4 start
