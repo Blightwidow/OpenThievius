@@ -11,7 +11,8 @@
 // frame that drew anything (a binary PPM) each second (the program may die of a crash, which skips the end).
 // --screenshots keeps such a picture of every second, DIRECTORY/NNNN.ppm (the directory exists), to follow a scene in one run.
 // --card (or SLY2_CARD) puts a memory card in the first slot, kept in that directory; --input (or SLY2_INPUT) holds the controller as
-// a script says (host/input_script.h).
+// a script says (host/input_script.h). With a visible window the keyboard and the gamepads play the game (host/player_input.h has
+// the keys), beside the script if there is one.
 // tools/build_sly2.py builds this file with every staged unit of sly2-decomp (it puts the double-buffer data aliases of
 // tests/sly2_window_build.py in front of it). The game defines printf, so this file writes its own messages with write.
 #include <stdint.h>
@@ -46,6 +47,7 @@
 #include "openrac/native_gs.h"
 #include "pad_source.h"
 #include "platform/audio.h"
+#include "player_input.h"
 #include "renderer/renderer.h"
 #include "sly2_host_mmio.h"
 #include "sound_mixer.h"
@@ -117,18 +119,25 @@ int main(int argument_count, char **arguments) {
     if (disc) say("globals filled from the disc%s: %lld\n", "", sly2_host_load_disc_data());
     if (card && sly2_host_memcard_insert(0, 0, card, 1) != 0) { say("%s is not a memory card: %lld\n", card, 0); return 2; }
     static sly2::host::InputScript script;
-    if (input) {
+    static sly2::host::PlayerInput player;
+    static const bool has_script = input != nullptr;
+    static const bool has_player = show;
+    if (has_script) {
         std::string reason;
         if (!script.load(input, reason)) { say("the input script: %s%lld\n", reason.c_str(), 0); return 2; }
         script.set_action(sly2::host::play_change);
         script.set_task_opened(sly2::host::play_task_opened);
+    }
+    if (has_script || has_player) {
         sly2::host::use_platform_pad([](int port, int slot) {
             static uint64_t reads = 0;  // the game reads the controller on one thread
             static const bool trace = getenv("SLY2_TRACE_PLAY") != nullptr;
             if (port != 0 || slot != 0) return openrac::platform::Pad{};
             if (trace) sly2::host::play_trace(reads);
-            return script.pad(reads++, sly2::host::play_situation());
-        }, {});
+            if (!has_script) return player.pad();
+            const openrac::platform::Pad scripted = script.pad(reads++, sly2::host::play_situation());
+            return has_player ? sly2::host::both_pads(scripted, player.pad()) : scripted;
+        }, [](int, int, bool small_motor, uint8_t large_motor) { player.set_rumble(small_motor, large_motor); });
     }
     static sly2::host::SoundMixer mixer([](uint32_t first, uint32_t count, void *buffer) {
         return sly2_host_cd_read_sectors(first, count, buffer) != 0;
@@ -158,6 +167,8 @@ int main(int argument_count, char **arguments) {
     auto window = sly2::host::DisplayWindow::open(config, error);
     if (!window) { say("no window: %s%lld\n", error.c_str(), 0); return 3; }
     window->connect();
+    if (has_player && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) say("no gamepads: %s%lld\n", SDL_GetError(), 0);
+    if (has_player) window->raise();
     sly2::host::DisplayDriver driver([&](const std::function<void()> &after_draw) {
         window->present([&] {
             sly2_host_call_trace_frame();
@@ -183,8 +194,12 @@ int main(int argument_count, char **arguments) {
         driver.pump(std::chrono::milliseconds(50));
         // Without this the window never appears, and SIGINT and SIGTERM (which SDL turns into this event) do nothing.
         bool quit = false;
-        for (SDL_Event event; SDL_PollEvent(&event);) quit |= event.type == SDL_EVENT_QUIT;
+        for (SDL_Event event; SDL_PollEvent(&event);) {
+            quit |= event.type == SDL_EVENT_QUIT;
+            if (has_player) player.handle_event(event, SDL_GetTicks());
+        }
         if (quit) break;
+        if (has_player) player.update(SDL_GetTicks());
         if ((screenshot || screenshots) && std::chrono::steady_clock::now() - last_written > std::chrono::seconds(1)) {
             if (screenshot) write_screenshot(screenshot);
             if (screenshots) {
