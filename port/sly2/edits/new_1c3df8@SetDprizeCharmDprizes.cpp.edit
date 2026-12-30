@@ -22,3 +22,15 @@ RIP *CreateEffect(SW *, int, RIPG *);
 =======
             ((void (*)(void *, QW, float, int))sly2_host_retail_table(prip)[2 * 1 + 1])(prip, pos, 1.0f, 0);
 >>>>>>> new
+<<<<<<< old
+            prip->pdprize = pcharm;
+=======
+            prip->palo = (struct ALO *)pcharm;
+>>>>>>> new
+<<<<<<< old
+            prip->rowObject[0] = pmat->row[0];
+            prip->rowObject[1] = pmat->row[1];
+            prip->rowObject[2] = pmat->row[2];
+=======
+            __builtin_memcpy(&prip->rotation, pmat, sizeof prip->rotation);
+>>>>>>> new

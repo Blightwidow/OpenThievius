@@ -1,0 +1,39 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of mpeg-memcard/FAbsorbStgSwitchWkr.cpp (sly2-decomp, GPL-3.0-or-later).
+The unit's own view of the hit keeps retail's offsets: read the shared WKR, whose pointers widen on a host.
+
+<<<<<<< old
+#include "stgswitch.h"
+=======
+#include "stgswitch.h"
+#include "wkr.h"
+>>>>>>> new
+<<<<<<< old
+extern "C" int FAbsorbStgSwitchWkr(STGSWITCH *pstg, CONTACT *pcontact)
+=======
+extern "C" int FAbsorbStgSwitchWkr(STGSWITCH *pstg, WKR *pcontact)
+>>>>>>> new
+<<<<<<< old
+    if (pcontact->grfHigh == 0)
+        return 0;
+    if ((pcontact->grf & 0xC00000000UL) != 0x800000000UL)
+        return 1;
+    if (pstg->cclass != 0 && pcontact->toucher != pstg) {
+=======
+    if (pcontact->flags == 0)
+        return 0;
+    if ((pcontact->flags & 0xC) != 0x8)
+        return 1;
+    LO *ploSource = (LO *)pcontact->psoSource;
+    if (pstg->cclass != 0 && ploSource != pstg) {
+>>>>>>> new
+<<<<<<< old
+            if (FIsBasicDerivedFrom(pcontact->toucher, pstg->aclass[icls].cid))
+=======
+            if (FIsBasicDerivedFrom(ploSource, pstg->aclass[icls].cid))
+>>>>>>> new
+<<<<<<< old
+    SetStgSwitchHitter(pstg, pcontact->toucher, pcontact->hit);
+=======
+    SetStgSwitchHitter(pstg, ploSource, pcontact->grftak);
+>>>>>>> new

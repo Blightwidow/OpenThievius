@@ -1,0 +1,30 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of stream/__5OSTRMi_file.cpp (sly2-decomp, GPL-3.0-or-later).
+The writer is OSTRM's own (ostrm.h declares it): under the class name of one file, the formatter's calls would not find it.
+
+<<<<<<< old
+struct OSTRM_20D660 : OSTRM {
+    void Flush();
+    int CbWrite(void *, int);
+};
+int OSTRM_20D660::CbWrite(void *src, int cb)
+=======
+struct OSTRM_20D798;
+void Flush__5OSTRM(OSTRM_20D798 *self);
+int OSTRM::CbWrite(void *src, int cb)
+>>>>>>> new
+<<<<<<< old
+            if (count == sizeof(data)) Flush();
+=======
+            if (count == sizeof(data)) Flush__5OSTRM((OSTRM_20D798 *)this);
+>>>>>>> new
+<<<<<<< old
+extern "C" void func_00236960(const char *, char *);
+=======
+extern "C" void sly2_host_console_text(const char *, int);
+>>>>>>> new
+<<<<<<< old
+            func_00236960(RO_STR_002A8910, buf);
+=======
+            sly2_host_console_text(buf, chunk);
+>>>>>>> new

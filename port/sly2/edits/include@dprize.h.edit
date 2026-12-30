@@ -6,3 +6,34 @@ Host edits of include/dprize.h (sly2-decomp, GPL-3.0-or-later).
 =======
     /* 0x164 */ struct SM *field_0x164;         /* SetDprizeDprizes hands it to PsmaApplySm as the animation's record */
 >>>>>>> new
+<<<<<<< old
+struct RIPHUDSPOTPARAM {
+=======
+struct __attribute__((aligned(16))) RIPHUDSPOTPARAM { /* host: read as an SMACKFLIGHT, whose quadwords are aligned */
+>>>>>>> new
+<<<<<<< old
+#include "sma.h"
+=======
+#include "sma.h"
+#include "rip.h"
+>>>>>>> new
+<<<<<<< old
+struct RIPHUDSPOT {
+    u8 unknown_0x0[0x1C];
+    /* 0x1C */ struct DPRIZE *pdprize;  /* SetDprizeCoinDprizes, SetDprizeCharmDprizes store the prize that spawned it */
+    u8 unknown_0x20[0x20];
+    /* 0x40 */ VECTOR rowObject[3];     /* the prize's world matrix, rows 0 to 2 (both functions copy PmatLoWorld's) */
+    u8 unknown_0x70[0x7C];
+    /* 0xEC */ const RIPVT *pvtrip;
+    /* 0xF0 */ void **pparam;           /* the parameter block of the variant (D_002C0DA0 coin, D_002C0E10 charm): 28 words, its word 25 a function */
+    /* 0xF4 */ struct DPRIZE *pdprizeTarget; /* the prize again */
+    /* 0xF8 */ s32 field_0xF8;          /* both clear it */
+};
+=======
+/* host: the effect itself, so that its own words are where SMACK (ripkinds.h) and CALLBACKRIP (RunEffectEndCallback) read them */
+struct RIPHUDSPOT : RIP {
+    /* 0xF0 */ void *pparam;                 /* the parameter block of the variant */
+    /* 0xF4 */ struct DPRIZE *pdprizeTarget; /* the prize */
+    /* 0xF8 */ void *field_0xF8;             /* both clear it: the argument of the function the block names */
+};
+>>>>>>> new

@@ -210,23 +210,14 @@ extern "C" void BuildFrustrum(float horizontal, float vertical, const float* mat
     for (int lane = 0; lane < 4; ++lane) planes[12 + lane] = row[lane];
 }
 
-// The game's text output (printf and the like) goes through an OSTRM, a stream of 32-bit fields: the buffer's address and size, the
-// position, the file descriptor at 0xC and the byte total at 0x10 (__5OSTRMi, __5OSTRMPvi). The decompilation defines the write call
-// as a member of a class with another name and with host-sized fields, so a call by the stream's own name finds nothing. A stream with
-// a file descriptor writes to the host's standard error here; a stream over a buffer (sprintf) cannot hold a host address in its
-// 32-bit field, and is left to the decompilation's own functions.
-struct OSTRM {
-    int CbWrite(void* source, int count);
-};
-
-int OSTRM::CbWrite(void* source, int count) {
-    auto* fields = reinterpret_cast<std::int32_t*>(this);
-    if (count <= 0) return 0;
-    std::int32_t& total = fields[4];
-    const ssize_t written = write(2, source, static_cast<std::size_t>(count));
-    if (written <= 0) return 0;
-    total += static_cast<std::int32_t>(written);
-    return static_cast<int>(written);
+// What the game prints to its console (Flush__5OSTRM, an output stream without a buffer or a file) goes to the host's standard error.
+extern "C" void sly2_host_console_text(const char* text, int count) {
+    while (count > 0) {
+        const ssize_t written = write(2, text, static_cast<std::size_t>(count));
+        if (written <= 0) return;
+        text += written;
+        count -= static_cast<int>(written);
+    }
 }
 
 // Callers that take the inverse as a return value (`MATRIX4 InvertMatrix4Affine(const MATRIX4 *)`) are staged to call this name
