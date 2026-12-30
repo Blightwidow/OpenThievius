@@ -9,7 +9,10 @@
 
    A card holds directories and files (a name is at most 31 characters, paths begin with '/'), takes space in 1 KiB
    clusters, and has a marker file so Format only ever wipes a directory the port made as a card. The port inserts a
-   card with sly2_host_memcard_insert. C and C++. */
+   card with sly2_host_memcard_insert. C and C++.
+
+   A file being written is a copy in `CARD.pending` beside the card until it is closed; then it takes the file's place in one step
+   and the one it replaces goes to `CARD.previous`. */
 #ifndef SLY2_HOST_MEMCARD_SERVICES_H
 #define SLY2_HOST_MEMCARD_SERVICES_H
 
@@ -30,6 +33,7 @@ int sceMcClose(int fd);
 int sceMcRead(int fd, void *buffer, int size);
 int sceMcWrite(int fd, const void *buffer, int size);
 int sceMcMkdir(int port, int slot, const char *path);
+int sceMcGetEntSpace(int port, int slot, const char *path);
 int sceMcDelete(int port, int slot, const char *path);
 int sceMcFormat(int port, int slot);
 /* A pattern with '*' and '?' in its last component, directories before it exact. Mode 0 starts a listing, 1 continues it;

@@ -10,7 +10,8 @@
 // runs; --seconds stops the program after N seconds (the default is to run until the game ends); --screenshot writes the last
 // frame that drew anything (a binary PPM) each second (the program may die of a crash, which skips the end).
 // --screenshots keeps such a picture of every second, DIRECTORY/NNNN.ppm (the directory exists), to follow a scene in one run.
-// --card (or SLY2_CARD) puts a memory card in the first slot, kept in that directory; --input (or SLY2_INPUT) holds the controller as
+// --card (or SLY2_CARD) keeps the saves in that directory; without it a visible window keeps them in the player's data folder
+// (host/data_folder.h) and a run without a window has no card. --input (or SLY2_INPUT) holds the controller as
 // a script says (host/input_script.h). With a visible window the keyboard and the gamepads play the game (host/player_input.h has
 // the keys), beside the script if there is one.
 // --fps is how many frames a second the game may show at most, 30 to 1000 (retail's 60 when it is left out): the game waits for them as
@@ -40,6 +41,7 @@
 
 #include "call_trace.h"
 #include "cd_services.h"
+#include "data_folder.h"
 #include "disc_data.h"
 #include "display_driver.h"
 #include "display_window.h"
@@ -132,6 +134,9 @@ int main(int argument_count, char **arguments) {
     sly2_host_mmio_start();
     if (disc) say("disc %s: %lld\n", disc, sly2_host_cd_open(disc));
     if (disc) say("globals filled from the disc%s: %lld\n", "", sly2_host_load_disc_data());
+    const std::string data_folder = show ? sly2::host::default_data_folder() : "";
+    const std::string save_folder = data_folder + "/saves";
+    if (!data_folder.empty() && card == nullptr) card = save_folder.c_str();
     if (card && sly2_host_memcard_insert(0, 0, card, 1) != 0) { say("%s is not a memory card: %lld\n", card, 0); return 2; }
     static sly2::host::InputScript script;
     static sly2::host::PlayerInput player;

@@ -38,6 +38,7 @@ constexpr int kCommandMkdir = 11;
 constexpr int kCommandGetDir = 13;
 constexpr int kCommandDelete = 15;
 constexpr int kCommandFormat = 16;
+constexpr int kCommandGetEntSpace = 18;
 
 constexpr int kCardType = 2;
 constexpr std::uintmax_t kClusterSize = 1024;
@@ -64,6 +65,7 @@ struct Handle {
     bool used = false;
     int mode = 0;
     fs::path path;
+    fs::path written;  // where the bytes go: a writer has a copy beside the card, which takes the file's place when it closes
     std::FILE* file = nullptr;
 };
 
@@ -153,6 +155,50 @@ std::uintmax_t used_clusters(const fs::path& root) {
 std::uintmax_t free_clusters(const Card& card) {
     const std::uintmax_t used = used_clusters(card.root);
     return used >= static_cast<std::uintmax_t>(g_capacity) ? 0 : static_cast<std::uintmax_t>(g_capacity) - used;
+}
+
+// `CARD.pending/name` or `CARD.previous/name`, beside the card and so out of the game's sight.
+fs::path beside_card(const Card& card, const fs::path& file, const char* extension) {
+    fs::path folder = card.root;
+    folder += extension;
+    return folder / fs::relative(file, card.root);
+}
+
+bool copy_for_writing(const fs::path& from, const fs::path& to, bool with_contents) {
+    std::error_code error;
+    fs::create_directories(to.parent_path(), error);
+    if (with_contents) {
+        return fs::copy_file(from, to, fs::copy_options::overwrite_existing, error);
+    }
+    std::FILE* empty = std::fopen(to.string().c_str(), "wb");
+    return empty != nullptr && std::fclose(empty) == 0;
+}
+
+const Card* card_of(const fs::path& file) {
+    for (const auto& ports : g_cards) {
+        for (const Card& card : ports) {
+            const auto [end_of_root, rest] = std::mismatch(card.root.begin(), card.root.end(), file.begin(), file.end());
+            if (card.present && end_of_root == card.root.end()) {
+                return &card;
+            }
+        }
+    }
+    return nullptr;
+}
+
+// Puts what was written in the file's place in one step, so a program that dies while saving leaves the last save whole, and keeps
+// that one as the previous. False when the disk refuses.
+bool put_in_place(const Handle& handle) {
+    const Card* card = card_of(handle.path);
+    if (card == nullptr) {
+        return false;
+    }
+    std::error_code error;
+    if (fs::file_size(handle.path, error) > 0) {
+        copy_for_writing(handle.path, beside_card(*card, handle.path, ".previous"), true);
+    }
+    fs::rename(handle.written, handle.path, error);
+    return !error;
 }
 
 void close_all_handles() {
@@ -382,18 +428,22 @@ int sceMcOpen(int port, int slot, const char* path, int mode) {
     }
     const int access = mode & (kOpenRead | kOpenWrite);
     const bool writing = (access & kOpenWrite) != 0;
-    if (!exists || (writing && (mode & kOpenTruncate))) {
+    if (!exists) {
         std::FILE* created = std::fopen(target->string().c_str(), "wb");
         if (created == nullptr) {
             return finish(kCommandOpen, kResultRefused);
         }
         std::fclose(created);
     }
-    std::FILE* file = std::fopen(target->string().c_str(), writing ? "r+b" : "rb");
+    const fs::path written = writing ? beside_card(*card, *target, ".pending") : *target;
+    if (writing && !copy_for_writing(*target, written, !(mode & kOpenTruncate))) {
+        return finish(kCommandOpen, kResultRefused);
+    }
+    std::FILE* file = std::fopen(written.string().c_str(), writing ? "r+b" : "rb");
     if (file == nullptr) {
         return finish(kCommandOpen, kResultRefused);
     }
-    g_handles[index] = {true, access == 0 ? kOpenRead : access, *target, file};
+    g_handles[index] = {true, access == 0 ? kOpenRead : access, *target, written, file};
     return finish(kCommandOpen, index);
 }
 
@@ -402,9 +452,11 @@ int sceMcClose(int fd) {
     if (fd < 0 || fd >= kMaxOpenFiles || !g_handles[fd].used) {
         return finish(kCommandClose, kResultNotFound);
     }
-    std::fclose(g_handles[fd].file);
+    const Handle handle = g_handles[fd];
     g_handles[fd] = Handle{};
-    return finish(kCommandClose, 0);
+    const bool closed = std::fclose(handle.file) == 0;
+    const bool saved = !(handle.mode & kOpenWrite) || (closed && put_in_place(handle));
+    return finish(kCommandClose, saved ? 0 : kResultRefused);
 }
 
 int sceMcRead(int fd, void* buffer, int size) {
@@ -427,20 +479,13 @@ int sceMcWrite(int fd, const void* buffer, int size) {
     if (!(handle.mode & kOpenWrite)) {
         return finish(kCommandWrite, kResultRefused);
     }
-    Card* owner = nullptr;
-    for (auto& ports : g_cards) {
-        for (Card& card : ports) {
-            if (card.present && handle.path.string().rfind(card.root.string(), 0) == 0) {
-                owner = &card;
-            }
-        }
-    }
+    const Card* owner = card_of(handle.path);
     if (owner == nullptr) {
         return finish(kCommandWrite, kResultNotFound);
     }
     const long position = std::ftell(handle.file);
     std::error_code error;
-    const std::uintmax_t old_size = fs::file_size(handle.path, error);
+    const std::uintmax_t old_size = fs::file_size(handle.path, error);  // what the card's space already counts
     const std::uintmax_t new_size = std::max<std::uintmax_t>(old_size, static_cast<std::uintmax_t>(position) + static_cast<std::uintmax_t>(size));
     const std::uintmax_t growth = clusters_of(new_size) - clusters_of(old_size);
     if (growth > free_clusters(*owner)) {
@@ -472,6 +517,27 @@ int sceMcMkdir(int port, int slot, const char* path) {
         return finish(kCommandMkdir, kResultFull);
     }
     return finish(kCommandMkdir, fs::create_directory(*target, error) ? 0 : kResultRefused);
+}
+
+// How many files a directory takes before it grows by a cluster. A folder of the host never grows, so there is always room for one.
+int sceMcGetEntSpace(int port, int slot, const char* path) {
+    std::lock_guard<std::mutex> lock(g_mutex);
+    Card* card = card_at(port, slot);
+    if (card == nullptr) {
+        return kStartError;
+    }
+    if (!card->present) {
+        return finish(kCommandGetEntSpace, kResultRefused);
+    }
+    if (!card->formatted) {
+        return finish(kCommandGetEntSpace, kResultNoFormat);
+    }
+    const std::optional<fs::path> target = resolve(*card, path);
+    std::error_code error;
+    if (!target || !fs::is_directory(*target, error)) {
+        return finish(kCommandGetEntSpace, kResultNotFound);
+    }
+    return finish(kCommandGetEntSpace, 1);
 }
 
 int sceMcDelete(int port, int slot, const char* path) {

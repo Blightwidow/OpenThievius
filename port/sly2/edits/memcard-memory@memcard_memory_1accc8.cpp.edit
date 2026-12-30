@@ -1,0 +1,32 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of memcard-memory/memcard_memory_1accc8.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct SLOTITEM { u8 unknown_0x0[8]; int slot; u8 unknown_0xC[0x10]; unsigned grf; };
+=======
+/* host: PAUSEITEM's members, whose pointers are wider here, with the slot in citemSub's place */
+struct SLOTITEM {
+    s32 kind;
+    PFNPAUSEITEM pfnActivate;
+    s32 slot;
+    PAUSEITEM *aitemSub;
+    PFNPAUSEITEM pfnUpdate;
+    PFNPAUSEITEM pfnEnter;
+    PAUSELABELS *plabelsSub;
+    u32 grf;
+};
+>>>>>>> new
+<<<<<<< old
+struct ITEM_1AD740 { u8 unknown_0x0[8]; int slotIndex; };
+=======
+struct ITEM_1AD740 { s32 kind; PFNPAUSEITEM pfnActivate; s32 slotIndex; }; /* host: the start of PAUSEITEM */
+>>>>>>> new
+<<<<<<< old
+void FormatDialogText(char *text) {
+    strcpy(text, PchzStringFromId(&g_sw, g_memcardmenu.state));
+=======
+const char *sly2_host_save_message(int state); /* port/sly2/host/save_messages.cpp */
+void FormatDialogText(char *text) {
+    const char *message = sly2_host_save_message(g_memcardmenu.state); /* host: the saves are files, not a card's */
+    strcpy(text, message != 0 ? message : PchzStringFromId(&g_sw, g_memcardmenu.state));
+>>>>>>> new

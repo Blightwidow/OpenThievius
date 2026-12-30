@@ -1,0 +1,24 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of memcard/UpdateSave__FP4SAVE.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    CARD_PROMPT_NO_SAVE_FILES = 21,
+=======
+    CARD_PROMPT_NO_SAVE_FILES = 21,
+    CARD_PROMPT_CREATING_FILES = 22,
+>>>>>>> new
+<<<<<<< old
+extern const MCPMFCONSTANT g_2a6ba0; /* PollMemoryCard */
+=======
+extern const MCPMFCONSTANT g_2a6ba0; /* PollMemoryCard */
+extern const MCPMFCONSTANT g_pmfCreateMemoryCardSaveFiles;
+>>>>>>> new
+<<<<<<< old
+        case MEMORY_CARD_STATE_FORMATTED: MemcardMenu_SetState(&g_memcardmenu, CARD_PROMPT_NO_SAVE_FILES); break;
+=======
+        /* host: a folder's files are made without asking, as the answer yes to the question does */
+        case MEMORY_CARD_STATE_FORMATTED:
+            StartBackgroundJob(card, MCPMF_ARG(g_pmfCreateMemoryCardSaveFiles));
+            MemcardMenu_SetState(&g_memcardmenu, CARD_PROMPT_CREATING_FILES);
+            break;
+>>>>>>> new

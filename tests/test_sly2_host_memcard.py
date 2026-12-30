@@ -50,6 +50,13 @@ int main(int argc, char **argv) {
         printf("info %d command %d\n", Sync(sceMcGetInfo(0, 0, nullptr, nullptr, nullptr), &command), command);
         printf("open %d\n", Sync(sceMcOpen(0, 0, "/x", 1)));
         printf("start with no command pending: sync %d\n", sceMcSync(0, nullptr, nullptr));
+    } else if (!strcmp(scenario, "entry_space")) {
+        int command = 0;
+        printf("no card %d\n", Sync(sceMcGetEntSpace(0, 0, "/")));
+        sly2_host_memcard_insert(0, 0, card, 1);
+        int space = Sync(sceMcGetEntSpace(0, 0, "/"), &command);
+        printf("root %d command %d\n", space, command);
+        printf("missing directory %d\n", Sync(sceMcGetEntSpace(0, 0, "/nothing")));
     } else if (!strcmp(scenario, "info")) {
         sly2_host_memcard_insert(0, 0, card, 1);
         int type = 0, free_clusters = 0, formatted = 0;
@@ -199,6 +206,12 @@ int main(int argc, char **argv) {
         int fd = Sync(sceMcOpen(0, 0, "/a", 0x202));
         sly2_host_memcard_remove(0, 0);
         printf("info %d, read %d, fd %d\n", Sync(sceMcGetInfo(0, 0, nullptr, nullptr, nullptr)), Sync(sceMcRead(fd, path, 1)), fd);
+    } else if (!strcmp(scenario, "stopped_while_saving")) {
+        sly2_host_memcard_insert(0, 0, card, 1);
+        WriteFile("/save", "first", 5);
+        WriteFile("/save", "other", 5);
+        int fd = Sync(sceMcOpen(0, 0, "/save", 0x602));
+        Sync(sceMcWrite(fd, "ha", 2));  // and the program ends here, before the close
     } else if (!strcmp(scenario, "two_cards")) {
         char second[300]; snprintf(second, sizeof second, "%s/b", card);
         char first[300]; snprintf(first, sizeof first, "%s/a", card);
@@ -214,6 +227,7 @@ int main(int argc, char **argv) {
 """
 
 SCENARIOS = {
+    "entry_space": ["no card -5", "root 1 command 18", "missing directory -4"],
     "no_card": ["info -5 command 1", "open -5", "start with no command pending: sync -1"],
     "info": ["result 0 command 1 type 2 free 8192 formatted 1", "free after a 3000-byte file and a directory 8188"],
     "unformatted": ["info -2 formatted 0", "open -2 mkdir -2 dir -2", "format 0 command 16", "info 0 formatted 1"],
@@ -294,6 +308,13 @@ class HostMemoryCardTest(unittest.TestCase):
             card = Path(parent) / "card"
             subprocess.run([str(self.program), "format", str(card)], capture_output=True, text=True, check=True)
             self.assertEqual(sorted(path.name for path in card.iterdir()), [".sly2-memory-card", "x"])
+
+    def test_a_program_that_stops_while_saving_leaves_the_last_save_and_the_one_before(self):
+        with tempfile.TemporaryDirectory() as parent:
+            card = Path(parent) / "card"
+            subprocess.run([str(self.program), "stopped_while_saving", str(card)], capture_output=True, text=True, check=True)
+            saves = ((card / "save").read_text(), (Path(parent) / "card.previous" / "save").read_text())
+            self.assertEqual(saves, ("other", "first"))
 
 
 if __name__ == "__main__":
