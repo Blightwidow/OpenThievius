@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Starts a new game, then plays at random in the museum (fixed, so every run is the same): it looks for stops. Use --seconds 190.
+100 4 square
+130 4 square
+160 4 square
+200 4 square
+240 4 square
+1900 4 start
+2000 4 start
+2100 4 start
+2200 4 start
+2300 4 start
+2400 4 start
+4250 120 stick 128 0
+4270 12 circle
+4320 5 cross
+4260 60 camera 255 128
+4380 200 stick 128 0
+4400 5 triangle
+4450 12 square
+4500 5 cross
+4550 12 cross
+4590 66 stick 128 0
+4610 5 cross
+4600 33 camera 255 128
+4666 82 stick 255 0
+4686 12 triangle
+4676 41 camera 0 128
+4758 181 stick 128 0
+4778 12 cross
+4828 12 triangle
+4878 12 triangle
+4768 90 camera 255 128
+4949 213 stick 128 60
+4969 12 cross
+5019 5 square
+5069 12 cross
+5119 5 cross
+4959 106 camera 255 128
+5172 192 stick 255 60
+5192 12 cross
+5242 5 cross
+5292 12 cross
+5374 172 stick 128 0
+5394 12 circle
+5444 12 r1
+5494 5 square
+5384 86 camera 0 128
+5556 118 stick 128 255
+5576 5 cross
+5626 12 cross
+5566 59 camera 0 128
+5684 70 stick 128 0
+5704 12 r1
+5764 143 stick 0 0
+5784 12 square
+5834 5 r1
+5774 71 camera 0 128
+5917 135 stick 255 0
+5937 12 square
+5987 5 square
+5927 67 camera 0 128
+6062 144 stick 255 0
+6082 12 cross
+6132 12 cross
+6072 72 camera 255 128
+6216 134 stick 255 0
+6236 12 cross
+6286 12 cross
+6226 67 camera 0 128
+6360 74 stick 40 255
+6380 5 triangle
+6370 37 camera 255 128
+6444 209 stick 40 0
+6464 5 cross
+6514 12 circle
+6564 5 circle
+6614 5 cross
+6454 104 camera 255 128
+6663 69 stick 40 60
+6683 12 cross
+6742 169 stick 40 60
+6762 5 cross
+6812 5 square
+6862 12 cross
+6921 119 stick 200 0
+6941 5 square
+6991 5 square
+7050 205 stick 200 0
+7070 12 circle
+7120 5 circle
+7170 5 triangle
+7220 5 square
+7060 102 camera 255 128
+7265 140 stick 200 255
+7285 5 r1
+7335 12 square
+7415 187 stick 0 0
+7435 5 cross
+7485 12 triangle
+7535 5 square
+7612 75 stick 40 60
+7632 12 r1
+7622 37 camera 255 128
+7697 115 stick 0 0
+7717 5 cross
+7767 12 cross
+7707 57 camera 255 128
+7822 116 stick 255 0
+7842 5 cross
+7892 12 triangle
+7948 180 stick 255 60
+7968 5 cross
+8018 5 r1
+8068 5 circle
+8138 125 stick 255 0
+8158 5 square
+8208 5 triangle
+8273 136 stick 128 0
+8293 5 triangle
+8343 12 circle
+8283 68 camera 255 128
+8419 159 stick 40 60
+8439 12 cross
+8489 5 cross
+8539 12 triangle
+8588 166 stick 200 0
+8608 5 r1
+8658 12 circle
+8708 12 cross
