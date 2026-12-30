@@ -1,0 +1,25 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of game/GadgetMenu_Construct.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+void GadgetMenu_InitPage(GADGETMENU *);
+}
+=======
+void GadgetMenu_InitPage(GADGETMENU *);
+void GadgetMenu_SetDirection(GADGETMENU *menu, int direction);
+}
+>>>>>>> new
+<<<<<<< old
+/* A host's GadgetMenu: a real class, so that the compiler emits its vtable. The class does not override
+   GadgetMenu_SetDirection's slot, so MENU's trapping default stands in for it. */
+=======
+/* A host's GadgetMenu: a real class, so that the compiler emits its vtable. */
+>>>>>>> new
+<<<<<<< old
+    virtual void Slot13() { GadgetMenu_Reset(this); }
+};
+=======
+    virtual void Slot13() { GadgetMenu_Reset(this); }
+    virtual void Slot14(s32 selector) { GadgetMenu_SetDirection(this, selector); }
+};
+>>>>>>> new

@@ -62,6 +62,12 @@ void ConvertOffsetToSpherical(__int128 vector, float *yaw, float *pitch, float *
 struct MATRIX4;
 struct MATRIX4 InvertMatrix4AffineByValue(const struct MATRIX4 *matrix);
 
+/* Three functions of the C library that retail has in hand-written assembly: strncmp (0x233470), strncpy (0x233638) and strcmp (0x2401D8), told by
+   their callers and by what they do. */
+int func_00233470(const char *first, const char *second, int count);
+char *func_00233638(char *to, const char *from, int count);
+int func_002401D8(const char *first, const char *second);
+
 /* The rotation about an axis by an angle in radians (0x11B500). The game returns the three rows by value: retail through a hidden address in
    the first argument register, a host in another, so the staging gives that form its own name and the pointer form here calls it
    (that name is not declared here: the build takes every function a host header declares as one the host defines).

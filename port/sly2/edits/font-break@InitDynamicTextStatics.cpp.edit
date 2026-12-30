@@ -10,8 +10,17 @@ extern "C" void sly2_host_set_vptr(void *, void *const *);
 
 >>>>>>> new
 <<<<<<< old
+extern char g_abArenaBlotStream[];
+=======
+/* host: twice retail's bytes, for the sprites' wider pointers */
+#define ARENA_BLOT_STREAM_BYTES 0xC0000
+char g_abArenaBlotStream[ARENA_BLOT_STREAM_BYTES] __attribute__((aligned(16)));
+>>>>>>> new
+<<<<<<< old
+        InitArena(&g_arenaBlotStream, 0x60000, g_abArenaBlotStream);
         g_arenaBlotMovie.pvtbl = g_vtableSwArena;
 =======
+        InitArena(&g_arenaBlotStream, ARENA_BLOT_STREAM_BYTES, g_abArenaBlotStream);
         sly2_host_set_vptr(&g_arenaBlotMovie, (void *const *)g_vtableSwArena);
 >>>>>>> new
 <<<<<<< old

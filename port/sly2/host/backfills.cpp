@@ -15,6 +15,10 @@ extern "C" {
 extern unsigned char g_2dded0[];  // the game clock, 0x2DDED0 in retail (include/clock.h of the decompilation)
 void InitClock(int* clock);
 
+int func_00233470(const char* first, const char* second, int count) { return std::strncmp(first, second, static_cast<std::size_t>(count)); }
+char* func_00233638(char* to, const char* from, int count) { return std::strncpy(to, from, static_cast<std::size_t>(count)); }
+int func_002401D8(const char* first, const char* second) { return std::strcmp(first, second); }
+
 void StaticInitClock(void) {
     constexpr std::size_t kRate = 0x08;
     constexpr std::size_t kRateCopy = 0x0C;
