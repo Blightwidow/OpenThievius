@@ -15,12 +15,15 @@ int main(int count, char **arguments) {
     sly2::host::InputScript script;
     std::string error;
     if (!script.parse(arguments[1], error)) { std::printf("%s\n", error.c_str()); return 0; }
+    bool opened = false;  // the task 1703, from the third read on
     script.set_action([](const std::string& name, const std::array<float, 3>& numbers) {
         std::printf("%s %g %g %g\n", name.c_str(), numbers[0], numbers[1], numbers[2]);
     });
+    script.set_task_opened([&](int task) { return task == 1703 && opened; });
     // the player walks along the first axis, a unit each time the controller is read, and the camera looks along the second
     for (int index = 2; index < count; index++) {
         const int read = std::atoi(arguments[index]);
+        opened = read >= 3;
         const auto pad = script.pad(read, {true, static_cast<float>(read), 0, 0, 5});
         std::printf("%04x cross %d stick %d %d camera %d %d\n", 0xFFFF & ~pad.buttons, pad.pressure[6], pad.left_x, pad.left_y, pad.right_x, pad.right_y);
     }
@@ -75,8 +78,16 @@ class InputScriptTest(unittest.TestCase):
         self.assertEqual([line[:4] for line in lines], ["0000", "0000", "0000", "4000", "0000"])
 
     def test_a_change_of_the_game_is_made_once(self):
-        lines = self.run_script("1 1 place 1 2 3\nthen 5 restart 1696\n", *range(5))
-        self.assertEqual([line for line in lines if "stick" not in line], ["place 1 2 3", "restart 1696 0 0"])
+        lines = self.run_script("1 1 place 1 2 3\nthen 1 enter 118395\nthen 5 restart 1696\n", *range(5))
+        self.assertEqual([line for line in lines if "stick" not in line], ["place 1 2 3", "enter 118395 0 0", "restart 1696 0 0"])
+
+    def test_the_line_after_an_await_starts_when_the_task_opens(self):
+        lines = self.run_script("0 900 await 1703\nthen 1 cross\n", *range(6))
+        self.assertEqual([line[:4] for line in lines], ["0000", "0000", "0000", "4000", "0000", "0000"])
+
+    def test_an_await_of_another_task_ends_with_its_duration(self):
+        lines = self.run_script("0 5 await 1705\nthen 1 cross\n", *range(6))
+        self.assertEqual([line[:4] for line in lines], ["0000", "0000", "0000", "0000", "0000", "4000"])
 
     def test_then_needs_a_line_before_it(self):
         self.assertEqual(self.run_script("then 1 cross"), ["line 1: then needs a line before it"])

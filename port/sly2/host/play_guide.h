@@ -11,6 +11,7 @@
 namespace sly2::host {
 
 Situation play_situation();
+bool play_task_opened(int task);
 void play_change(const std::string& name, const std::array<float, 3>& numbers);
 
 // SLY2_TRACE_PLAY=1: once a second, prints the level, the player's place and the current job and task; and every change of a task's state

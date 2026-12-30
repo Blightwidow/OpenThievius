@@ -1,0 +1,29 @@
+# The end of the prologue, from the restart at its task 1689 to the episode selector, about 170 s. The player is put into the volumes the tasks
+# wait for; the last one rides on the van, so it is entered again and again until the van is there.
+100 4 square
+130 4 square
+160 4 square
+200 4 square
+240 4 square
+400 60 restart 1689
+then 900 await 1696
+then 300 enter 150498
+then 600 enter 150633
+then 60 enter 150620
+then 1200 enter 150620
+then 1500 await 1699
+then 2000 await 1703
+then 60 enter 150778
+then 600 await 1705
+then 1 enter 150726
+then 600 await 1707
+then 1 enter 150695
+then 600 await 1709
+then 90 enter 150660
+then 1 enter 150658
+then 600 await 1711
+then 60 enter 118395
+then 60 enter 118395
+then 60 enter 118395
+then 60 enter 118395
+then 60 enter 118395

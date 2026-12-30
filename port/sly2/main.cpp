@@ -121,6 +121,7 @@ int main(int argument_count, char **arguments) {
         std::string reason;
         if (!script.load(input, reason)) { say("the input script: %s%lld\n", reason.c_str(), 0); return 2; }
         script.set_action(sly2::host::play_change);
+        script.set_task_opened(sly2::host::play_task_opened);
         sly2::host::use_platform_pad([](int port, int slot) {
             static uint64_t reads = 0;  // the game reads the controller on one thread
             static const bool trace = getenv("SLY2_TRACE_PLAY") != nullptr;

@@ -20,7 +20,7 @@ bool InputScript::parse(const std::string& text, std::string& error) {
         {"select", Button::Select}, {"l3", Button::L3}, {"r3", Button::R3}, {"start", Button::Start}, {"up", Button::Up}, {"right", Button::Right},
         {"down", Button::Down}, {"left", Button::Left}, {"l2", Button::L2}, {"r2", Button::R2}, {"l1", Button::L1}, {"r1", Button::R1},
         {"triangle", Button::Triangle}, {"circle", Button::Circle}, {"cross", Button::Cross}, {"square", Button::Square}};
-    static const std::map<std::string, int> changes = {{"place", 3}, {"restart", 1}, {"level", 1}};  // with how many numbers follow
+    static const std::map<std::string, int> changes = {{"place", 3}, {"enter", 1}, {"restart", 1}, {"level", 1}};  // with how many numbers follow
     std::vector<Step> steps;
     std::istringstream lines(text);
     std::string line;
@@ -53,6 +53,12 @@ bool InputScript::parse(const std::string& text, std::string& error) {
                     return fail("goto needs two numbers");
                 }
                 step.travels = true;
+                continue;
+            }
+            if (word == "await") {
+                if (!(words >> step.task) || step.task < 0) {
+                    return fail("await needs the number of a task");
+                }
                 continue;
             }
             if (word == "within") {
@@ -120,6 +126,10 @@ Pad InputScript::pad(std::uint64_t read, const Situation& situation) {
         }
         before = &step;
         if (step.arrived || read < step.first || read - step.first >= step.count) {
+            continue;
+        }
+        if (step.task >= 0 && m_task_opened && m_task_opened(step.task)) {
+            step.arrived = true;
             continue;
         }
         if (step.travels && situation.known) {

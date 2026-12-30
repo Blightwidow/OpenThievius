@@ -23,8 +23,10 @@
 #include <string>
 #include <map>
 
+struct JMP;
 struct VOLUME;
 extern "C" {
+void SetJmpState(JMP *jump, int kind, int direction, void *body);
 GOAL *FindStepGoal(STEPGUARD *guard, s32 kind);
 extern SW g_sw;
 extern s32 g_clevel;
@@ -46,6 +48,8 @@ namespace {
 
 constexpr int kTaskLimit = 512;
 constexpr int kReadsBetweenLines = 60;
+constexpr int kOnFoot = 0;         // GetJtKind; below it a sequence drives the character
+constexpr int kJumpKindFall = 11;  // the fall the game starts after its own move to a safe point (WarpJtToSafePoint)
 
 const char *name_of_state(int state);
 
@@ -233,6 +237,33 @@ void trace_volumes_around(PO *player) {
     }
 }
 
+// Moves the player, who then falls if not on foot.
+void move_player(const Point &target) {
+    PO *player = PpoSwFocusBase(&g_sw);
+    if (player == nullptr) return;
+    const float place[4] = {target.x, target.y, target.z, 1.0f};
+    QW position;
+    __builtin_memcpy(&position, place, sizeof position);
+    player->TranslateToPos(position);
+    if (!FIsBasicDerivedFrom(player, CID_JT)) return;
+    // A character that holds a ledge or a point would be pulled back to it: let go, as the game does.
+    JT *character = static_cast<JT *>(player);
+    if (character->Slot89() > kOnFoot) SetJmpState(static_cast<JMP *>(character->PvJmp()), kJumpKindFall, 0, nullptr);
+}
+
+void enter_volume(int number) {
+    static LO *buttons[kTaskLimit];
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, kVolumeButtonClass, nullptr, kTaskLimit, buttons);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        Point inside;
+        if (buttons[index]->oid != number || !find_inside(static_cast<VolumeButton *>(buttons[index]), inside)) continue;
+        std::fprintf(stderr, "play: volume %d is at %.0f %.0f %.0f\n", number, inside.x, inside.y, inside.z);
+        move_player(inside);
+        return;
+    }
+    std::fprintf(stderr, "play: volume %d has no place to enter\n", number);
+}
+
 const char *name_of_state(int state) {
     static const char *const names[] = {"closed", "open", "done", "over", "left"};
     return state >= 0 && state < 5 ? names[state] : "unset";
@@ -255,15 +286,20 @@ Situation play_situation() {
     return situation;
 }
 
+bool play_task_opened(int task) {
+    static LO *tasks[kTaskLimit];
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, CID_TASK, nullptr, kTaskLimit, tasks);
+    for (int index = 0; index < count && index < kTaskLimit; ++index)
+        if (tasks[index]->oid == task) return static_cast<TASK *>(tasks[index])->state > 0;
+    return false;
+}
+
 void play_change(const std::string &name, const std::array<float, 3> &numbers) {
     std::fprintf(stderr, "play: %s %g %g %g\n", name.c_str(), numbers[0], numbers[1], numbers[2]);
     if (name == "place") {
-        PO *player = PpoSwFocusBase(&g_sw);
-        if (player == nullptr) return;
-        const float place[4] = {numbers[0], numbers[1], numbers[2], 1.0f};
-        QW position;
-        __builtin_memcpy(&position, place, sizeof position);
-        player->TranslateToPos(position);
+        move_player({numbers[0], numbers[1], numbers[2]});
+    } else if (name == "enter") {
+        enter_volume(static_cast<int>(numbers[0]));
     } else if (name == "restart") {
         RestartAtTaskOid(nullptr, PdescFromLevelRow(IdCurrentLevel()), static_cast<int>(numbers[0]));
     } else if (name == "level") {

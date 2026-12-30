@@ -16,8 +16,13 @@
 //     4250 600 goto 1200 -350
 //     then 5 cross
 //
-// Three more words change the game instead of the controller, once, when their line starts. They are for looking at a place without playing
-// up to it: `place X Y Z` moves the player, `restart TASK` starts again at a task, `level ROW` goes to a level.
+// `await TASK` ends its line as soon as the game has opened that task (or its duration is over):
+//
+//     then 1500 await 1703
+//
+// Four more words change the game instead of the controller, once, when their line starts. They are for looking at a place without playing
+// up to it: `place X Y Z` moves the player, `enter VOLUME` moves the player into a volume that starts something, wherever it is by then (one rides
+// on a van), `restart TASK` starts again at a task, `level ROW` goes to a level.
 #pragma once
 
 #include <array>
@@ -48,6 +53,9 @@ public:
     // Called for the words that change the game.
     void set_action(Action action) { m_action = std::move(action); }
 
+    // Says whether the game has opened a task, for `await`.
+    void set_task_opened(std::function<bool(int task)> opened) { m_task_opened = std::move(opened); }
+
     // What is held at a read of the controller, counted from 0. A script with `then`, `goto` or a change of the game needs every read in order.
     openrac::platform::Pad pad(std::uint64_t read, const Situation& situation = {});
 
@@ -58,6 +66,7 @@ private:
         bool started = false;  // `first` holds for a line that follows; its change of the game is made
         bool arrived = false;
         bool travels = false;
+        int task = -1;  // what `await` waits for
         float target_x = 0, target_y = 0, radius = 60;
         std::string action;
         std::array<float, 3> numbers{};
@@ -66,6 +75,7 @@ private:
     };
     std::vector<Step> m_steps;
     Action m_action;
+    std::function<bool(int task)> m_task_opened;
 };
 
 }  // namespace sly2::host
