@@ -181,6 +181,10 @@ int main(int argument_count, char **arguments) {
     while (!g_game_returned &&
            (seconds == 0 || std::chrono::steady_clock::now() - started < std::chrono::seconds(seconds))) {
         driver.pump(std::chrono::milliseconds(50));
+        // Without this the window never appears, and SIGINT and SIGTERM (which SDL turns into this event) do nothing.
+        bool quit = false;
+        for (SDL_Event event; SDL_PollEvent(&event);) quit |= event.type == SDL_EVENT_QUIT;
+        if (quit) break;
         if ((screenshot || screenshots) && std::chrono::steady_clock::now() - last_written > std::chrono::seconds(1)) {
             if (screenshot) write_screenshot(screenshot);
             if (screenshots) {
