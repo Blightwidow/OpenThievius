@@ -33,6 +33,8 @@ ALIASES = (("_Z7sceReadiii", "sceRead"),
            # the streamed glob loader calls the instance loader by a name of its own
            ("func_001699E8_16CAA0", "LoadGlobDuplicatesFromBrx"),
            ("LoadGlobDuplicatesFromBrx_16CAA0", "LoadGlobDuplicatesFromBrx"), ("LoadGlobDuplicatesFromBrx_16A000", "LoadGlobDuplicatesFromBrx"),
+           # the shuffle's table loads its record with the function of 0x1EDFA0, which its source names after the action segment's
+           ("CloneSaa", "CloneActseg__FP6ACTSEGT0"),
            # names src/MANIFEST.tsv gives a function whose source defines it under another
            ("AddSeqRecordRumble", "AddJsgPadPattern"), ("GetSoPathzone", "func_00259B18"), ("UpdateEffectOwner", "UpdateRipg__FP4RIPG"),
            ("func_00155660", "GoalPostRun_Update"), ("func_00220388", "CarryThrow_AdjustCameraGoal"), ("func_00232520", "snd_SendIOPCommand21"),

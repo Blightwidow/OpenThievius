@@ -1,0 +1,35 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of stepguard/EnsureSggAlarm__FP3SGGP5ALARM.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "types.h"
+struct ALARM;
+=======
+#include "sly2.h"
+#include "jsg.h"
+struct ALARM;
+struct SGG; /* host: the object is a JSG, and its alarms are the signals FSggHasAlarm looks for: numbers, not addresses */
+>>>>>>> new
+<<<<<<< old
+struct SGG {
+=======
+struct SGG_retail {
+>>>>>>> new
+<<<<<<< old
+    for (int ialarm = 0; ialarm < psgg->calarm; ialarm++) {
+        if (psgg->aalarm[ialarm] == palarm)
+            return;
+    }
+    if ((unsigned)psgg->calarm < 8)
+        psgg->aalarm[psgg->calarm++] = palarm;
+=======
+    JSG *pjsg = (JSG *)psgg;
+    s32 *asignal = pjsg->asignal;
+    s32 signal = (s32)(sptr)palarm;
+    for (int isignal = 0; isignal < pjsg->csignal; isignal++) {
+        if (asignal[isignal] == signal)
+            return;
+    }
+    if ((unsigned)pjsg->csignal < 8)
+        asignal[pjsg->csignal++] = signal;
+>>>>>>> new
