@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/unsorted_194f48.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    TGT *ptgt;
+=======
+    TGT *ptgt = 0; /* host: retail leaves its register as the caller had it when no target has the id */
+>>>>>>> new
