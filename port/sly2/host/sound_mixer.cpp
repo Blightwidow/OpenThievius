@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace sly2::host {
@@ -61,6 +62,7 @@ constexpr int kFrameSamples = 28;
 constexpr int kBlockSamples = kInterleave / kFrameBytes * kFrameSamples;
 constexpr int kChunkFrames = 480;           // 10 ms, what the thread renders at a time
 constexpr int kMaximumNotes = 16;
+constexpr double kFastestAdvance = 4.0;     // samples of a tone for each one played: the sound processor's pitch has 14 bits, 0x1000 is 48 kHz
 constexpr int kMaximumChannels = 32;
 constexpr float kStreamGain = 0.6f;         // the room left for the sum of what plays, as sly1-nx has it
 constexpr float kSoundGain = 0.45f;
@@ -86,8 +88,12 @@ void pan_gains(float degrees, float& left, float& right) {
 float semitones(float count) { return std::pow(2.0f, count / 12.0f); }
 
 // The rate of a tone's sample when it is played as note 60: the note at which it plays at 48 kHz is a negative byte and a fine part in 128ths.
+// Six of the 1594 tones of the game's bank have a positive byte, 120, beside others of the same sample at 116 and 126: read as the note itself, it
+// plays them as slowly as those.
 float tone_rate(const std::uint8_t* tone) {
-    const float centre = static_cast<float>(-static_cast<std::int8_t>(tone[2])) - static_cast<float>(tone[3]) / 128.0f;
+    const int note = static_cast<std::int8_t>(tone[2]);
+    const float fine = static_cast<float>(tone[3]) / 128.0f;
+    const float centre = static_cast<float>(std::abs(note)) + (note < 0 ? -fine : fine);
     return static_cast<float>(SoundMixer::kRate) * semitones(60.0f - centre);
 }
 
@@ -541,7 +547,7 @@ struct SoundVoice {
             float left, right;
             pan_gains(sound_pan + pan + note.pan, left, right);
             const float level = master * volume * sound_volume * note.volume;
-            const double advance = static_cast<double>(note.rate) * pitch / SoundMixer::kRate;
+            const double advance = std::min(static_cast<double>(note.rate) * pitch / SoundMixer::kRate, kFastestAdvance);
             for (int frame = 0; frame < frames && !note.over; ++frame) {
                 for (; note.phase >= 1.0 && !note.over; note.phase -= 1.0) {
                     note.over = !note.next(*bank);

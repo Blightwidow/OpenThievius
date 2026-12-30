@@ -84,6 +84,10 @@ int main(int, char **arguments) {
         Send(0x15, looped);
         Peaks("stopping");
         printf("looped %d missing %d\n", Send(0x19, looped) != 0, Play(bank, 99));
+    } else if (!strcmp(scenario, "slow_tone")) {
+        int slow = Play(Send(3, BANK_SECTOR, 0), 2);
+        Peaks("slow", 9600);
+        printf("playing %d\n", Send(0x19, slow) != 0);
     } else if (!strcmp(scenario, "wrong_data")) {
         printf("stream %d bank %d\n", Send(0x68, DRIVER, 1, 24, BANK_SECTOR, 1024, 0, 1, 5, 0), Send(3, STREAM_SECTOR, 0));
     } else if (!strcmp(scenario, "file")) {
@@ -122,17 +126,19 @@ def make_voice():
 
 
 def make_bank():
-    """Sound 0 plays a sample once, sound 1 one that loops."""
+    """Sound 0 plays a sample once, sound 1 one that loops, sound 2 the first at a note above 60 written as a positive byte."""
     once = adpcm_frame(0) * 20 + adpcm_frame(1)
     looped = adpcm_frame(4) + adpcm_frame(0) * 20 + adpcm_frame(3)
     sounds = struct.pack("<BBhBBhI", 127, 0, 0, 1, 0, 0, 0) + struct.pack("<BBhBBhI", 127, 0, 0, 1, 0, 1, 8)
-    steps = struct.pack("<II", 1 << 24, 0) + struct.pack("<II", 1 << 24 | 24, 0)
+    sounds += struct.pack("<BBhBBhI", 127, 0, 0, 1, 0, 0, 16)
+    steps = struct.pack("<II", 1 << 24, 0) + struct.pack("<II", 1 << 24 | 24, 0) + struct.pack("<II", 1 << 24 | 48, 0)
     # note -86, fine 66; envelope: up at once, held at full level, down at once
-    tones = b"".join(struct.pack("<BBbBhBBBBHHHII", 0, 127, -86, 66, 0, 0, 0, 0, 0, 0x80FF, 0x1FC0, 0, at, 0) for at in (0, len(once)))
+    tones = b"".join(struct.pack("<BBbBhBBBBHHHII", 0, 127, note, 66, 0, 0, 0, 0, 0, 0x80FF, 0x1FC0, 0, at, 0)
+                     for note, at in ((-86, 0), (-86, len(once)), (120, 0)))
     body = 0x40
     header = bytearray(body)
     header[0:4] = b"SBlk"
-    struct.pack_into("<HHH", header, 0x16, 2, 2, 2)
+    struct.pack_into("<HHH", header, 0x16, 3, 3, 3)
     struct.pack_into("<II", header, 0x1C, body, body + len(sounds))
     struct.pack_into("<I", header, 0x34, body + len(sounds) + len(steps))
     block = bytes(header) + sounds + steps + tones
@@ -180,6 +186,9 @@ class SoundMixerTest(unittest.TestCase):
 
     def test_a_looping_bank_sound_goes_on_until_it_is_stopped(self):
         self.assertEqual(self.run_scenario("bank"), ["bank 1 loops 0 1", "both loud loud", "once 0 looped 1", "stopping loud loud", "looped 0 missing 0"])
+
+    def test_a_tone_whose_note_is_a_positive_byte_plays_slowly(self):
+        self.assertEqual(self.run_scenario("slow_tone"), ["slow loud loud", "playing 1"])
 
     def test_sectors_that_hold_something_else_do_not_start(self):
         self.assertEqual(self.run_scenario("wrong_data"), ["stream 0 bank 0"])
