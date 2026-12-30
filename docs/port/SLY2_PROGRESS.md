@@ -2,7 +2,7 @@
 # Sly 2 port: where it stands
 
 The unattended loop (`port/tools/sly2_agent.py`) reads this file at the start of every step and rewrites it at the end. Keep it
-short: what is true now, not a diary. History is in `git log`.
+short: what is true now, not a diary. History is in `git log`. What has been seen to work, level by level: `SLY2_COVERAGE.md`.
 
 ## Now (2026-12-30, sly2-decomp pin d4b7eecb, the final one: the team has stopped)
 
@@ -14,7 +14,7 @@ fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_w
 
 **The prologue plays to its end and the first Paris job starts, both with scripts that move the player between places.** By input alone: opening,
 title (about 40 s), START, briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu; a hit returns the player to the safe
-point. Nobody has *played* from the first hall to the prologue's end. Keyboard and gamepads work with `--show`; a real gamepad was NOT tried.
+point. The owner has played from the first hall to the den in Paris by hand; no script does. Keyboard and gamepads work with `--show`; a real gamepad was NOT tried.
 
 **Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 200 s),
 `prologue_end.txt` (1689 to the episode selector, 150 to 170 s), `first_paris_level.txt` (row 2 to task 1762, about 150 s). Scripts count
@@ -42,23 +42,50 @@ The beacon at (-8142 2603) ends 1756 and opens 1762 of job 1760: climb the pipe 
 `goto` the beacon from the roof stops against a wall at (-3505 -2371 295). In one random play the player left the street near (-4765 -6883), fell from z -175 to
 about -4000 and walked on there in the dark: look for the water or fall volume that should send them back to the safe point.
 
+**Things the first play-through reported, fixed in this order** (each was a second, private definition of an object the game already declares):
+- *Carmelita did not shoot in the chase* (and no guard with an aim object did): `PsenseFindNotice` read the aim object as `NOTICE`, `GoalReact_SetState`,
+  `SetGuardAim` and `UpdateGuardAimLook` as `XF`. All use `AIMSTATE` now. Seen: from 1699 on her shots fly at Sly and hit him.
+  `SLY2_TRACE_PLAY=1` prints `guard N patrols, state S, node A to B`.
+- *Pots and cases did not break* (`FAbsorbStgSwitchWkr`), then the coin's effect crashed (`RIPHUDSPOT`) and its number was missing: the game's `sprintf`
+  went to the console through an old stand-in of ours, so every number in a text was. The trace prints `breakable N ... stage A of B`.
+- *The den's labels were missing* (`FindHudLabelBlot`, `GetHudLabelPending`: C views with the retail head).
+- *Sly's shadow was lighter than a dark floor*: `UploadSwClut` read the three strengths from the 12 bytes before the palette; now by name.
+- The window: full screen with `--show`, `--windowed` for a window, Alt+Enter between the two, the picture always 4:3 with black at the sides.
+- *Saving without a memory card*: with `--show` the card is the folder `saves` beside `settings.txt` (`data_folder.h`), made without a question. A save is
+  written beside the card and renamed into place, the one before is kept in `saves.previous`. Two faults had made every first save fail:
+  `sceMcGetEntSpace` was the game's own and asked a server that is not there, and the slot items were read at retail offsets (`SLOTITEM`). Seen: slot 1
+  saved from the pause menu, then "Press START button to Resume Game" in the next run, and the game goes on. Loading from the menu is not tried.
+- *Options has "Invert Camera Left/Right"* (`options_menu.cpp`); seen: the same push of the right stick turns the camera the other way. It is kept in
+  `settings.txt`.
+- Not done: hold Start to skip a scene. No movie plays on the host, so it is for the scenes the engine plays, and the game has no skip for them: they have to
+  be run fast.
+
+The build now prints `unit left out, it does not compile` for a whole unit (C++98: no `static_assert`); before, only `stubs.c` showed it.
+
 **Current stop:** none on the scripted path. Three random plays of 200 s in Paris ran without one.
 
 **What is wrong or missing in the picture** (against `scratch/reference`):
-1. The binocucom's two portraits are empty, in the prologue and in Paris: the window's render target stays flat. Path: `RtAlo_RenderGlobsets`, `RenderGlobsetRtalo`,
-   `DrawRogWindow0/1`, then the texture `DrawMovieBitmapCharacter` uses.
-2. Shadows of characters are solid rectangles on some floors. Large purple, black and grey polygons stand on the left of the rooftop scene.
+1. The binocucom's portraits were empty and now show, in the prologue and in Paris (2026-12-30).
+2. Not looked at again since the shadow volumes were fixed: shadows of characters as solid rectangles on some floors, large purple, black and grey
+   polygons on the left of the rooftop scene. In doubt, not compared with retail: glass and statues with rainbow-coloured facets in the first corridor.
 3. The cane has no hook in the opening (reference 07).
 4. The picture has retail's 224 lines. It is drawn by the graphics card at three times that (`--scale N`; 0 is the
    software GS) and shows 60 frames a second (`random_play.txt`: 59.6 on average), 113 to 123 with `--fps 240`.
 
-**Next action:** task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), then the fall
-under the street; join the tasks in one script from the first hall to 1689; then the rows 12 and 14 stops; then the picture.
+**Next action:** the captures of the original game without a window (PROMPT.md, "Captures of the original game"; not built yet), then the levels and tasks in
+`SLY2_COVERAGE.md`; task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), the fall
+under the street; one script from the first hall to 1689; the rows 12 and 14 stops.
 
 **Milestones to add** (milestones.json is not ours to edit), each with `SLY2_TRACE_PLAY=1`: `task_1680.txt` for 200 s prints `task 1680 done`;
 `prologue_end.txt` for 170 s prints `level 1 of 44`; `first_paris_level.txt` for 170 s prints `task 1762 open`.
 
-**Traces:** `SLY2_TRACE_PLAY=1` prints tasks, the record each sequence is at, guards' script commands, the volumes round the player, and where driven
+**Shadows** are volumes counted in the green channel of the frame. VU1 marks a triangle that crosses the near plane with the integer 0xFFFF9000 in a
+float register, multiplies it by one and clips the marked ones in a second pass. The float unit must keep the bits of a number whose exponent
+is 255 (`CalculateHuge` in `host/vu1_instructions.h`): when it did not, the volumes the camera stood in lost those triangles.
+
+**Circle to grab:** ropes work (kind 3, from a jump); poles, hooks and ledges were not tried since the landing target is read at host offsets.
+
+**Traces:** `SLY2_TRACE_PLAY=1` also prints what circle could reach and each change of the jump's state. It prints tasks, the record each sequence is at, guards' script commands, the volumes round the player, and where driven
 characters are. `SLY2_TRACE_SCRIPTS=1` adds every sequence and script of the level (`scr.py LOG NUMBER` finds a number in them).
 `SLY2_TRACE_OPTIONS=1` lists the option offsets placed by a guess: read it first when a member that an option should fill is empty.
 Sequence kinds are `JSGEK_` in `stepguard-jsg/AddJsgContext_file.cpp`; script commands are `PCMDK_` in `script.h`.
@@ -100,7 +127,7 @@ the program), `kicks.py`, `frame.py`, `strip.py LOG PROGRAM N`, `vu1dis.py`, `mk
 **A crash that comes and goes with optimisation or layout is a wrong offset, not the compiler:** the last four crashes were views or options at retail
 offsets writing over a pointer. `padviews.py CALLS` lists the private views left in functions a run reaches (91). Suspicious: LOTASK,
 SAFEMEMBER, SURFACEBASE (UpdateJtBalance), JtcsRadius, JTCSINFO, JTALPHA, HitFxTarget, LASERBEAMLOS, PATHOBJECT, GOALVIEW, RECONBLOTVIEW,
-LOCLASS13VIEW, XPSOBJ, XFSETLINK, GADGETPHYS, HudLabelBlot, POOLO. Options for members inside an embedded record are placed from the nearest named
+LOCLASS13VIEW, XPSOBJ, XFSETLINK, GADGETPHYS, POOLO. Options for members inside an embedded record are placed from the nearest named
 member (`TranslateOffset` in `option_services.cpp`) and can land wrong: name the member, as `bentley.h.edit` does.
 
 **Look first at our own stand-ins.** Four stops of this step were host functions from before the decompilation had the real one, or an edit of
