@@ -1,0 +1,16 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1e6f10/PattachCrv.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "crv.h"
+extern "C" void *__builtin_new(unsigned);
+=======
+#include "crv.h"
+#include "ropesim.h"
+extern "C" void *__builtin_new(unsigned);
+>>>>>>> new
+<<<<<<< old
+        void *pnew = __builtin_new(0x90);
+=======
+        void *pnew = __builtin_new(sizeof(ROPESIM));
+>>>>>>> new

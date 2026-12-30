@@ -1,3 +1,8 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of new_20e040/AllocSwBuffers.cpp (sly2-decomp, GPL-3.0-or-later).
 
+<<<<<<< old
+        req.cb = 0x4800;
+=======
+        req.cb = 0x4800 * 2; /* host: an entry holds two pointers, 24 bytes for retail's 12 */
+>>>>>>> new

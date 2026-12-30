@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_13d8b8/LoadSwStringsFromBrx_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    psw->pploPostLoadEnd = psw->pploPostLoadBegin = (LO **)PvAllocStack(0x10000);
+=======
+    psw->pploPostLoadEnd = psw->pploPostLoadBegin = (LO **)PvAllocStack(0x4000 * sizeof(LO *));
+>>>>>>> new

@@ -2,6 +2,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of new_1d7780/SnapshotSaveData_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+    preq->cb = 8;
+=======
+    preq->cb = sizeof(SAVEPATH);
+>>>>>>> new
+<<<<<<< old
 {
     ALLOCREQ req;
     req.cb = 8;

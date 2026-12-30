@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1c3df8/SetPoPlayable.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        ppo->pjoy = (JOY *)VJOY_constructor(__builtin_new(0xE0), ppo);
+=======
+        ppo->pjoy = (JOY *)VJOY_constructor(__builtin_new(0xE0 * 2), ppo);
+>>>>>>> new
