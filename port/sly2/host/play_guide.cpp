@@ -8,6 +8,8 @@
 #include "job.h"
 #include "po.h"
 #include "swfind.h"
+#include "button.h"
+#include "xfm.h"
 
 #include <cstdio>
 #include <map>
@@ -17,6 +19,7 @@ extern SW g_sw;
 extern s32 g_clevel;
 PO *PpoSwFocusBase(SW *);
 QW PosLoWorld(LO *);
+QW ConvertAloPos(LO *from, LO *to, QW position);
 s32 IdCurrentLevel(void);
 LEVELID *PdescFromLevelRow(int);
 void RestartAtTaskOid(void *unused, void *level, int oid);
@@ -30,6 +33,8 @@ namespace {
 constexpr int kTaskLimit = 512;
 constexpr int kReadsBetweenLines = 60;
 
+const char *name_of_state(int state);
+
 struct Point {
     float x = 0, y = 0, z = 0;
 };
@@ -39,6 +44,39 @@ Point place_of(LO *object) {
     Point point;
     __builtin_memcpy(&point, &position, sizeof point);
     return point;
+}
+
+// A volume button (alarm-button/FAbsorbButtonWkr_file.cpp): a volume of 0x70 bytes, its centre at 0x50 of them, then the button. It asks for the
+// state of a task when the player enters it, so it shows where a task is over.
+struct VolumeButton : XFM {
+    u8 before[0x50];
+    QW centre;
+    float radiusSquared;
+    BTN button;
+};
+constexpr int kVolumeButtonClass = 24;
+
+struct TaskRequest {
+    s32 task, state;
+};
+
+void trace_volume_buttons() {
+    static LO *buttons[kTaskLimit];
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, kVolumeButtonClass, nullptr, kTaskLimit, buttons);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        const VolumeButton *volume = static_cast<VolumeButton *>(buttons[index]);
+        const QW position = ConvertAloPos(buttons[index], nullptr, volume->centre);
+        Point centre;
+        __builtin_memcpy(&centre, &position, sizeof centre);
+        std::fprintf(stderr, "play: volume %d at %.0f %.0f %.0f, radius %.0f", volume->oid, centre.x, centre.y, centre.z,
+                     __builtin_sqrtf(volume->radiusSquared));
+        for (int request = 0; request < volume->button.ctaskreq; ++request) {
+            TaskRequest wanted;
+            __builtin_memcpy(&wanted, volume->button.ataskreq + request * sizeof wanted, sizeof wanted);
+            std::fprintf(stderr, ", task %d %s", wanted.task, name_of_state(wanted.state));
+        }
+        std::fprintf(stderr, "\n");
+    }
 }
 
 const char *name_of_state(int state) {
@@ -96,6 +134,7 @@ void play_trace(unsigned long long read) {
         const TASK *task = static_cast<TASK *>(tasks[index]);
         const auto known = states.find(task->oid);
         if (known != states.end() && known->second == task->state) continue;
+        if (states.empty()) trace_volume_buttons();
         states[task->oid] = task->state;
         std::fprintf(stderr, "play: read %llu task %d %s, job %d", read, task->oid, name_of_state(task->state), task->job ? task->job->oid : -1);
         if (task->ploMarker != nullptr) {
