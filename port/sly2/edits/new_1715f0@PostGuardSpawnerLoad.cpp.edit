@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/PostGuardSpawnerLoad.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct SCRIPTOBJ { u8 unknown_0x0[0x54]; void *data; };
+=======
+#include "script.h"
+struct SCRIPTOBJ { u8 unknown_0x0[__builtin_offsetof(SCRIPT, slPcmd) + sizeof(void *)]; void *data; }; /* host: SCRIPT::slPcmd's last entry */
+>>>>>>> new

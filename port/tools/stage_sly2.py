@@ -3025,7 +3025,7 @@ def stage(source, out, classified):
     for name in HOST_HELPER_FILES[2:]:
         shutil.copyfile(HOST_HELPERS / name, staged_root / "include" / name)
     unit_rewrites = collections.Counter()
-    lengths = vtable_lengths(read_source(file) for file in staged_data)
+    lengths = vtable_lengths(apply_typed_edits(read_source(file), "data/" + Path(file).name)[0] for file in staged_data)  # an edit can join a cut table
     factory_path = source / "config" / "us" / "class_factories.tsv"
     plain_factories = {row["source"] for row in sly2.read_tsv(factory_path) if row["shape"] == "plain"} if factory_path.is_file() else set()
     chain_units = chain_factory_units(source, lengths)

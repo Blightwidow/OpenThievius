@@ -1,0 +1,23 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/cmdqueue.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct CMDENTRY {
+    /* 0x0 */ s32 kind;
+    /* 0x4 */ s32 value; /* the option's value */
+    u8 unknown_0x8[0x14];
+};
+=======
+/* host: the object is a GUARDSPAWNER and an entry a GUARDSPAWNPOINT (guardspawner.h, C++ only: fun_00173398.cpp checks the sizes) */
+struct CMDENTRY {
+    /* 0x0 */ s32 kind;
+    /* 0x4 */ s32 value; /* the option's value */
+    void *unknown_0x8[3];
+    s32 unknown_0x14[2];
+};
+>>>>>>> new
+<<<<<<< old
+    u8 unknown_0x0[0x50];
+=======
+    u8 unknown_0x0[148];
+>>>>>>> new

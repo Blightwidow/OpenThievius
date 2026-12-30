@@ -256,6 +256,13 @@ class HostFactoryTest(unittest.TestCase):
         text = "void *D_002CE2F8[100] = {0, 0};\nvoid *g_vtableLight[104] = {0};\nchar other[3];\n"
         self.assertEqual(stage_sly2.vtable_lengths([text]), {"D_002CE2F8": 100, "g_vtableLight": 104})
 
+    def test_an_edit_that_joins_a_cut_table_gives_its_whole_length(self):
+        relative = "data/new_100008_2d77d8_2d77d8.cpp"
+        old = stage_sly2.TYPED_EDITS[relative][0][0]
+        self.assertTrue(re.search(r"g_vtableHub\\\[43", old), old[:80])
+        joined = "".join(replacement if isinstance(replacement, str) else replacement(None) for _, replacement, _ in stage_sly2.TYPED_EDITS[relative])
+        self.assertEqual(stage_sly2.vtable_lengths([joined])["g_vtableHub"], 166)
+
     def test_the_vptr_is_set_from_the_whole_table_after_the_stores(self):
         text, count = stage_sly2.host_factory(self.FACTORY, self.LENGTHS)
         self.assertEqual(count, 1)

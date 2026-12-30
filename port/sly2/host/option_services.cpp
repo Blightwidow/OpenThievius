@@ -67,6 +67,8 @@ struct ClassMapEntry {
 };
 extern const ClassMapEntry g_host_class_offsets[];
 extern const ClassOffsets g_offsets_SW __attribute__((weak));
+extern const ClassOffsets g_offsets_ATTACHPT __attribute__((weak));
+extern "C" void *D_002D1D00[];  // LIFTPT's table
 
 struct TargetMapEntry {
     void (*function)();
@@ -144,6 +146,8 @@ extern "C" long sly2_host_option_offset(void* object, int retail) {
         said = true;
         return retail;
     }
+    // A LIFTPT holds its ATTACHPT as a first member, which the generated tables do not know for a base class.
+    if (table == D_002D1D00 && retail < 0x180 && &g_offsets_ATTACHPT != nullptr) return TranslateOffset(&g_offsets_ATTACHPT, retail, table, "class of table");
     for (const ClassMapEntry* map = g_host_class_offsets; map->table != nullptr; ++map)
         if (map->table == table) return TranslateOffset(map->offsets, retail, table, "class of table");
     return retail;

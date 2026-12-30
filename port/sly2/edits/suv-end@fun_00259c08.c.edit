@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of suv-end/fun_00259c08.c (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+s32 func_00259C08(s32 arg0) {
+=======
+void *func_00259C08(void *arg0) { /* host: the owner a MEMBER's slot 6 returns, an address */
+>>>>>>> new

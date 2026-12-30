@@ -1,0 +1,18 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_00173398.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct ITEMLIST8 { u8 unknown_0x0[0x90]; s32 count; s32 *items; };
+=======
+#include "guardspawner.h"
+#include "cmdqueue.h"
+/* host: a GUARDSPAWNER's guard templates */
+struct ITEMLIST8 { u8 unknown_0x0[__builtin_offsetof(GUARDSPAWNER, clo)]; s32 count; void **items; };
+typedef char check_CMDQUEUE[(__builtin_offsetof(CMDQUEUE, count) == __builtin_offsetof(GUARDSPAWNER, count) && __builtin_offsetof(CMDQUEUE, entries) == __builtin_offsetof(GUARDSPAWNER, points) &&
+                             sizeof(CMDENTRY) == sizeof(GUARDSPAWNPOINT)) ? 1 : -1];
+>>>>>>> new
+<<<<<<< old
+extern "C" void func_00173398(ITEMLIST8 *obj, int item)
+=======
+extern "C" void func_00173398(ITEMLIST8 *obj, void *item)
+>>>>>>> new

@@ -41,3 +41,8 @@ extern "C" void LoadSwPzgraphFromBrx(SW *psw, void *stream) {
 =======
         __INTPTR_TYPE__ *apathzone = pstepguard->field_0xE98;
 >>>>>>> new
+<<<<<<< old
+    memset_1C1D20((void *)((cslotOld << 2) + (sptr)aslot), 0, cb);
+=======
+    memset_1C1D20(aslot + cslotOld, 0, cb);
+>>>>>>> new

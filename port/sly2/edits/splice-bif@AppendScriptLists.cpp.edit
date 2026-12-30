@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of splice-bif/AppendScriptLists.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+                PpairClone(&clone, node->ref.m_tag.m_n, 0, 0);
+=======
+                PpairClone(&clone, node->ref.m_tag.m_ppair, 0, 0);
+>>>>>>> new
+<<<<<<< old
+PairHandle *PpairClone(PairHandle *, int, CFrame *, u64);
+=======
+PairHandle *PpairClone(PairHandle *, CPair *, CFrame *, u64);
+>>>>>>> new

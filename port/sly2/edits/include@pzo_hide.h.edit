@@ -78,14 +78,14 @@ struct ATTACHPT {
 #ifdef __cplusplus
 struct ATTACHPT : XFM {
     MEMBER member;
-    union { u8 unknown_0x104[0xC]; struct DLE dle; };
-    void *ploGrab;
-    f32 field_0x110;
-    sptr jsg;
-    s32 crsmg;
-    struct RSMG arsmg[4];
-    s32 ctaskreq;
-    u8 ataskreq[0x20];
+    union { u8 unknown_0x104[0xC]; /* 0x104 */ struct DLE dle; };
+    /* 0x10C */ void *ploGrab;
+    /* 0x110 */ f32 field_0x110;
+    /* 0x114 */ sptr jsg;
+    /* 0x118 */ s32 crsmg;
+    /* 0x11C */ struct RSMG arsmg[4];
+    /* 0x15C */ s32 ctaskreq;
+    /* 0x160 */ u8 ataskreq[0x20];
 };
 #else
 struct ATTACHPT {
