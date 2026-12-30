@@ -9,7 +9,7 @@ short: what is true now, not a diary. History is in `git log`. What has been see
 Every gap is the port's to close. Host edits of a unit are files in `port/sly2/edits/` (format: `port/tools/sly2_edit_blocks.py`); an edit
 file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`, and deleting it brings that entry back.
 
-`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, about 5475 functions, picture 98.5 %, sound 47 to 49 %, 0 units
+`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, about 5495 functions, picture 98.8 %, sound 48 to 51 %, 0 units
 fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_without_card.txt): the saved best was made so, and the default 30 s says WORSE.
 
 **The prologue plays to its end and the first Paris job starts, both with scripts that move the player between places.** By input alone: opening,
@@ -18,17 +18,15 @@ point. The owner has played from the first hall to the den in Paris by hand; no 
 
 **Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 200 s),
 `prologue_end.txt` (1689 to the episode selector, 150 to 170 s), `first_paris_level.txt` (row 2 to task 1762, about 150 s). Scripts count
-reads of the controller, one a frame: with several runs at once frames are slower, so give each run 40 s more than it needs alone.
+reads of the controller, one a frame: `crawl_space.txt` (row 36 and out through its crawl space, 75 s) is the newest. With several runs at once frames are slower, so give each run 40 s more than it needs alone.
 
 **Script words that change the game** (`host/input_script.h`): `goto X Y`, `then`, `await TASK`, `place X Y Z`, `enter VOLUME`, `restart TASK`,
 `level ROW`. The number after `then` is how long the line lasts, not a delay: to wait, use `then 1300 stick 128 128`. With `SLY2_TRACE_PLAY=1` the log
 gives the player's place, tasks as they open and close, and the volumes round the player.
 
-**Levels started with `level ROW`** (row 0 is the prologue, 1 the episode selector, 2 the first Paris level), 50 to 58 s each without input:
-- Rows 1 to 11, 13 and 15 run. In row 5 the player was at z -76862 and falling: not looked at.
-- Row 12: `RefSetArgListFromPvs` or `CRef_Destruct` from `LoadOptionFromBrx`, at varying addresses. The argument lists are short and sound, so
-  something else writes over the heap or the pair pool; row 5 stopped the same way once. Cause unknown.
-- Row 14: `UpdateSw+276`, a virtual call through a bad object.
+**Every level row loads** with `level ROW` and runs 40 to 58 s, but 18, which no task names and which stays black. **Every task that names a row (304)
+starts** with `level HUB`, `restart TASK`: ten stops were found this way and fixed on 2026-12-30. What was not done is to play them. Rows 5 and 7 drop the
+player: their default start has no floor, a task's has. `SLY2_COVERAGE.md` lists the jobs and tasks of all eight episodes.
 
 **The prologue's tasks:** 1664, 1668, 1582, 1583, 1679, 1680, 1684, 1689, 1696, 1699, 1703, 1705, 1707, 1709, 1711, 1713 (job 1671). A sequence ends most of them
 and waits, record by record, for volumes the player enters. Enter each only when the trace says the sequence waits (`kind 0x4`); too early, two of its
@@ -62,7 +60,12 @@ about -4000 and walked on there in the dark: look for the water or fall volume t
 
 The build now prints `unit left out, it does not compile` for a whole unit (C++98: no `static_assert`); before, only `stubs.c` showed it.
 
-**Current stop:** none on the scripted path. Three random plays of 200 s in Paris ran without one.
+**Current stop:** none on the scripted path. Three random plays of 200 s in Paris ran without one. Known, not chased: `restart 1587` 5 s after
+`restart 1819` stops in `PeopidFind`, because it cuts sequence 1823 while it runs; with 660 reads between the two it passes. The player cannot do that.
+The log says "one object pairs with itself" (17464) in some levels: harmless so far, cause unknown.
+
+**Getting up again after a zap** (`SetJtZapState`, called at retail's address 0x801A0B40) was a trap until 2026-12-30, seen with Murray in task 2583.
+
 
 **What is wrong or missing in the picture** (against `scratch/reference`):
 1. The binocucom's portraits were empty and now show, in the prologue and in Paris (2026-12-30).
@@ -74,7 +77,7 @@ The build now prints `unit left out, it does not compile` for a whole unit (C++9
 
 **Next action:** the captures of the original game without a window (PROMPT.md, "Captures of the original game"; not built yet), then the levels and tasks in
 `SLY2_COVERAGE.md`; task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), the fall
-under the street; one script from the first hall to 1689; the rows 12 and 14 stops.
+under the street; one script from the first hall to 1689. For the missions: `restart TASK`, then play it with the controller, from the first episode on.
 
 **Milestones to add** (milestones.json is not ours to edit), each with `SLY2_TRACE_PLAY=1`: `task_1680.txt` for 200 s prints `task 1680 done`;
 `prologue_end.txt` for 170 s prints `level 1 of 44`; `first_paris_level.txt` for 170 s prints `task 1762 open`.
@@ -83,7 +86,8 @@ under the street; one script from the first hall to 1689; the rows 12 and 14 sto
 float register, multiplies it by one and clips the marked ones in a second pass. The float unit must keep the bits of a number whose exponent
 is 255 (`CalculateHuge` in `host/vu1_instructions.h`): when it did not, the volumes the camera stood in lost those triangles.
 
-**Circle to grab:** ropes work (kind 3, from a jump); poles, hooks and ledges were not tried since the landing target is read at host offsets.
+**Circle to grab:** ropes (kind 3, from a jump) and crawl spaces (kind 8: circle in, stick along, triangle or the end out) work; poles, hooks, ledges and pipes
+were not played. In row 33 the player jumps by the pipe and does not take hold: look there first.
 
 **Traces:** `SLY2_TRACE_PLAY=1` also prints what circle could reach and each change of the jump's state. It prints tasks, the record each sequence is at, guards' script commands, the volumes round the player, and where driven
 characters are. `SLY2_TRACE_SCRIPTS=1` adds every sequence and script of the level (`scr.py LOG NUMBER` finds a number in them).
@@ -114,8 +118,8 @@ commands 0xB and 0xC. `wavlevels.py` prints the levels of a recording.
 other order than Sly 1: the swap is in `host/pad_source.cpp`, keep it out of the shared pad code.
 
 **Suite:** the known failing modules are `test_port_renderer_e2e`, `test_sly2_` frame_loop, dma_game_code, direct_renderer, frame_oracle,
-card_game_code, stream, gs_bridge, display_window, heap_game_code (their programs do not compile or link). Everything else passes, `test_sly2_host_dma` included (its program was killed at
-start on 2026-12-29, and no longer is).
+card_game_code, stream, gs_bridge, display_window, heap_game_code (their programs do not compile or link). Also `mmio_game_code`. `test_sly2_host_dma` is killed at its start by the
+machine's security software on some days (2026-12-29 and 30): signal 9 and the program's file gone. That is not a failure of the code.
 
 **Tools for pictures:** `--screenshots DIRECTORY` keeps a picture of every second. `try.sh NAME SECONDS INPUT FIRST STEP` (absolute input path) runs
 a script and shows a crash trace or makes a sheet of the pictures; `crash2.sh SECONDS` (env INPUT, ALARM) gives an lldb trace. `SLY2_TRACE_DRAWS=1` (every draw of each frame), `SLY2_TRACE_VIF=1` (60 MB in 9 s, keep the tail). In
@@ -126,8 +130,7 @@ the program), `kicks.py`, `frame.py`, `strip.py LOG PROGRAM N`, `vu1dis.py`, `mk
 
 **A crash that comes and goes with optimisation or layout is a wrong offset, not the compiler:** the last four crashes were views or options at retail
 offsets writing over a pointer. `padviews.py CALLS` lists the private views left in functions a run reaches (91). Suspicious: LOTASK,
-SAFEMEMBER, SURFACEBASE (UpdateJtBalance), JtcsRadius, JTCSINFO, JTALPHA, HitFxTarget, LASERBEAMLOS, PATHOBJECT, GOALVIEW, RECONBLOTVIEW,
-LOCLASS13VIEW, XPSOBJ, XFSETLINK, GADGETPHYS, POOLO. Options for members inside an embedded record are placed from the nearest named
+SAFEMEMBER, JtcsRadius, JTCSINFO, JTALPHA, PATHOBJECT, GOALVIEW, LOCLASS13VIEW, XFSETLINK, SPAWNGOAL, POOLO. Options for members inside an embedded record are placed from the nearest named
 member (`TranslateOffset` in `option_services.cpp`) and can land wrong: name the member, as `bentley.h.edit` does.
 
 **Look first at our own stand-ins.** Four stops of this step were host functions from before the decompilation had the real one, or an edit of
@@ -173,7 +176,7 @@ texture functions and palette layout: no missing fix found there. Not run side b
 - Views over larger bases: CARRY is an XFM plus bytes, its objects may be SOs (0x180). Local `*VIEW` structs at retail offsets:
   the C views pass covers headers only.
 - `LoadSwPzgraphFromBrx_file.cpp` allocations `cpathzone * 4` and `* 8`; `missile_proxy_12eb48.cpp` (`csnd << 2`, slot `<< 4`, sound
-  `* 0x14`); `bomb-crusher/SortUniquePso` sorts pointers as ints.
+  `* 0x14`).
 - Calls still short of arguments: `python3 port/sly2/scratch/tmp/missing_args.py STAGED`.
 - Option targets: `func_002599F8`, `func_00259A08` to `A78`, `B00`, `B10` return `object + retail offset` as an int: do as the `Pmember*`
   units do (`sly2_host_option_offset`). Still unmapped: `GetCurrentOscillatorWave/Wobble`, `PemitboxEnsure*`, `PvEmit*Ensure*`. The
@@ -190,9 +193,8 @@ texture functions and palette layout: no missing fix found there. Not run side b
 - `memset(&x, 0, retail size)` on structs that are larger on a host (WKR, 0x60).
 
 Added 2026-12-29:
-- `views.py` lists flat retail views still laid over classes: LASERBEAMLOS, LOCLASS13VIEW, PATHOBJECT, SLYGLOW, JTSTANDVIEW, MURRAYJUMPVIEW,
-  JTCSINFO, SAFEMEMBER, XFLINKVIEW, OWNED, SOLISTED, WRMATRICES, LOTASK, RECONBLOTVIEW, SPAWNEDRIP, EMITO, ATTACHTARGETVIEW,
-  JTALPHA, CLUTTEX0, SURFACEBASE, GADGETSTATE, SPAWNGOAL, SCRIPTOBJ, and the messages BOMBMSG, WKRMSG, GADGETMSG, MSGHIT.
+- `views.py` lists flat retail views still laid over classes: LASERBEAMLOS, LOCLASS13VIEW, PATHOBJECT, SLYGLOW, JTSTANDVIEW, JTCSINFO, SAFEMEMBER, XFLINKVIEW, OWNED, SOLISTED, WRMATRICES, LOTASK, SPAWNEDRIP, EMITO, ATTACHTARGETVIEW,
+  JTALPHA, CLUTTEX0, SURFACEBASE, SPAWNGOAL, SCRIPTOBJ, and the messages BOMBMSG, WKRMSG, GADGETMSG, MSGHIT.
 - Narrow pointers: `jt/PloFindScriptObject_file.cpp` (`int asegResult`), `sndsystem.h` field_0x74, `RIP::Init`'s third argument,
   `ReadbackRelitColors`. No host vptr: `g_meter`.
 - `SLY::PvPart1320/1C30/1FF0` still return `this` + retail's offset. The bomb PMF D_002A4B10 is virtual (index 0x4e) and would trap.
@@ -232,6 +234,9 @@ tests, 6 at a time, 8 minutes).
   writes an edit file), `vudis.py ADDRESS SIZE` (retail disassembly to read, never to commit), `raw.py` (table functions at raw offsets).
 - An edit's old text is matched after `widen_xfm_padding`: do not include an `unknown_0x50[...]` line of an LO class.
 - A run that ends in a host trap (exit 70) reads as milestone 0: look at the end of `run-1.log` before believing WORSE.
+- For many levels and tasks: `sweep.py FIRST LAST [JSON]` (runs of `restart TASK` from `sweep.json`, ten at once, prints each stop with its stack; env EACH = reads
+  a task, 600 or 330), `rows.sh SECONDS ROW...`, `play.sh SECONDS NAME...` (scripts in `rs`), `sheet.py OUT STEP PPM...` (one picture of many),
+  `covtable.py` (the table of jobs), `private.py` and `private_h.py STAGED` (views at the console's offsets in units and headers), `props.py STAGED` (property lists whose offset names no member), `viewcheck.py STAGED`.
 - Quick tools in `port/sly2/scratch/tmp`: `levels.sh SECONDS ROW...` (level rows, four at once), `tour.sh NAME SECONDS TASK "X Y Z"...` (restart at a task and
   visit places), `padunedited.py` (raw views without an edit), `suite.py` (whole test suite in parallel, about 5 minutes), `restage.sh` (stage and syntax check,
   35 seconds), `dbg.sh SCRIPT` (lldb on the last build), `byvalue.py STAGED` (functions whose declarations disagree on by-value results).
@@ -277,10 +282,20 @@ Found on 2026-12-30:
 - Offsets of list links written as `#define ..._OFFSET 0xNN` in a unit, and `count << 2` for an array of pointers.
 - Two levels' options in one host slot: the log says `share host storage`. Name the members in the header's edit.
 
+Found while starting every task (2026-12-30), each worth a search before the next hunt:
+
+- An option at an offset no member is annotated with (a macro's members, a second base) is a guess and lands beside: `stage_sly2.py` reads macros and
+  several bases now, and `SLY2_TRACE_OPTIONS=1` names the class of each guess.
+- An address kept in a word that is 4 bytes wide somewhere on its way: an array's address in an `int` (`CarryThrow_UpdateArc`, `FCanSpotTarget`), an id
+  that the loader has already made an object (`CopyEffectSourceIds`), a C view whose member is `s32` where the class has an address (`viewcheck.py`: none left).
+- A buffer of bytes that a function fills with a record of addresses (`STEPGUARD::scratch`): it must grow with them.
+- A part handed out as another class (`MURRAY::PvCarry`) must be aligned as that class, or its members move when something before it grows.
+- MEMBER (`pzo_hide.h`) and TGTDEF (`sw.h`) are one record, with the vptr first on a host.
+- In a crash trace the first game frame's `+ N` is the return address of its last call, not the place of the fault: look after it.
+
 ## Open gaps
 
-Option type 4 (VU0). Movies are not there. Views left at retail offsets: Murray's in `mpeg-memcard` (`FMurrayAttackCanChain`,
-`SetMurrayChargeState`, `SetMurrayLiftState`, `mpeg_memcard_1ba0b8`). `D_002C40A0`-like
+Option type 4 (VU0). Movies are not there. `D_002C40A0`-like
 data words that hold a retail address are only numbers on a host: name the object in the unit that reads them. The built-in font's
 bitmap and palette headers (`InitStaticBitmapA/B`: `PALH`, `BMPH`, `CopyPaletteHeader`) are copied as retail's 32 bytes.
 
