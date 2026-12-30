@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/lookat.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    u8 unknown_0x18[0x4];
+=======
+    void *vtable; /* host: the act base's (ACT, act.h), as wide as a pointer: the fields from retail's 0x1C on follow it */
+>>>>>>> new
