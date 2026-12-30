@@ -16,6 +16,8 @@
 // the keys), beside the script if there is one.
 // --fps is how many frames a second the game may show at most, 30 to 1000 (retail's 60 when it is left out): the game waits for them as
 // for the television's, and its clock follows the time that passes.
+// SLY2_TEXTURE_PACK is a folder of replacement textures and SLY2_DUMP_TEXTURES a folder the game's are written to
+// (docs/port/SLY2_TEXTURE_PACKS.md).
 // --scale draws at so many times the console's resolution (3; host/gpu_gs.h); 0 is the software GS (host/software_gs.h), the reference.
 // The visible window starts on the full screen; --windowed starts it as a window, and Alt+Enter goes from one to the other.
 // SLY2_INTERPRET_VU1 leaves the translated VU1 programs (tools/vu1_programs.py) out.
@@ -61,6 +63,7 @@
 #include "sly2_host_mmio.h"
 #include "sound_mixer.h"
 #include "sound_services.h"
+#include "texture_files.h"
 #include "vu1_native.h"
 
 // the Sly 1 hooks the texture pool offers (live image records) and the adapter sdl_renderer.cpp gives for a multisampled target:
@@ -193,6 +196,7 @@ int main(int argument_count, char **arguments) {
     auto window = sly2::host::DisplayWindow::open(config, error);
     if (!window) { say("no window: %s%lld\n", error.c_str(), 0); return 3; }
     window->connect();
+    sly2::host::use_texture_folders(getenv("SLY2_TEXTURE_PACK"), getenv("SLY2_DUMP_TEXTURES"));
     if (has_player && !SDL_InitSubSystem(SDL_INIT_GAMEPAD)) say("no gamepads: %s%lld\n", SDL_GetError(), 0);
     if (has_player) window->raise();
     sly2::host::DisplayDriver driver([&](const std::function<void()> &after_draw) {
