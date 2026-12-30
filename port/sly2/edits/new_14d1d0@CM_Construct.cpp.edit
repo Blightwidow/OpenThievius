@@ -16,4 +16,8 @@ extern void *g_vtableCplookat[];
     CM *pcmHost = new (pcm) CM;
     sly2_host_set_vptr_sized(pcmHost, D_002CA4D0, 16); /* scripts hold the camera as an object: BASIC's own slots trap */
     pcmHost->pframe = 0;
+    /* The policies' classes are built by the line above; their first values, such as the zoom of 7, are only in their init functions (staging
+       takes the vtable out of those). */
+    InitCplook(&pcmHost->cplook);
+    InitK30Cam(&pcmHost->k30cam);
 >>>>>>> new

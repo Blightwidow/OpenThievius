@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# The binocucom, from a start without a card, in an interior of the sixth episode (row 36; `level` goes there): R3 raises it, the right stick zooms
+# in to seven times and out again, and triangle lowers it. About 45 seconds.
+50 2 square
+65 2 square
+80 2 square
+100 2 square
+120 2 square
+200 1 level 36
+then 900 stick 128 128
+then 4 r3
+then 120 stick 128 128
+then 150 camera 128 0
+then 60 stick 128 128
+then 150 camera 128 255
+then 60 stick 128 128
+then 4 triangle
+then 120 stick 128 128
