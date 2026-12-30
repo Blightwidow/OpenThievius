@@ -4,35 +4,31 @@
 The unattended loop (`port/tools/sly2_agent.py`) reads this file at the start of every step and rewrites it at the end. Keep it
 short: what is true now, not a diary. History is in `git log`.
 
-## Now (2026-12-29, sly2-decomp pin d4b7eecb, the final one: the team has stopped)
+## Now (2026-12-30, sly2-decomp pin d4b7eecb, the final one: the team has stopped)
 
 Every gap is the port's to close. Host edits of a unit are files in `port/sly2/edits/` (format: `port/tools/sly2_edit_blocks.py`); an edit
-file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`.
+file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`, and deleting it brings that entry back.
 
-`sly2_loop.py check` (plain) at 58a8401: milestone 7 of 9 (first sound) in three runs, no crash, 4454 functions, 0 units fail, no edit skipped,
-picture 4.1 % not black, sound 24.5 %. **The plain check presses nothing, so it stays at the game's "no memory card" prompt**, which pauses the
-fade from black. That is why the picture is dark there: it is not a drawing fault.
+`sly2_loop.py check` at 8a1a8d1: milestone 9 of 9 in three runs, about 5100 functions, picture 71 %, sound 42 %, 0 units fail, no edit skipped.
 
-**With the prompt dismissed by a script the game goes on to player control** (`bevy_player_input_from_pad_cm` is called):
-`--input port/sly2/input/start_without_card.txt` or the same path in `SLY2_INPUT`. 45 s without a crash, 4655 functions, about 22 frames a second
-(traced build; 16 before). Before the last fixes 71.6 % of the picture was not black at 20 s, with sound to the end, so milestones 8 and 9 should be
-reached with the script. The check itself was NOT run with it: that would raise `best.json` and make the plain check read WORSE.
+**A new game can be played in the first room of the prologue.** Opening, title (at about 40 s), START, the voiced and subtitled binocucom
+briefing, then control: run, jump, climb, camera, cane, gadget grid and pause menu work. Four scripts of random or planned play ran 190 to
+200 seconds without a crash. Input scripts, in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt` (to player control),
+`random_play.txt` (190 s, the same every run). Gamepad and keyboard with `--show` were NOT tried by hand.
 
-**For the maintainer:** let the loop's check set `SLY2_INPUT=port/sly2/input/start_without_card.txt` and raise `best.json` once. Until then the plain
-check cannot pass milestone 7, whatever is fixed. See also "Proposed milestones".
+**What is wrong or missing in the picture** (against `scratch/reference`):
+1. The binocucom's two portraits are empty: the window's render target stays flat. Path: `RtAlo_RenderGlobsets`, `RenderGlobsetRtalo`,
+   `DrawRogWindow0/1`, then the texture `DrawMovieBitmapCharacter` uses.
+2. Shadows of characters are solid rectangles on some floors. Large purple, black and grey polygons stand on the left of the rooftop scene.
+3. The cane has no hook and the rope is missing in the opening (reference 07).
+4. The frame rate is 25 to 45 a second.
 
-**What the scripted picture shows:** pyramid, sky, museum, the "PRODUCTION" billboard. Wrong or missing:
-1. No character is visible; a cane-like object lies on the roof. `UploadGlobPoseMatrices` (globs that bend with bones) is new and its output was
-   never checked: look at the VU1 program that reads it, at the bone matrices, and at whether Sly's globs are queued at all.
-2. The card prompt's text shows only horizontal lines, and credit text is partly missing (see "Movie text" in the side queue).
-3. `DisplayWindow::present` may cut frames in the wrong place (it takes all that is queued when DISPFB changes). Not checked since the GS thread.
+**Next action:** play further than the first hall with a script (the way out is the first objective: nobody has reached the second room), fix what
+stops there, then 1 and 2 above. For stops, first try `random_play.txt` with other orders of its actions.
 
-**Next action:** 1 (character), then text, then a script that pushes the stick and a check that the player's position changes, then gamepad and
-keyboard with `--show`.
-
-**Speed:** about 22 frames a second. The device thread is about 55 % busy (nearly all VU1 interpreter), the GS thread (`host/gs_thread.cpp`) about 59 %:
-sprites that read their own target run on one thread, and `make_state`/`load_clut` flush. The game's own thread and call tracing were not
-optimised. `fps.sh EXE SECONDS` counts frames, `prof.py EXE AFTER` samples each thread.
+**Speed:** the device thread is nearly all VU1 interpreter; the GS thread (`host/gs_thread.cpp`) draws sprites that read their own target on one
+thread. `fps.sh EXE SECONDS` counts frames, `prof.py EXE AFTER` samples each thread. The game's clock follows real time
+(`sly2_host_count_register`), so a slow frame skips time instead of slowing the game.
 
 **Sound:** `host/sound_mixer` plays the banks and streams the game asks for, to the speakers (`SLY2_SPEAKERS`) or `SLY2_AUDIO_FILE`;
 `SLY2_TRACE_SOUND=1` lists the commands. Gaps: step kinds 4, 20, 24, 27, 29, 30, 31; movie sound (command 0x3B family); the answers to extension
@@ -42,11 +38,11 @@ commands 0xB and 0xC. `wavlevels.py` prints the levels of a recording.
 other order than Sly 1: the swap is in `host/pad_source.cpp`, keep it out of the shared pad code.
 
 **Suite:** the known failing modules are `test_port_renderer_e2e`, `test_sly2_` frame_loop, dma_game_code, direct_renderer, frame_oracle,
-card_game_code, stream, gs_bridge, display_window, heap_game_code (their programs do not compile or link), and `test_sly2_host_dma`: its program is
-killed (signal 9) as it starts, probably by Falcon, not confirmed. Do not alter the program to get past it: a person has to allow it. So the DMA chain
-tests have NOT been run on the host code since 6a1c076.
+card_game_code, stream, gs_bridge, display_window, heap_game_code (their programs do not compile or link). Everything else passes, `test_sly2_host_dma` included (its program was killed at
+start on 2026-12-29, and no longer is).
 
-**Tools for pictures:** `SLY2_TRACE_DRAWS=1` (every draw of each frame), `SLY2_TRACE_VIF=1` (60 MB in 9 s, keep the tail). In
+**Tools for pictures:** `--screenshots DIRECTORY` keeps a picture of every second. `try.sh NAME SECONDS INPUT FIRST STEP` (absolute input path) runs
+a script and shows a crash trace or makes a sheet of the pictures; `crash2.sh SECONDS` (env INPUT, ALARM) gives an lldb trace. `SLY2_TRACE_DRAWS=1` (every draw of each frame), `SLY2_TRACE_VIF=1` (60 MB in 9 s, keep the tail). In
 `port/sly2/scratch/tmp`: `build.sh` (cached build), `go.sh NAME SECONDS ARGS` (one run; `look/NAME.{log,calls,ppm,png,wav}`, `EXE=` picks
 the program), `kicks.py`, `frame.py`, `strip.py LOG PROGRAM N`, `vu1dis.py`, `mkedits.py`, `suite.py` (the suite, 6 at a time; `suite.sh` is broken).
 
@@ -64,7 +60,7 @@ ours with a typo that dropped a whole function. Three checks, before reading any
 - `host replaces ...` lines in `scratch/loop/build.log`, and `shadow.py` (below): each stand-in whose comment says "draft" or "not
   decompiled" should be compared with the staged source and removed when the game's is typed. Left to do in `so_services.cpp`: CSo_Clone,
   ClonePo, RemapSoXfRef, MeasureCrv, FillCrvcCache, ConstrFromCnstr, SetXfKind, EnsureSoOxa, PxfFromAloRef; also CAseg_LoadFromBrx,
-  InitRogWindow, HookupCg, SetStepGravityRatio, LoadOptionFromBrx. Not every one is wrong: some exist for the host's layout.
+  HookupCg, SetStepGravityRatio, LoadOptionFromBrx. Not every one is wrong: some exist for the host's layout.
 - `typed edits skipped` in `build.log`: one block that misses drops all the unit's edits. Staging widens padding arrays of view structs
   before edits apply, so an edit must not quote a `u8 unknown_...[...]` line of a view: add a new struct and edit the uses.
 
@@ -90,11 +86,6 @@ texture functions and palette layout: no missing fix found there. Not run side b
 
 ## Side queue
 
-- **Movie text (`CMOVIETEXT`), next when text is drawn.** About ten units keep their own view with `text`, `cursor`, `font`, `baseFont`,
-  `markupFont` as ints: `screen-font/InitMovieText`, `InitCharacterMovieText`, `RewindMovieText`, `ReadMovieTextChar`, `SetMovieTextBaseColor`,
-  `font-break/CMovieText_*`, `DrawMovieTextCharacter` (0xA0 bytes on the stack). They need one shared host layout. With it: `MOVIEFONT` in the two Init
-  units (a `characters` pointer at 0x54, characters 0x40 apart; the host's are 0x80), `TEXTCHARACTER` / `Char_216BC8` and `FONTCHARACTER`
-  (`FindFontCharacter`) by LoadMovieCharacter's record, `fbfont.h`. Bitmap, window and shape characters are done, but no frame has drawn one.
 - **Blend tables with retail strides that hold `ASEG *`:** `EnsureAsegBlendDynamic` (0xC); plain blends (`ENT`/`BLENDENT` are 48 bytes on a host against
   the 0x20 stride; dropping their 8 padding bytes gives 32), `BuildPlainBlend` (own ASEG/CHN/VT views, an `int pasegbl`). Run blends: `RUNBLEND` is 192
   bytes on a host, its readers use retail's 0x90 to 0xA0 (`func_0020B840`, `ResetRunBlendFootsteps`, `SetRunBlendU`, `UpdateRunBlendFootsteps`).
@@ -102,7 +93,6 @@ texture functions and palette layout: no missing fix found there. Not run side b
 - Player views still at retail offsets: PLAYERJT in AddJsgContext_file, JTSTANDVIEW, JTJUMPVIEW, `GoalBrain_Update`'s JTVIEW (0xE20), `fun_001453f0`,
   `TARGETVIEW::imember` in FAttachGroundTarget. GOAL's subclasses have views whose fields no header names. `BLOTNODE::next` (0xB4).
 - `<stage>/unit_views_left.txt` lists the class views `unit_views.py` leaves (84): look there when a unit reads a wrong field.
-- `HandleJtMessage`: five events of message 9 (0x15E, 0x162, 0x1C7, 0x1C8, 0x27C) stop in `jt_services.cpp`.
 - `CedgeFindAtPos` (left out: 32-bit tree view, 12-byte nodes) and the pcbsp view of `sm/FPointInAloParts`.
 - Views over larger bases: CARRY is an XFM plus bytes, its objects may be SOs (0x180). Local `*VIEW` structs at retail offsets:
   the C views pass covers headers only.
@@ -121,7 +111,7 @@ texture functions and palette layout: no missing fix found there. Not run side b
 - Pointer arrays sized `<< 2`: `ClearGuardPathMode_file.cpp:137`, `HashTable_Clear/Resize`. `InitIkLimb` has no limb lengths (VU0).
 - No unit test covers CSo_Clone's copies of limbs, mirrors and segments.
 - 29 units have functions left out for not compiling (start of `port/sly2/scratch/loop/build.log`); each is a trap.
-- Guard views still at retail offsets: message 9 in `Chaser_HandleMessage`, `UpdateGuardSensor`, `fun_0020a818`, `ClearGuardPathMode`.
+- Guard views still at retail offsets: `UpdateGuardSensor`, `fun_0020a818`, `ClearGuardPathMode`.
 - `memset(&x, 0, retail size)` on structs that are larger on a host (WKR, 0x60).
 
 Added 2026-12-29:
@@ -193,6 +183,18 @@ unit defines, a pointer array, or an array of structs holding pointers; 12-byte 
   the word reads half the pointer. Give the pointer a member of its own, or widen the word.
 - A part embedded as `u8 name[N]` with later members that are really inside it (`SLY::carry`): reserve `sizeof` the part and alias them.
 
+Found on 2026-12-30:
+
+- An option of an object whose table has no class in `src/data/host_class_offsets.cpp` is read at retail's offset, and nothing is said. Look
+  there first when a script gets a null or odd value. Tables the units write by hand (`vt`, `D_002CA8A0`, `g_vtableAcgb` and the other
+  animation channels) still have none.
+- Records passed as `void *` between a sender and its receivers (messages): both must have one layout. Animation events are `ASEGMSG`, with
+  the event as a 32-bit word at 12 on a host. A receiver that takes the record as an `int *` is wrong.
+- `BASIC` on a host is the vptr and three pointers (32 bytes): a C view of a handle starts with them (`targetholder.h.edit`).
+- A field in a C view that hides its base's keeps its own place (`c_views.py`). A virtual slot left as `SLY2_HOST_TRAP` in a header
+  (`cmhost.h`, menus) stops the game although the function exists: declare the override.
+- Speech is mono "VAGp" streams. Object id 7 is Sly, 8 is Bentley.
+
 ## Open gaps
 
 Option type 4 (VU0); `XfmObject` and `Hnd` have no member registry
@@ -204,15 +206,14 @@ bitmap and palette headers (`InitStaticBitmapA/B`: `PALH`, `BMPH`, `CopyPaletteH
 - A host stand-in in `backfills.cpp` or a host unit replaces the game's function silently: a print in the game's code that never shows means that.
 - The matrix product: `A * B` applies B first. Do not swap operands in an edit.
 - The game's heap does not check: a level that overflows it shows as a bus error far away. It is 64 MiB now.
-- The decompilation's own `HandleJtMessage` is a view at retail offsets; `jt_services.cpp` does its work on JT's fields.
 - Running built programs from `/private/tmp`: endpoint protection kills them. Keep build and temporary directories in
   `port/sly2/scratch`.
 
 ## Proposed milestones
 
-All with an input script, since nothing past the memory card prompt can be reached without a button:
-1. The prompt is dismissed and `bevy_player_input_from_pad_cm` is called.
-2. The player's position changes when the script pushes the stick, and the character is drawn.
-3. No crash for 5 minutes of scripted play.
-4. 30 frames a second on average over a scripted run.
+With `start_new_game.txt` or a longer script (all but the last two hold now):
+1. The title screen is left by START and the briefing starts.
+2. The player has control (`bevy_player_input_from_pad_cm`), and pushing the stick changes the character's position.
+3. `random_play.txt` runs 190 seconds without a stop.
+4. 60 frames a second on average over a scripted run.
 5. The first level's end is reached by a script.
