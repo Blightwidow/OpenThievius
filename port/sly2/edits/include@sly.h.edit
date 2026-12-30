@@ -49,6 +49,12 @@ Host edits of include/sly.h (sly2-decomp, GPL-3.0-or-later).
     /* host: the carry part whole (carrypart.h), and the members of it that the class names */
     union {
     /* 0x17D0 */ u8 carry[sizeof(CARRYPART)]; /* the carry state: Carry_SetState */
+        struct { u8 host_pad_reach0[__builtin_offsetof(CARRYPART, ablend) + __builtin_offsetof(CARRYBLEND, paseg)];
+        /* 0x17DC */ struct ASEG *host_pasegReach0 __attribute__((packed)); /* the two animations of the reach: options set them */
+        };
+        struct { u8 host_pad_reach1[__builtin_offsetof(CARRYPART, ablend) + sizeof(CARRYBLEND) + __builtin_offsetof(CARRYBLEND, paseg)];
+        /* 0x17F0 */ struct ASEG *host_pasegReach1 __attribute__((packed));
+        };
         struct { u8 host_pad_pasegbl[__builtin_offsetof(CARRYPART, pasegbl)];
         /* 0x1800 */ struct ASEG *pasegCarry; /* SetJtJtcs (state 0) */
         };

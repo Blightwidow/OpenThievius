@@ -31,6 +31,21 @@ struct JT {
     void *PvPart() { return (char *)this + 0x4; }
 };
 """
+OUTER = """#include "sly2.h"
+struct ENTRY {
+    /* 0x0 */ f32 weight;
+    /* 0x4 */ void *paseg __attribute__((packed));
+    /* 0x8 */ void *pcrv;
+};
+struct INNER {
+    /* 0x0 */ s32 state;
+    /* 0x4 */ struct ENTRY aentry[2];
+};
+struct OUTER {
+    /* 0x0 */ s32 kind;
+    /* 0x4 */ struct INNER inner;
+};
+"""
 VIEW = """#include "sly2.h"
 struct VIEW {
     /* 0xC */ int second;
@@ -86,12 +101,13 @@ class PlayerLayout(unittest.TestCase):
         (staged / "src").mkdir()
         (staged / "include" / "sly2.h").write_text("typedef unsigned char u8;\ntypedef int s32;\ntypedef float f32;\n")
         (staged / "include" / "part.h").write_text(PART)
+        (staged / "include" / "outer.h").write_text(OUTER)
         part = jt_parts.Part("partOne", "part.h", "PART", 0x4, 0x1C, {"PvPart": 0}, (), 0)
         places = jt_parts.part_map(jt_parts.Layouts(staged, "clang"), part)
         self.text = jt_parts.rewrite_player(PLAYER, [(part, places)])
         (staged / "include" / "jt.h").write_text(self.text)
         (staged / "src" / "view.cpp").write_text(jt_parts.rewrite_view(VIEW, "VIEW", places, places.size))
-        layouts = jt_parts.Layouts(staged, "clang")
+        self.layouts = layouts = jt_parts.Layouts(staged, "clang")
         self.part, self.player, self.view = layouts.layout("part.h", "PART"), layouts.layout("jt.h", "JT"), layouts.layout("view.cpp", "VIEW")
 
     def test_the_players_name_is_the_parts_word(self):
@@ -111,6 +127,14 @@ class PlayerLayout(unittest.TestCase):
 
     def test_a_view_of_the_part_follows_it(self):
         self.assertEqual((self.view.members["second"], self.view.members["speed"]), (self.part.members["apaseg"] + 8, self.part.members["speed"]))
+
+    def test_an_array_inside_a_nested_struct_follows_its_own_stride(self):
+        entries = jt_parts.Nested("aentry", "outer.h", "ENTRY", 0xC, 2)
+        part = jt_parts.Part("partOne", "outer.h", "OUTER", 0x0, 0x20, {}, (jt_parts.Nested("inner", "outer.h", "INNER", 0, 1, (entries,)),), 0)
+        places = jt_parts.part_map(self.layouts, part)
+        entry = self.layouts.layout("outer.h", "ENTRY")
+        first = self.layouts.layout("outer.h", "OUTER").members["inner"] + self.layouts.layout("outer.h", "INNER").members["aentry"]
+        self.assertEqual(places.place(0x18), first + entry.size + entry.members["paseg"])
 
 
 if __name__ == "__main__":

@@ -21,12 +21,12 @@ VTABLE_OFFSET = 0xC  # of every class of the game in retail
 POINTER_WORDS = ("sptr", "__INTPTR_TYPE__")
 RETAIL_POINTER_SIZE = 4
 STORAGE_ALIGNMENT = 16
-FIELD = re.compile(r"/\*\s*0x([0-9A-Fa-f]+)\s*\*/\s+([^;{}()]*?)\b(\w+)\s*((?:\[[^\]]*\]\s*)*);")
+FIELD = re.compile(r"/\*\s*0x([0-9A-Fa-f]+)\s*\*/\s+([^;{}()]*?)\b(\w+)\s*((?:\[[^\]]*\]\s*)*)(?:__attribute__\(\(packed\)\)\s*)?;")
 OFFSET_CHECK = re.compile(r"SLY2_OFFSET_CHECK\((\w+), (\w+), 0x([0-9A-Fa-f]+)\)")
 PADDING = re.compile(r"\bu8\s+(unknown_0x([0-9A-Fa-f]+))\s*\[[^\]]*\]\s*;")
 
 Field = collections.namedtuple("Field", "retail type name array")
-Nested = collections.namedtuple("Nested", "member file struct stride count")  # a member that is itself laid out by a struct, or an array of them
+Nested = collections.namedtuple("Nested", "member file struct stride count nested", defaults=((),))  # a member that a struct lays out, or an array of them
 Part = collections.namedtuple("Part", "member file struct start end accessors nested tail")
 View = collections.namedtuple("View", "file struct part")
 RawOffset = collections.namedtuple("RawOffset", "file pattern owner")  # pattern: groups `offset` and, where the access is typed, `type`
@@ -35,7 +35,7 @@ JUMP = "new_1942f0/StartJmpDirectionAseg_file.cpp"
 PARTS = (
     Part("partJmp", "jmp.h", "JMP", 0x2C0, 0x4C0, {"PvJmp": 0}, (Nested("landing", "jmp.h", "LANDING", 0, 1),), 0),
     Part("partAttach", "attach.h", "ATTACH", 0x4C0, 0x9E0, {"PvAttach": 0, "PvAttachCarry": 0x440},
-         (Nested("carry", "carrypart.h", "CARRYPART", 0, 1),), 0),
+         (Nested("carry", "carrypart.h", "CARRYPART", 0, 1, (Nested("ablend", "carrypart.h", "CARRYBLEND", 0x14, 2),)),), 0),
     Part("partSafePoints", "safept.h", "SAFEPTLIST", 0x9E0, 0xDF0, {"PvPart9E0": 0}, (), 0),
     Part("partBinoc", "binoc.h", "BINOC", 0xF00, 0xF50, {"PvBinoc": 0, "PvBinocHud": 0x24}, (Nested("hud", "binoc.h", "BINOCHUD", 0, 1),), 0),
     Part("partPipe", "jtpipe.h", "JTPIPE", 0xF50, 0xFD0, {"PvPipe": 0}, (Nested("aent", "jtpipe.h", "PIPEBLENDENTRY", 0x10, 2),), 0),
@@ -157,20 +157,25 @@ class Layouts:
         return member_places(text[bounds[1]:bounds[2]], self.layout(file, struct).members)
 
 
-def part_map(layouts, part):
-    """The OffsetMap of a part, the structs it holds by value included."""
-    layout = layouts.layout(part.file, part.struct)
-    places = layouts.struct_places(part.file, part.struct)
-    text = layouts.text(part.file)
-    _, start, end = struct_body(text, part.struct)
+def nested_places(layouts, file, struct, nested_members):
+    """struct_places of a struct, with those of the structs it holds by value, at any depth."""
+    layout = layouts.layout(file, struct)
+    places = layouts.struct_places(file, struct)
+    text = layouts.text(file)
+    _, start, end = struct_body(text, struct)
     retail_of = {field.name: field.retail for field in struct_fields(text[start:end])}
-    for nested in part.nested:
-        inner = layouts.struct_places(nested.file, nested.struct)
+    for nested in nested_members:
+        inner = nested_places(layouts, nested.file, nested.struct, nested.nested)
         size = layouts.layout(nested.file, nested.struct).size
         for index in range(nested.count):
             for retail, (host, pointer) in inner.items():
                 places[retail_of[nested.member] + index * nested.stride + retail] = (layout.members[nested.member] + index * size + host, pointer)
-    return OffsetMap(places, layout.size + part.tail)
+    return places
+
+
+def part_map(layouts, part):
+    """The OffsetMap of a part, the structs it holds by value included."""
+    return OffsetMap(nested_places(layouts, part.file, part.struct, part.nested), layouts.layout(part.file, part.struct).size + part.tail)
 
 
 def slot(field, host, retail):
