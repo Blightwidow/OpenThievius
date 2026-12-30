@@ -1608,7 +1608,6 @@ TYPED_EDITS["step-rwm/CloneAnimref.cpp"] = [
 TYPED_EDITS["stream-chkpnt/Sw_Construct.cpp"] = TYPED_EDITS.get("stream-chkpnt/Sw_Construct.cpp", []) + [
     (r"(&this_->field_0x4648, )0x40", r"\1sizeof(JUMPANIM)", 1), (r"\A", '#include "sly2.h"\n#include "guard.h"\n', 1)]
 TYPED_EDITS["steprun-stream/StartJumpAnim.c"] = [(r"memset\(pjumper, 0, 0x70\)", "memset(pjumper, 0, sizeof *pjumper)", 2)]
-TYPED_EDITS["steprun-stream/HandleJumperMessage.cpp"] = [(r"u8 unknown_0x0\[0x8\];\n    s32 event;", "u8 unknown_0x0[0x10];\n    sptr event;", 1)]
 TYPED_EDITS["steprun-stream/CancelJumper.cpp"] = [
     (r"\A", '#include "sly2.h"\n#include "guard.h"\n', 1), (r"arg0 \+ 0x38", "&((JUMPER *)arg0)->pasega", 1)]
 TYPED_EDITS["steprun-stream/LoadJumpAnim.cpp"] = [
@@ -1637,15 +1636,6 @@ TYPED_EDITS["steprun-stream/StartDirAnim.cpp"] = [
     (r"SubscribeLoObject\(pdiranim->pasega, ", "SubscribeLoObject(pdiranim->phandle, ", 1),
     (r"pdiranim->ppasegCurrent = &pdiranims->paseg;", "pdiranim->pchoice = &pdiranim->achoice[1];", 1)]
 TYPED_EDITS["steprun-stream/LoadDirAnimSet.cpp"] = [(r"\(int\)entry->paseg", "(int)(sptr)entry->paseg", 1)]
-TYPED_EDITS["steprun-stream/steprun_stream_20ca48.cpp"] = TYPED_EDITS.get("steprun-stream/steprun_stream_20ca48.cpp", []) + [
-    (r'#include "asega.h"', '#include "asega.h"\n#include "sly2_host_diranim.h"', 1),
-    (r"\(ASEGA \*\*\)\(0x24 \+ arg0\)", "&((DIRANIM *)arg0)->phandle", 1),
-    (r"struct FlagObject \{[^}]*\};", "", 1), (r"return object->pasega == 0;", "return ((DIRANIM *)object)->phandle == 0;", 1),
-    (r"(?s)struct DirAnim \{.*?\n\};", "typedef DIRANIM DirAnim;", 1), (r"struct DIRCHOICE \{[^\n]*\};", "", 1), (r"(?s)struct DIRANIM \{.*?\n\};", "", 1),
-    (r"u8 unknown_0x0\[0x8\];\n    s32 field_0x8;", "u8 unknown_0x0[0x10];\n    sptr field_0x8;", 1),
-    (r"object->field_0x34", "object->fPrimary", 2), (r"object->field_0x38", "object->fSecondary", 2)]
-TYPED_EDITS["hide-puffer/GoalFollowCrvAnim_Update.cpp"] = TYPED_EDITS.get("hide-puffer/GoalFollowCrvAnim_Update.cpp", []) + [
-    (r"struct DIRANIM \{[^}]*\};", '#include "sly2_host_diranim.h"', 1), (r"panimref->pinst\)->pasega", "panimref->pinst)->phandle", 1)]
 TYPED_EDITS["step-rwm/ApplyAnimrefMotion.cpp"] = TYPED_EDITS.get("step-rwm/ApplyAnimrefMotion.cpp", []) + [
     (r"struct AnimrefObjectInstance \{[^}]*\};", '#include "sma.h"\ntypedef SMA AnimrefObjectInstance;', 1),
     (r"struct AnimrefDirectionInstance \{[^}]*\};", '#include "sly2_host_diranim.h"', 1),
