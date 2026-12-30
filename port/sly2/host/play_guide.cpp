@@ -6,9 +6,13 @@
 #include "sw.h"
 #include "cm.h"
 #include "button.h"
+#include "goals.h"
+#include "guardscriptbeh.h"
 #include "job.h"
 #include "jsg.h"
 #include "seqnode.h"
+#include "jt.h"
+#include "joy.h"
 #include "po.h"
 #include "pzo_hide.h"
 #include "swfind.h"
@@ -21,6 +25,7 @@
 
 struct VOLUME;
 extern "C" {
+GOAL *FindStepGoal(STEPGUARD *guard, s32 kind);
 extern SW g_sw;
 extern s32 g_clevel;
 PO *PpoSwFocusBase(SW *);
@@ -28,6 +33,7 @@ QW PosLoWorld(LO *);
 QW ConvertAloPos(LO *from, LO *to, QW position);
 s32 IdCurrentLevel(void);
 int FIsLoInWorld(LO *);
+int FIsBasicDerivedFrom(BASIC *, int);
 int FVolumeContainsPoint(VOLUME *, QW);
 LEVELID *PdescFromLevelRow(int);
 void RestartAtTaskOid(void *unused, void *level, int oid);
@@ -131,6 +137,16 @@ void trace_volume_buttons() {
     }
 }
 
+// A playable character: where it is, the kind of its state (GetJtKind: 0 on foot), what it holds on to and the way its stick is pushed.
+void print_character(JT *character) {
+    const Point place = place_of(character);
+    const JOY *stick = character->pjoy;
+    std::fprintf(stderr, "%d at %.0f %.0f %.0f, state %d, attach %d kind %d on %d, %s, stick %.2f to %.2f\n", character->oid, place.x, place.y,
+                 place.z, character->Slot89(), character->field_0x4CC, character->attachKind,
+                 character->field_0x4D4 ? reinterpret_cast<LO *>(character->field_0x4D4)->oid : -1,
+                 character->psoSurface ? "on a surface" : "in the air", stick ? stick->uStick : 0.0f, stick ? stick->radStick : 0.0f);
+}
+
 constexpr int kSequenceClass = 114;
 constexpr int kArgumentsShown = 5;
 
@@ -153,6 +169,25 @@ void trace_sequence_records(LO *const *sequences, int count) {
     }
 }
 
+// The command a guard's script is at (PCMDK in the game's script.h), when it has changed; the whole script when it starts.
+void trace_guard_script(unsigned long long read, LO *guard) {
+    static std::map<const LO *, const PCMD *> places;
+    static std::map<const LO *, const SCRIPT *> scripts;
+    const auto *behaviour = static_cast<const GUARDSCRIPTBEH *>(FindStepGoal(reinterpret_cast<STEPGUARD *>(guard), GOALCID_Script));
+    const SCRIPT *script = behaviour == nullptr ? nullptr : behaviour->pscript;
+    const PCMD *command = behaviour == nullptr ? nullptr : behaviour->pcmd;
+    if (script != nullptr && scripts[guard] != script) {
+        for (const PCMDNODE *node = static_cast<const PCMDNODE *>(script->slPcmd.pvFirst); node != nullptr; node = node->pcmdNext)
+            std::fprintf(stderr, "play:   guard %d script command kind %d object %d\n", guard->oid, node->pcmd.type, node->pcmd.oid);
+    }
+    scripts[guard] = script;
+    const auto known = places.find(guard);
+    if (known != places.end() && known->second == command) return;
+    places[guard] = command;
+    if (command == nullptr) std::fprintf(stderr, "play: read %llu guard %d has no script command\n", read, guard->oid);
+    else std::fprintf(stderr, "play: read %llu guard %d at script command kind %d object %d\n", read, guard->oid, command->type, command->oid);
+}
+
 // The record each thread of a running sequence is at, when it has changed: the game waits there.
 void trace_sequences(unsigned long long read, bool new_level) {
     static std::map<const SEQNODE *, const JSGE *> places;
@@ -167,6 +202,11 @@ void trace_sequences(unsigned long long read, bool new_level) {
         for (SEQNODE *thread = static_cast<SEQNODE *>(sequence->dlSeqnode.head); thread != nullptr;
              thread = static_cast<SEQNODE *>(thread->dleJsg.next)) {
             now[thread] = thread->precCur;
+            if (thread->ploDC != nullptr) trace_guard_script(read, static_cast<LO *>(thread->ploD8));
+            if (read % kReadsBetweenLines == 0 && thread->ploDrive != nullptr) {
+                std::fprintf(stderr, "play:   sequence %d drives ", sequence->oid);
+                print_character(static_cast<JT *>(thread->ploDrive));
+            }
             const auto known = places.find(thread);
             if (thread->precCur == nullptr || (known != places.end() && known->second == thread->precCur)) continue;
             std::fprintf(stderr, "play: read %llu sequence %d at %s\n", read, sequence->oid, text_of_record(sequence, thread->precCur).c_str());
@@ -266,6 +306,10 @@ void play_trace(unsigned long long read) {
     const Point place = place_of(player);
     std::fprintf(stderr, "play: read %llu player %d at %.0f %.0f %.0f, job %d, task %d\n", read, player->oid, place.x, place.y, place.z,
                 g_sw.pjobCurrent ? g_sw.pjobCurrent->oid : -1, g_sw.ptaskCurrent ? g_sw.ptaskCurrent->oid : -1);
+    if (FIsBasicDerivedFrom(player, CID_JT)) {
+        std::fprintf(stderr, "play:   character ");
+        print_character(static_cast<JT *>(player));
+    }
     trace_volumes_around(player);
 }
 
