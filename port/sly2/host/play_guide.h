@@ -13,7 +13,8 @@ namespace sly2::host {
 Situation play_situation();
 void play_change(const std::string& name, const std::array<float, 3>& numbers);
 
-// SLY2_TRACE_PLAY=1: once a second, prints the level, the player's place and the current job and task; and every change of a task's state.
+// SLY2_TRACE_PLAY=1: once a second, prints the level, the player's place and the current job and task; and every change of a task's state
+// or of the record a running sequence waits at. With SLY2_TRACE_SCRIPTS=1 (script_text.h) also every sequence's records, once for each level.
 void play_trace(unsigned long long read);
 
 }  // namespace sly2::host

@@ -2,6 +2,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of button-spliceobj/InitSwRootFrame_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 <<<<<<< old
+#include "cframeptr.h"
+=======
+#include "cframeptr.h"
+#include "lo.h"
+#include "classinfo.h"
+>>>>>>> new
+<<<<<<< old
         ref.req.cb = 0x10;
 =======
         ref.req.cb = (int)sizeof(BLOCK);
@@ -10,4 +17,23 @@ Host edits of button-spliceobj/InitSwRootFrame_file.cpp (sly2-decomp, GPL-3.0-or
             request.cb = cEntry * 8;
 =======
             request.cb = cEntry * (int)sizeof(BLOCKENTRY);
+>>>>>>> new
+<<<<<<< old
+struct BLOCK { s32 id; s32 cEntry; BLOCKENTRY *aentry; BLOCK *pnext; };
+=======
+struct BLOCK { s32 id; s32 cEntry; BLOCKENTRY *aentry; BLOCK *pnext; };
+extern "C" void sly2_host_trace_script(int block, int entry, const CPair *pair); /* host: script_text.h */
+extern "C" void sly2_host_trace_script_owner(int block, int entry, int object, int object_class);
+>>>>>>> new
+<<<<<<< old
+            pentry->pframe = 0;
+=======
+            pentry->pframe = 0;
+            sly2_host_trace_script(id, index, handle.p);
+>>>>>>> new
+<<<<<<< old
+    if (iblock == -1) return 0;
+=======
+    if (iblock == -1) return 0;
+    if (plo != 0) sly2_host_trace_script_owner(psw->pblockCur->id, iblock, plo->oid, plo->Slot6()->cid);
 >>>>>>> new

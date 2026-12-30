@@ -5,13 +5,18 @@
 
 #include "sw.h"
 #include "cm.h"
-#include "job.h"
-#include "po.h"
-#include "swfind.h"
 #include "button.h"
+#include "job.h"
+#include "jsg.h"
+#include "seqnode.h"
+#include "po.h"
+#include "pzo_hide.h"
+#include "swfind.h"
 #include "xfm.h"
 
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <map>
 
 extern "C" {
@@ -47,18 +52,44 @@ Point place_of(LO *object) {
 }
 
 // A volume button (alarm-button/FAbsorbButtonWkr_file.cpp): a volume of 0x70 bytes, its centre at 0x50 of them, then the button. It asks for the
-// state of a task when the player enters it, so it shows where a task is over.
+// state of a task, or starts a sequence, when the player enters it.
 struct VolumeButton : XFM {
     u8 before[0x50];
     QW centre;
     float radiusSquared;
+    u8 after[0xC];
     BTN button;
 };
+static_assert(__builtin_offsetof(VolumeButton, button) - __builtin_offsetof(VolumeButton, before) == 0x70);
 constexpr int kVolumeButtonClass = 24;
+constexpr int kAttachPointClass = 35;
 
 struct TaskRequest {
     s32 task, state;
 };
+
+void print_requests(int count, const u8 *requests) {
+    for (int request = 0; request < count; ++request) {
+        TaskRequest wanted;
+        __builtin_memcpy(&wanted, requests + request * sizeof wanted, sizeof wanted);
+        std::fprintf(stderr, ", task %d %s", wanted.task, name_of_state(wanted.state));
+    }
+}
+
+// The points the player can hold on to that start a sequence or ask for the state of a task when grabbed.
+void trace_attach_points() {
+    static LO *points[kTaskLimit];
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, kAttachPointClass, nullptr, kTaskLimit, points);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        const ATTACHPT *point = static_cast<ATTACHPT *>(points[index]);
+        if (point->jsg == 0 && point->ctaskreq == 0) continue;
+        const Point place = place_of(points[index]);
+        std::fprintf(stderr, "play: point %d at %.0f %.0f %.0f", point->oid, place.x, place.y, place.z);
+        print_requests(point->ctaskreq, point->ataskreq);
+        if (point->jsg != 0) std::fprintf(stderr, ", sequence %d", reinterpret_cast<LO *>(point->jsg)->oid);
+        std::fprintf(stderr, "\n");
+    }
+}
 
 void trace_volume_buttons() {
     static LO *buttons[kTaskLimit];
@@ -70,13 +101,54 @@ void trace_volume_buttons() {
         __builtin_memcpy(&centre, &position, sizeof centre);
         std::fprintf(stderr, "play: volume %d at %.0f %.0f %.0f, radius %.0f", volume->oid, centre.x, centre.y, centre.z,
                      __builtin_sqrtf(volume->radiusSquared));
-        for (int request = 0; request < volume->button.ctaskreq; ++request) {
-            TaskRequest wanted;
-            __builtin_memcpy(&wanted, volume->button.ataskreq + request * sizeof wanted, sizeof wanted);
-            std::fprintf(stderr, ", task %d %s", wanted.task, name_of_state(wanted.state));
-        }
+        print_requests(volume->button.ctaskreq, volume->button.ataskreq);
+        if (volume->button.pjsg != nullptr) std::fprintf(stderr, ", sequence %d", static_cast<LO *>(volume->button.pjsg)->oid);
         std::fprintf(stderr, "\n");
     }
+}
+
+constexpr int kSequenceClass = 114;
+constexpr int kArgumentsShown = 5;
+
+// A record of a sequence: its place, its kind (JSGEK in the game's stepguard-jsg/AddJsgContext_file.cpp), then its first arguments.
+std::string text_of_record(const JSG *sequence, const JSGE *record) {
+    char text[160];
+    int used = std::snprintf(text, sizeof text, "record %d kind 0x%X%s", static_cast<int>(record - static_cast<const JSGE *>(sequence->ajsge)),
+                             record->jsgek, record->fAsync ? " (goes on)" : "");
+    for (int index = 0; index < kArgumentsShown; ++index) used += std::snprintf(text + used, sizeof text - used, " %d", record->arg[index].n);
+    return text;
+}
+
+// Every sequence of the level, record by record.
+void trace_sequence_records(LO *const *sequences, int count) {
+    for (int index = 0; index < count; ++index) {
+        const JSG *sequence = static_cast<const JSG *>(sequences[index]);
+        const JSGE *records = static_cast<const JSGE *>(sequence->ajsge);
+        for (int place = 0; records != nullptr && place < sequence->cjsge; ++place)
+            std::fprintf(stderr, "script: sequence %d %s\n", sequence->oid, text_of_record(sequence, &records[place]).c_str());
+    }
+}
+
+// The record each thread of a running sequence is at, when it has changed: the game waits there.
+void trace_sequences(unsigned long long read, bool new_level) {
+    static std::map<const SEQNODE *, const JSGE *> places;
+    static LO *sequences[kTaskLimit];
+    const int found = CploFindSwObjectsByClass(&g_sw, 5, kSequenceClass, nullptr, kTaskLimit, sequences);
+    const int count = found < kTaskLimit ? found : kTaskLimit;
+    if (new_level && std::getenv("SLY2_TRACE_SCRIPTS") != nullptr) trace_sequence_records(sequences, count);
+    std::map<const SEQNODE *, const JSGE *> now;
+    for (int index = 0; index < count; ++index) {
+        JSG *sequence = static_cast<JSG *>(sequences[index]);
+        if (sequence->fRunning == 0) continue;
+        for (SEQNODE *thread = static_cast<SEQNODE *>(sequence->dlSeqnode.head); thread != nullptr;
+             thread = static_cast<SEQNODE *>(thread->dleJsg.next)) {
+            now[thread] = thread->precCur;
+            const auto known = places.find(thread);
+            if (thread->precCur == nullptr || (known != places.end() && known->second == thread->precCur)) continue;
+            std::fprintf(stderr, "play: read %llu sequence %d at %s\n", read, sequence->oid, text_of_record(sequence, thread->precCur).c_str());
+        }
+    }
+    places.swap(now);
 }
 
 const char *name_of_state(int state) {
@@ -128,13 +200,17 @@ void play_trace(unsigned long long read) {
     }
     PO *player = PpoSwFocusBase(&g_sw);
     if (player == nullptr) return;
+    trace_sequences(read, states.empty());
     static LO *tasks[kTaskLimit];
     const int count = CploFindSwObjectsByClass(&g_sw, 5, CID_TASK, nullptr, kTaskLimit, tasks);
     for (int index = 0; index < count && index < kTaskLimit; ++index) {
         const TASK *task = static_cast<TASK *>(tasks[index]);
         const auto known = states.find(task->oid);
         if (known != states.end() && known->second == task->state) continue;
-        if (states.empty()) trace_volume_buttons();
+        if (states.empty()) {
+            trace_volume_buttons();
+            trace_attach_points();
+        }
         states[task->oid] = task->state;
         std::fprintf(stderr, "play: read %llu task %d %s, job %d", read, task->oid, name_of_state(task->state), task->job ? task->job->oid : -1);
         if (task->ploMarker != nullptr) {
