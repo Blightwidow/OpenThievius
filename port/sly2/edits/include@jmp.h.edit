@@ -32,3 +32,8 @@ struct LANDING {
     u8 unknown_0x1DC[0x1F0 - 0x1DC];
 =======
 >>>>>>> new
+<<<<<<< old
+struct JMPASEGA { u8 unknown_0x0[0x28]; u64 grfo; u8 unknown_0x30[0x10C - 0x30]; s32 field_0x10C; u8 unknown_0x110[0x124 - 0x110]; s32 field_0x124; u8 unknown_0x128[0x17C - 0x128]; s32 kind; };
+=======
+struct JMPASEGA : LO { }; /* host: its words are at an offset of the object's own class (StartJmpDirectionAseg_file.cpp, JmpTargetWord) */
+>>>>>>> new

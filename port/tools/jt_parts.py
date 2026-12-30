@@ -32,10 +32,13 @@ View = collections.namedtuple("View", "file struct part")
 RawOffset = collections.namedtuple("RawOffset", "file pattern owner")  # pattern: groups `offset` and, where the access is typed, `type`
 
 JUMP = "new_1942f0/StartJmpDirectionAseg_file.cpp"
+RUNS = (Nested("abl", "runblend.h", "BLRUN", 0x40, 2),)
 PARTS = (
     Part("partJmp", "jmp.h", "JMP", 0x2C0, 0x4C0, {"PvJmp": 0}, (Nested("landing", "jmp.h", "LANDING", 0, 1),), 0),
     Part("partAttach", "attach.h", "ATTACH", 0x4C0, 0x9E0, {"PvAttach": 0, "PvAttachCarry": 0x440},
-         (Nested("carry", "carrypart.h", "CARRYPART", 0, 1, (Nested("ablend", "carrypart.h", "CARRYBLEND", 0x14, 2),)),), 0),
+         (Nested("carry", "carrypart.h", "CARRYPART", 0, 1, (Nested("ablend", "carrypart.h", "CARRYBLEND", 0x14, 2),)),
+          Nested("entriesA", "blendentry.h", "BLENDENTRY", 0x20, 8), Nested("entriesB", "blendentry.h", "BLENDENTRY", 0x20, 8),
+          Nested("runBlendA", "runblend.h", "RUNBLEND", 0, 1, RUNS), Nested("runBlendB", "runblend.h", "RUNBLEND", 0, 1, RUNS)), 0),
     Part("partSafePoints", "safept.h", "SAFEPTLIST", 0x9E0, 0xDF0, {"PvPart9E0": 0}, (), 0),
     Part("partBinoc", "binoc.h", "BINOC", 0xF00, 0xF50, {"PvBinoc": 0, "PvBinocHud": 0x24}, (Nested("hud", "binoc.h", "BINOCHUD", 0, 1),), 0),
     Part("partPipe", "jtpipe.h", "JTPIPE", 0xF50, 0xFD0, {"PvPipe": 0}, (Nested("aent", "jtpipe.h", "PIPEBLENDENTRY", 0x10, 2),), 0),

@@ -5,6 +5,15 @@ Host edits of new_1942f0/StartJmpDirectionAseg_file.cpp (sly2-decomp, GPL-3.0-or
 extern QW g_2a2dd0;
 =======
 extern "C" QW g_2a2dd0;
+
+/* host: where the object's class keeps a retail offset (option_services.cpp) */
+extern "C" long sly2_host_option_offset(void *object, int retail);
+
+/* host: a word of what the jump lands on, whose class the jump does not name */
+static inline s32 JmpTargetWord(JMPASEGA *ptarget, int retail)
+{
+    return *(s32 *)((char *)ptarget + sly2_host_option_offset(ptarget, retail));
+}
 >>>>>>> new
 <<<<<<< old
 
@@ -169,4 +178,29 @@ extern "C" const int sly2_host_cnvo_link = (int)__builtin_offsetof(CNVO, field_0
 
 void func_0019C8B0(struct CNVO *pcnvo, s32 *pgrf) {
     if ((s32)pcnvo->grfo != 0) {
+>>>>>>> new
+<<<<<<< old
+            if (pasega->kind == 1)
+=======
+            if (JmpTargetWord(pasega, 0x17C) == 1)
+>>>>>>> new
+<<<<<<< old
+            if (pjmp->pasega->kind == 3) {
+=======
+            if (JmpTargetWord(pjmp->pasega, 0x17C) == 3) {
+>>>>>>> new
+<<<<<<< old
+        StartJmpAttach(pjmp, pjmp->pasega->field_0x10C, 0xE0);
+=======
+        StartJmpAttach(pjmp, JmpTargetWord(pjmp->pasega, 0x10C), 0xE0);
+>>>>>>> new
+<<<<<<< old
+        if (pasega->field_0x124 == 3) {
+=======
+        if (JmpTargetWord(pasega, 0x124) == 3) {
+>>>>>>> new
+<<<<<<< old
+    StartAttach(pjmp->pjt->PvAttach(), kind, pasega, pasega ? (char *)pasega + offset : 0);
+=======
+    StartAttach(pjmp->pjt->PvAttach(), kind, pasega, pasega ? (char *)pasega + sly2_host_option_offset(pasega, offset) : 0);
 >>>>>>> new

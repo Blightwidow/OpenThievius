@@ -1863,7 +1863,25 @@ add_typed_edits({
         (r"    u8 unknown_0x1DC\[0x1F0 - 0x1DC\];\n", "", 1),
     ],
     "include/attach.h": [
-        (r'#include "sw\.h"\n', '#include "sw.h"\n#include "carrypart.h"\n', 1),
+        (r'#include "sw\.h"\n', '#include "sw.h"\n#include "carrypart.h"\n#include "blendentry.h"\n#include "runblend.h"\n', 1),
+        # the blends and the runs as the structs their functions take them for, whose pointers are wide here
+        (r"    /\* (0x070|0x330) \*/ u8 (blend([AB]))\[0x100\];[^\n]*\n",
+         r"    union {\n        u8 \2[sizeof(BLENDENTRY) * 8];\n        /* \1 */ BLENDENTRY entries\3[8];\n    } __attribute__((aligned(16)));\n", 2),
+        (r"    /\* 0x180 \*/ u8 runA\[0x4\];[^\n]*\n    /\* 0x184 \*/ struct ASEG \*pasegRunA;[^\n]*\n    u8 unknown_0x188\[0xA8\];\n",
+         "    union {\n"
+         "        u8 runA[sizeof(RUNBLEND)];\n"
+         "        /* 0x180 */ RUNBLEND runBlendA;\n"
+         "        struct { u8 host_pad_pasegRunA[__builtin_offsetof(RUNBLEND, pasegbl)]; struct ASEG *pasegRunA; };\n"
+         "    } __attribute__((aligned(16)));\n", 1),
+        (r"    /\* 0x240 \*/ u8 runB\[0x4\];[^\n]*\n    /\* 0x244 \*/ struct ASEG \*pasegRunB;[^\n]*\n    u8 unknown_0x248\[0x18\];\n"
+         r"    /\* 0x260 \*/ f32 field_0x260;[^\n]*\n    u8 unknown_0x264\[0x3C\];\n    /\* 0x2A0 \*/ f32 field_0x2A0;[^\n]*\n    u8 unknown_0x2A4\[0x4C\];\n",
+         "    union {\n"
+         "        u8 runB[sizeof(RUNBLEND)];\n"
+         "        /* 0x240 */ RUNBLEND runBlendB;\n"
+         "        struct { u8 host_pad_pasegRunB[__builtin_offsetof(RUNBLEND, pasegbl)]; struct ASEG *pasegRunB; };\n"
+         "        struct { u8 host_pad_field_0x260[__builtin_offsetof(RUNBLEND, abl[0].velocity)]; f32 field_0x260; }; /* the slow run's speed */\n"
+         "        struct { u8 host_pad_field_0x2A0[__builtin_offsetof(RUNBLEND, abl[1].velocity)]; f32 field_0x2A0; }; /* the fast run's */\n"
+         "    } __attribute__((aligned(16)));\n", 1),
         (r"s32 imember;", "sptr imember;", 1),
         (r"LO \*ptarget, s32 imember\);", "LO *ptarget, sptr imember);", 1),
         (r"    u8 unknown_0x504\[0x8\];\n", "    /* 0x504 */ void *ptemplateTargetIndicator; /* JT's name for it */\n    u8 unknown_0x508[0x4];\n", 1),

@@ -16,3 +16,26 @@ static inline void SetAttachTunnel(ATTACH *pattach)
             /* host: the first word of the MEMBER that the pipe keeps there */
             TN *ptn = *(TN **)((char *)plo + sly2_host_option_offset(plo, 0x190));
 >>>>>>> new
+<<<<<<< old
+        } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x22) != 0) {
+            LO *plo = pattach->ptarget;
+            TN *ptn = *(TN **)((char *)plo + 0xE0);
+=======
+        } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x22) != 0) {
+            LO *plo = pattach->ptarget;
+            TN *ptn = *(TN **)((char *)plo + sly2_host_option_offset(plo, 0xE0));
+>>>>>>> new
+<<<<<<< old
+                pattach->ptn->sRadFake = *(float *)((char *)plo + 0x10C);
+=======
+                pattach->ptn->sRadFake = *(float *)((char *)plo + sly2_host_option_offset(plo, 0x10C));
+>>>>>>> new
+<<<<<<< old
+        } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x26) != 0) {
+            LO *plo = pattach->ptarget;
+            TN *ptn = *(TN **)((char *)plo + 0xE0);
+=======
+        } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x26) != 0) {
+            LO *plo = pattach->ptarget;
+            TN *ptn = *(TN **)((char *)plo + sly2_host_option_offset(plo, 0xE0));
+>>>>>>> new
