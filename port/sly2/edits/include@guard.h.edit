@@ -11,3 +11,10 @@ Host edits of include/guard.h (sly2-decomp, GPL-3.0-or-later).
 =======
     struct ALERT *previous; /* host: the other half of the link */
 >>>>>>> new
+<<<<<<< old
+    u8 unknown_0x70[0xC];
+=======
+    /* 0x70 */ s32 fCheckLine;   /* host: named here; PsenseFindNotice reads both through its NOTICE, the same object */
+    u8 unknown_0x74[0x4];
+    /* 0x78 */ s32 fAlert;
+>>>>>>> new

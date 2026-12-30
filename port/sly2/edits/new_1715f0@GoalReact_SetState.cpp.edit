@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_1715f0/GoalReact_SetState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        ptrack->panimref = *(ANIMREF **)&pgoal->pxf->posGoal;
+        if (pgoal->pxf->pxfParent != 0) {
+=======
+        ptrack->panimref = ((AIMSTATE *)pgoal->pxf)->panimref /* host: the guard's aim object, not a transform */;
+        if (((AIMSTATE *)pgoal->pxf)->pxfA != 0) {
+>>>>>>> new

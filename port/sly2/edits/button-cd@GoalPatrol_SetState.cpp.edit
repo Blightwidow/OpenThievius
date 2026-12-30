@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of button-cd/GoalPatrol_SetState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+            GOAL_GUARD(pgoal)->tCooldown = now + GRandInRange(pnotice->low, pnotice->high);
+=======
+            GOAL_GUARD(pgoal)->tCooldown = now + GRandInRange(pnotice->field_0x60, pnotice->field_0x64);
+>>>>>>> new

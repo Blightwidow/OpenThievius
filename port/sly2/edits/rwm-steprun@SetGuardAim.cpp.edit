@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rwm-steprun/SetGuardAim.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    if (paim != 0 && paim->pxfParent != 0) {
+        void *pact = CreateXfAct1(pguard, paim->pxfParent, 5, 8, 3, g_2a2dd0);
+=======
+    if (paim != 0 && ((AIMSTATE *)paim)->pxfA != 0 /* host: the guard's aim object, not a transform */) {
+        void *pact = CreateXfAct1(pguard, ((AIMSTATE *)paim)->pxfA, 5, 8, 3, g_2a2dd0);
+>>>>>>> new

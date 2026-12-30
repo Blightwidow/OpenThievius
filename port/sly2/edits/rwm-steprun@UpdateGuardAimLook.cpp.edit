@@ -1,0 +1,13 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rwm-steprun/UpdateGuardAimLook.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+    QW posLook = ConvertXfPos(pguard->field_0xF10, pguard->paim->pxfParent->pxfParent, pguard->vecLook);
+    QW dpos = VectorSub(posLook, pguard->paim->pxfParent->mat.row[3]);
+    MATRIX3Q mat = BuildRotateVectorsMatrix(*(QW *)&pguard->paim->pactFirst, dpos);
+=======
+    const AIMSTATE *paim = (const AIMSTATE *)pguard->paim; /* host: the guard's aim object, not a transform */
+    QW posLook = ConvertXfPos(pguard->field_0xF10, paim->pxfA->pxfParent, pguard->vecLook);
+    QW dpos = VectorSub(posLook, paim->pxfA->mat.row[3]);
+    MATRIX3Q mat = BuildRotateVectorsMatrix(paim->vecRest, dpos);
+>>>>>>> new

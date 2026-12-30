@@ -1,0 +1,8 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of crv-lo/GoalPostWatch_SetState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+        GOAL_GUARD(pgoal)->tCooldown = tNow + GRandInRange(pgoal->pnotice->low, pgoal->pnotice->high);
+=======
+        GOAL_GUARD(pgoal)->tCooldown = tNow + GRandInRange(pgoal->pnotice->field_0x60, pgoal->pnotice->field_0x64);
+>>>>>>> new

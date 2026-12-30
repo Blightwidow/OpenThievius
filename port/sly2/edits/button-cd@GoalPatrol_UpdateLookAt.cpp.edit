@@ -1,0 +1,20 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of button-cd/GoalPatrol_UpdateLookAt.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct ATTACKTARGET : LO {
+=======
+#include "targetlist.h"
+typedef TGTXFM ATTACKTARGET; /* host: the shared definition, not this copy */
+struct ATTACKTARGETCOPY : LO {
+>>>>>>> new
+<<<<<<< old
+                        if (ptarget->grftak & 0x17E)
+=======
+                        if (ptarget->grf & 0x17E)
+>>>>>>> new
+<<<<<<< old
+                        sRadius = ptarget->sRadius;
+=======
+                        sRadius = ptarget->field_0xEC;
+>>>>>>> new
