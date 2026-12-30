@@ -92,13 +92,29 @@ const Layout& layout_of(std::uint8_t psm) {
     }
 }
 
-// The pixel's number in the memory, counted in the format's pixels.
+// One line of a buffer: gives a pixel's number in the memory, counted in the format's pixels.
+class Line {
+public:
+    Line(const Layout& layout, std::uint32_t block, std::uint32_t buffer_width, int y)
+        : width_bits_(layout.width_bits), page_bits_(16 - layout.pixel_bits) {
+        const std::uint32_t pages = layout.width_bits == 7 ? std::max(buffer_width >> 1, 1u) : buffer_width;
+        const int block_bits = 11 - layout.pixel_bits;  // log2 of a block's pixels
+        first_ = (block + (static_cast<std::uint32_t>(y) >> layout.height_bits) * pages * 32) << block_bits;
+        last_ = (kBlocks << block_bits) - 1;
+        place_ = &layout.place[(y & ((1 << layout.height_bits) - 1)) << layout.width_bits];
+    }
+    std::uint32_t operator[](int x) const {
+        return (first_ + ((static_cast<std::uint32_t>(x) >> width_bits_) << page_bits_) + place_[x & ((1 << width_bits_) - 1)]) & last_;
+    }
+
+private:
+    const std::uint16_t* place_;
+    std::uint32_t first_, last_;
+    int width_bits_, page_bits_;  // log2 of a page's width and of all its pixels
+};
+
 inline std::uint32_t pixel_index(const Layout& layout, std::uint32_t block, std::uint32_t buffer_width, int x, int y) {
-    const std::uint32_t pages = layout.width_bits == 7 ? std::max(buffer_width >> 1, 1u) : buffer_width;
-    const std::uint32_t page = (static_cast<std::uint32_t>(y) >> layout.height_bits) * pages + (static_cast<std::uint32_t>(x) >> layout.width_bits);
-    const std::uint32_t place = layout.place[((y & ((1 << layout.height_bits) - 1)) << layout.width_bits) | (x & ((1 << layout.width_bits) - 1))];
-    const int block_bits = 11 - layout.pixel_bits;  // log2 of a block's pixels
-    return (((block + page * 32) << block_bits) + place) & ((kBlocks << block_bits) - 1);
+    return Line(layout, block, buffer_width, y)[x];
 }
 
 int raster_bits(std::uint8_t psm) {  // of one pixel in a transfer
@@ -134,10 +150,11 @@ struct Range {
     std::uint32_t first, count;
     bool touches(const Range& other) const { return first < other.first + other.count && other.first < first + count; }
 };
-Range buffer_range(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int lines) {
+Range buffer_range(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int lines, int first_line = 0) {
     const Layout& layout = layout_of(psm);
     const std::uint32_t pages = layout.width_bits == 7 ? std::max((buffer_width + 1) >> 1, 1u) : std::max(buffer_width, 1u);
-    return {block, ((static_cast<std::uint32_t>(std::max(lines, 1)) - 1) / (1u << layout.height_bits) + 1) * pages * 32};
+    const std::uint32_t first_page = static_cast<std::uint32_t>(first_line) >> layout.height_bits;
+    return {block + first_page * pages * 32, (((static_cast<std::uint32_t>(std::max(lines, 1)) - 1) >> layout.height_bits) + 1 - first_page) * pages * 32};
 }
 
 int clamp255(int value) { return value < 0 ? 0 : value > 255 ? 255 : value; }
@@ -161,16 +178,20 @@ SoftwareGs::SoftwareGs() : memory_(new std::uint8_t[kGsMemoryBytes]()) {
 }
 
 std::uint32_t SoftwareGs::get(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int x, int y) const {
+    return get_from(memory_.get(), psm, block, buffer_width, x, y);
+}
+
+std::uint32_t SoftwareGs::get_from(const std::uint8_t* memory, std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int x, int y) {
     const std::uint32_t index = pixel_index(layout_of(psm), block, buffer_width, x, y);
-    const auto word = [&] { std::uint32_t value; std::memcpy(&value, &memory_[index * 4], 4); return value; };
+    const auto word = [&] { std::uint32_t value; std::memcpy(&value, &memory[index * 4], 4); return value; };
     switch (psm) {
         case gs::kPsmct16: case gs::kPsmct16s: case gs::kPsmz16: case gs::kPsmz16s: {
             std::uint16_t value;
-            std::memcpy(&value, &memory_[index * 2], 2);
+            std::memcpy(&value, &memory[index * 2], 2);
             return value;
         }
-        case gs::kPsmt8: return memory_[index];
-        case gs::kPsmt4: return memory_[index >> 1] >> ((index & 1) * 4) & 15;
+        case gs::kPsmt8: return memory[index];
+        case gs::kPsmt4: return memory[index >> 1] >> ((index & 1) * 4) & 15;
         case gs::kPsmt8h: return word() >> 24;
         case gs::kPsmt4hl: return word() >> 24 & 15;
         case gs::kPsmt4hh: return word() >> 28;
@@ -214,7 +235,21 @@ std::uint32_t SoftwareGs::peek(std::uint32_t block, std::uint32_t buffer_width, 
 
 void SoftwareGs::read(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y, int width, int height, std::uint8_t* rgba) {
     flush();
+    read_drawn(block, buffer_width, psm, x, y, width, height, rgba);
+}
+
+void SoftwareGs::read_drawn(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y, int width, int height, std::uint8_t* rgba) const {
     for (int line = 0; line < height; ++line) {
+        if (layout_of(psm).pixel_bits == 5) {  // 24 and 32 bits a pixel: the words are the colours
+            const Line pixels(layout_of(psm), block, buffer_width, y + line);
+            for (int column = 0; column < width; ++column, rgba += 4) {
+                std::uint32_t colour;
+                std::memcpy(&colour, &memory_[pixels[x + column] * 4], 4);
+                colour |= 0xFF000000;
+                std::memcpy(rgba, &colour, 4);
+            }
+            continue;
+        }
         for (int column = 0; column < width; ++column, rgba += 4) {
             const std::uint32_t colour = texture_colour(psm, get(psm, block, buffer_width, x + column, y + line), 0, 0, false) | 0xFF000000;
             std::memcpy(rgba, &colour, 4);
@@ -467,10 +502,12 @@ void SoftwareGs::load_clut(std::uint64_t value) {
         default: break;
     }
     if (!load || !indexed(tex0.psm)) return;
-    if (!primitives_queue_.empty()) {
+    if (!primitives_queue_.empty()) {  // they all draw into the same buffers, no line of them below queued_lines_
         const State& last = states_.back();
         const Range clut{tex0.cbp, 4};
-        if (clut.touches(buffer_range(last.frame_psm, last.frame_block, last.frame_width, 1024))) flush();
+        if (clut.touches(buffer_range(last.frame_psm, last.frame_block, last.frame_width, queued_lines_)) ||
+            clut.touches(buffer_range(last.depth_psm, last.depth_block, last.frame_width, queued_lines_)))
+            flush();
     }
     const int entries = tex0.psm == gs::kPsmt8 || tex0.psm == gs::kPsmt8h ? 256 : 16;
     const bool narrow = is16(tex0.cpsm);
@@ -560,7 +597,10 @@ bool SoftwareGs::make_state() {
     state.scissor_y0 = scissor.y0;
     state.scissor_y1 = scissor.y1;
     state.test = gs::Test::decode(context.test);
-    state.depth_write = field(context.zbuf, 32, 1) == 0 && state.test.zte;
+    // a pixel that never passes the alpha test and then writes the frame only: the game's way to leave the depth alone
+    const bool frame_only = state.test.ate && state.test.atst == gs::AlphaTest::Never &&
+                            (state.test.afail == gs::AlphaFail::FbOnly || state.test.afail == gs::AlphaFail::RgbOnly);
+    state.depth_write = field(context.zbuf, 32, 1) == 0 && state.test.zte && !frame_only;
     state.alpha = gs::Alpha::decode(context.alpha);
     state.textured = shape.tme;
     state.fogged = shape.fge;
@@ -613,7 +653,9 @@ bool SoftwareGs::make_state() {
         state.alpha_one = static_cast<std::uint8_t>(field(texa_, 32, 8));
         state.black_transparent = field(texa_, 15, 1) != 0;
         const Range texture = buffer_range(tex0.psm, tex0.tbp0, tex0.tbw, std::min(1 << state.height_bits, 512));
-        reads_target |= texture.touches(colour) || (uses_depth && texture.touches(depth));
+        const bool levels_differ = state.levels_far && state.last_level != 0;
+        state.one_level = !levels_differ && state.linear_near == state.linear_far;
+        reads_target |= texture.touches(colour) || texture.touches(depth);  // the depth too when this state leaves it alone: others in the queue may not
     }
     if (!primitives_queue_.empty()) {
         const State& last = states_.back();
@@ -656,7 +698,8 @@ void SoftwareGs::emit(const Vertex& first, const Vertex& second, const Vertex& t
     primitive.last_line = std::min((high_y >> 4) + 1, state.scissor_y1);
     if (primitive.first_line > primitive.last_line || (high_x >> 4) + 1 < state.scissor_x0 || (low_x >> 4) > state.scissor_x1) return;
     primitives_queue_.push_back(primitive);
-    ++primitives_;
+    queued_lines_ = std::max(queued_lines_, primitive.last_line + 1);
+    primitives_.store(primitives_.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);  // one thread counts
 }
 
 // ---- drawing
@@ -668,7 +711,8 @@ void SoftwareGs::flush() {
             first = std::min(first, primitive.first_line);
             last = std::max(last, primitive.last_line);
         }
-        if (serial_) {
+        texture_memory_ = memory_.get();
+        if (serial_ && !separate_texture(first, last)) {
             draw_band(first, last);
         } else {
             const int first_band = first / kBandLines, bands = last / kBandLines - first_band + 1;
@@ -678,6 +722,7 @@ void SoftwareGs::flush() {
             });
         }
         primitives_queue_.clear();
+        queued_lines_ = 0;
     }
     if (!states_.empty()) {
         states_.clear();
@@ -687,187 +732,73 @@ void SoftwareGs::flush() {
     }
 }
 
-void SoftwareGs::draw_band(int first_line, int last_line) {
-    for (const Primitive& primitive : primitives_queue_) {
-        const int first = std::max(first_line, primitive.first_line), last = std::min(last_line, primitive.last_line);
-        if (first > last) continue;
-        const State& state = states_[primitive.state];
-        switch (primitive.kind) {
-            case gs::PrimKind::Triangle: draw_triangle(primitive, state, first, last); break;
-            case gs::PrimKind::Sprite: draw_sprite(primitive, state, first, last); break;
-            default: draw_line(primitive, state, first, last); break;
-        }
-    }
-}
-
-void SoftwareGs::draw_triangle(const Primitive& primitive, const State& state, int first_line, int last_line) {
-    const Vertex* corner[3] = {&primitive.vertices[0], &primitive.vertices[1], &primitive.vertices[2]};
-    std::int64_t area = std::int64_t{corner[1]->x - corner[0]->x} * (corner[2]->y - corner[0]->y) - std::int64_t{corner[2]->x - corner[0]->x} * (corner[1]->y - corner[0]->y);
-    if (area == 0) return;
-    if (area < 0) {
-        std::swap(corner[1], corner[2]);
-        area = -area;
-    }
-    // An edge from a to b: slope_x * x + slope_y * y + constant is above 0 inside (y grows down), and 0 on it belongs to the triangle
-    // when the edge is a left or a top one.
-    struct Edge { std::int64_t slope_x, slope_y, constant; } edges[3];
-    for (int index = 0; index < 3; ++index) {
-        const Vertex &a = *corner[index], &b = *corner[(index + 1) % 3];
-        Edge& edge = edges[index];
-        edge.slope_x = a.y - b.y;
-        edge.slope_y = b.x - a.x;
-        edge.constant = -(edge.slope_x * a.x + edge.slope_y * a.y);
-        const bool left_or_top = edge.slope_x > 0 || (edge.slope_x == 0 && edge.slope_y > 0);
-        if (!left_or_top) edge.constant -= 1;
-    }
-    // each value as a plane over the picture
-    const Vertex &origin = *corner[0], &b = *corner[1], &c = *corner[2];
-    const double scale = 16.0 / static_cast<double>(area);
-    const double bx = b.x - origin.x, by = b.y - origin.y, cx = c.x - origin.x, cy = c.y - origin.y;
-    struct Plane { double value, across, down; };
-    const auto plane = [&](double at_origin, double at_b, double at_c) {
-        const double to_b = at_b - at_origin, to_c = at_c - at_origin;
-        return Plane{at_origin, (to_b * cy - to_c * by) * scale, (to_c * bx - to_b * cx) * scale};
-    };
-    enum { kZ, kFog, kRed, kGreen, kBlue, kAlpha, kS, kT, kQ, kPlanes };
-    Plane planes[kPlanes];
-    planes[kZ] = plane(origin.z, b.z, c.z);
-    planes[kFog] = plane(origin.fog, b.fog, c.fog);
-    const Vertex& flat = primitive.vertices[2];
-    for (int channel = 0; channel < 4; ++channel)
-        planes[kRed + channel] = state.smooth ? plane(origin.rgba[channel], b.rgba[channel], c.rgba[channel]) : Plane{static_cast<double>(flat.rgba[channel]), 0, 0};
-    if (state.texel_coordinates) {
-        planes[kS] = plane(origin.u / 16.0, b.u / 16.0, c.u / 16.0);
-        planes[kT] = plane(origin.v / 16.0, b.v / 16.0, c.v / 16.0);
-        planes[kQ] = {1, 0, 0};
-    } else {
-        const double width = 1 << state.width_bits, height = 1 << state.height_bits;
-        planes[kS] = plane(origin.s * width, b.s * width, c.s * width);
-        planes[kT] = plane(origin.t * height, b.t * height, c.t * height);
-        planes[kQ] = plane(origin.q, b.q, c.q);
-    }
-    for (int y = first_line; y <= last_line; ++y) {
-        std::int64_t left = state.scissor_x0, right = state.scissor_x1;
-        bool empty = false;
-        for (const Edge& edge : edges) {
-            const std::int64_t rest = edge.slope_y * (y * 16) + edge.constant;
-            if (edge.slope_x > 0) left = std::max(left, -floor_divide(rest, edge.slope_x * 16));
-            else if (edge.slope_x < 0) right = std::min(right, floor_divide(rest, -edge.slope_x * 16));
-            else if (rest < 0) empty = true;
-        }
-        if (empty || left > right) continue;
-        const double from_x = static_cast<double>(left) - origin.x / 16.0, from_y = y - origin.y / 16.0;
-        double value[kPlanes];
-        for (int index = 0; index < kPlanes; ++index) value[index] = planes[index].value + planes[index].across * from_x + planes[index].down * from_y;
-        for (std::int64_t x = left; x <= right; ++x) {
-            Source source;
-            source.z = value[kZ] <= 0 ? 0 : value[kZ] >= 4294967295.0 ? 0xFFFFFFFF : static_cast<std::uint32_t>(value[kZ]);
-            source.fog = static_cast<std::uint8_t>(clamp255(static_cast<int>(value[kFog])));
-            for (int channel = 0; channel < 4; ++channel) source.rgba[channel] = static_cast<std::uint8_t>(clamp255(static_cast<int>(value[kRed + channel] + 1e-6)));
-            source.s = static_cast<float>(value[kS]);
-            source.t = static_cast<float>(value[kT]);
-            source.q = static_cast<float>(value[kQ]);
-            shade(state, static_cast<int>(x), y, source);
-            for (int index = 0; index < kPlanes; ++index) value[index] += planes[index].across;
-        }
-    }
-}
-
-void SoftwareGs::draw_sprite(const Primitive& primitive, const State& state, int first_line, int last_line) {
-    const Vertex &a = primitive.vertices[0], &b = primitive.vertices[1];
-    const int left = std::max((std::min(a.x, b.x) + 15) >> 4, state.scissor_x0), right = std::min(((std::max(a.x, b.x) + 15) >> 4) - 1, state.scissor_x1);
-    first_line = std::max((std::min(a.y, b.y) + 15) >> 4, first_line);
-    last_line = std::min(((std::max(a.y, b.y) + 15) >> 4) - 1, last_line);
-    if (left > right || first_line > last_line) return;
-    Source source;
-    std::memcpy(source.rgba, b.rgba, 4);
-    source.fog = b.fog;
-    source.z = b.z;
-    source.q = 1;
-    double s0, t0, s1, t1;
-    if (state.texel_coordinates) {
-        s0 = a.u / 16.0, t0 = a.v / 16.0, s1 = b.u / 16.0, t1 = b.v / 16.0;
-    } else {
-        const double q = b.q != 0 ? b.q : 1;
-        s0 = a.s / q * (1 << state.width_bits), t0 = a.t / q * (1 << state.height_bits), s1 = b.s / q * (1 << state.width_bits), t1 = b.t / q * (1 << state.height_bits);
-        source.q = static_cast<float>(q);
-    }
-    const double across = (s1 - s0) / ((b.x - a.x) / 16.0), down = (t1 - t0) / ((b.y - a.y) / 16.0);
-    for (int y = first_line; y <= last_line; ++y) {
-        source.t = static_cast<float>(t0 + (y - a.y / 16.0) * down) * source.q;
-        for (int x = left; x <= right; ++x) {
-            source.s = static_cast<float>(s0 + (x - a.x / 16.0) * across) * source.q;
-            shade(state, x, y, source);
-        }
-    }
-}
-
-void SoftwareGs::draw_line(const Primitive& primitive, const State& state, int first_line, int last_line) {
-    const Vertex &a = primitive.vertices[0], &b = primitive.vertices[1];
-    const int steps = primitive.kind == gs::PrimKind::Point ? 1 : std::max((std::max(std::abs(b.x - a.x), std::abs(b.y - a.y)) + 15) >> 4, 1);
-    for (int step = 0; step < steps; ++step) {
-        const double share = static_cast<double>(step) / steps;
-        const auto between = [&](double from, double to) { return from + (to - from) * share; };
-        const int x = static_cast<int>(std::floor(between(a.x, b.x) / 16.0 + 0.5)), y = static_cast<int>(std::floor(between(a.y, b.y) / 16.0 + 0.5));
-        if (y < first_line || y > last_line || x < state.scissor_x0 || x > state.scissor_x1) continue;
-        Source source;
-        for (int channel = 0; channel < 4; ++channel) source.rgba[channel] = state.smooth ? static_cast<std::uint8_t>(between(a.rgba[channel], b.rgba[channel])) : b.rgba[channel];
-        source.fog = static_cast<std::uint8_t>(between(a.fog, b.fog));
-        source.z = static_cast<std::uint32_t>(between(a.z, b.z));
-        if (state.texel_coordinates) {
-            source.s = static_cast<float>(between(a.u, b.u) / 16.0);
-            source.t = static_cast<float>(between(a.v, b.v) / 16.0);
-            source.q = 1;
-        } else {
-            source.s = static_cast<float>(between(a.s, b.s)) * (1 << state.width_bits);
-            source.t = static_cast<float>(between(a.t, b.t)) * (1 << state.height_bits);
-            source.q = static_cast<float>(between(a.q, b.q));
-        }
-        shade(state, x, y, source);
-    }
-}
-
 // ---- textures
 
-std::uint32_t SoftwareGs::texel(const State& state, int level, int u, int v) const {
-    const auto wrapped = [&](int at, int bits, std::uint8_t mode, int low, int high) {
-        const int size = std::max(1 << bits >> level, 1);
-        switch (mode) {
-            case 0: return at & (size - 1);
-            case 1: return std::clamp(at, 0, size - 1);
-            case 2: return std::clamp(at, low >> level, high >> level);
-            default: return (at & (low >> level)) | (high >> level);
-        }
-    };
-    u = wrapped(u, state.width_bits, state.wrap_s, state.minimum_u, state.maximum_u);
-    v = wrapped(v, state.height_bits, state.wrap_t, state.minimum_v, state.maximum_v);
-    const std::uint32_t raw = get(state.texture_psm, state.level_block[level], state.level_width[level], u, v);
-    if (indexed(state.texture_psm)) return palettes_[state.palette][raw];
-    return texture_colour(state.texture_psm, raw, state.alpha_zero, state.alpha_one, state.black_transparent);
+int SoftwareGs::wrapped(int at, int bits, int level, std::uint8_t mode, int low, int high) {
+    const int size = std::max(1 << bits >> level, 1);
+    switch (mode) {
+        case 0: return at & (size - 1);
+        case 1: return std::clamp(at, 0, size - 1);
+        case 2: return std::clamp(at, low >> level, high >> level);
+        default: return (at & (low >> level)) | (high >> level);
+    }
+}
+
+// The colours at two columns of a line of the texture, which are inside it already.
+void SoftwareGs::texels(const State& state, int level, int v, const int (&u)[2], int count, std::uint32_t* colours) const {
+    const Line line(layout_of(state.texture_psm), state.level_block[level], state.level_width[level], v);
+    switch (state.texture_psm) {
+        case gs::kPsmt8:
+            for (int index = 0; index < count; ++index) colours[index] = palettes_[state.palette][texture_memory_[line[u[index]]]];
+            return;
+        case gs::kPsmt4:
+            for (int index = 0; index < count; ++index) {
+                const std::uint32_t at = line[u[index]];
+                colours[index] = palettes_[state.palette][texture_memory_[at >> 1] >> ((at & 1) * 4) & 15];
+            }
+            return;
+        default:
+            for (int index = 0; index < count; ++index) {
+                const std::uint32_t raw = get_from(texture_memory_, state.texture_psm, state.level_block[level], state.level_width[level], u[index], v);
+                colours[index] = indexed(state.texture_psm) ? palettes_[state.palette][raw]
+                                                            : texture_colour(state.texture_psm, raw, state.alpha_zero, state.alpha_one, state.black_transparent);
+            }
+            return;
+    }
 }
 
 std::uint32_t SoftwareGs::sample(const State& state, float s, float t, float q) const {
     float u = s / q, v = t / q;
     if (!(std::fabs(u) < 1e6f)) u = 0;  // also what is not a number
     if (!(std::fabs(v) < 1e6f)) v = 0;
-    float detail = state.level_bias;
-    if (!state.fixed_level) detail += -std::log2(std::fabs(q)) * static_cast<float>(1 << state.level_shift);
     int level = 0;
     bool linear = state.linear_near;
-    if (detail > 0) {
-        linear = state.linear_far;
-        if (state.levels_far) level = std::clamp(static_cast<int>(detail + 0.5f), 0, state.last_level);
+    if (!state.one_level) {
+        float detail = state.level_bias;
+        if (!state.fixed_level) detail += -std::log2(std::fabs(q)) * static_cast<float>(1 << state.level_shift);
+        if (detail > 0) {
+            linear = state.linear_far;
+            if (state.levels_far) level = std::clamp(static_cast<int>(detail + 0.5f), 0, state.last_level);
+        }
     }
     if (level != 0) {
         u /= static_cast<float>(1 << level);
         v /= static_cast<float>(1 << level);
     }
-    if (!linear) return texel(state, level, static_cast<int>(std::floor(u)), static_cast<int>(std::floor(v)));
+    const auto column_of = [&](int at) { return wrapped(at, state.width_bits, level, state.wrap_s, state.minimum_u, state.maximum_u); };
+    const auto line_of = [&](int at) { return wrapped(at, state.height_bits, level, state.wrap_t, state.minimum_v, state.maximum_v); };
+    if (!linear) {
+        std::uint32_t colour;
+        texels(state, level, line_of(static_cast<int>(std::floor(v))), {column_of(static_cast<int>(std::floor(u))), 0}, 1, &colour);
+        return colour;
+    }
     const int fixed_u = static_cast<int>(std::floor(u * 16.0f)) - 8, fixed_v = static_cast<int>(std::floor(v * 16.0f)) - 8;
     const int column = fixed_u >> 4, line = fixed_v >> 4;
     const std::uint32_t right = fixed_u & 15, below = fixed_v & 15;
-    const std::uint32_t corners[4] = {texel(state, level, column, line), texel(state, level, column + 1, line), texel(state, level, column, line + 1),
-                                      texel(state, level, column + 1, line + 1)};
+    const int columns[2] = {column_of(column), column_of(column + 1)};
+    std::uint32_t corners[4];
+    texels(state, level, line_of(line), columns, 2, corners);
+    texels(state, level, line_of(line + 1), columns, 2, corners + 2);
     const std::uint32_t weights[4] = {(16 - right) * (16 - below), right * (16 - below), (16 - right) * below, right * below};
     std::uint32_t even = 0, odd = 0;  // two channels at a time: each sum is below 256 * 256
     for (int index = 0; index < 4; ++index) {
@@ -879,29 +810,46 @@ std::uint32_t SoftwareGs::sample(const State& state, float s, float t, float q) 
 
 // ---- one pixel
 
-void SoftwareGs::shade(const State& state, int x, int y, const Source& source) {
-    // The depth and the destination's alpha are looked at first: they do not depend on the colour, and most pixels end there.
-    const Layout& depth_layout = layout_of(state.depth_psm);
-    std::uint32_t z = source.z, depth_index = 0;
-    const bool narrow_depth = is16(state.depth_psm);
+// The lines of the frame and of the depth buffer a run of pixels goes to.
+struct SoftwareGs::Target {
+    Line frame, depth;
+    Target(const State& state, int y)
+        : frame(layout_of(state.frame_psm), state.frame_block, state.frame_width, y), depth(layout_of(state.depth_psm), state.depth_block, state.frame_width, y) {}
+};
+
+// The depth and the destination's alpha are looked at first: they do not depend on the colour, and most pixels end there.
+inline bool SoftwareGs::visible(const State& state, const Target& target, int x, std::uint32_t z, Pixel& pixel) const {
+    pixel.depth_index = 0;
     if (state.test.zte) {
-        depth_index = pixel_index(depth_layout, state.depth_block, state.frame_width, x, y);
+        const bool narrow_depth = is16(state.depth_psm);
+        pixel.depth_index = target.depth[x];
         z = std::min(z, narrow_depth ? 0xFFFFu : is24(state.depth_psm) ? 0xFFFFFFu : 0xFFFFFFFFu);
-        if (state.test.ztst == gs::DepthTest::Never) return;
+        if (state.test.ztst == gs::DepthTest::Never) return false;
         if (state.test.ztst != gs::DepthTest::Always) {
             std::uint32_t old = 0;
-            std::memcpy(&old, &memory_[narrow_depth ? depth_index * 2 : depth_index * 4], narrow_depth ? 2 : 4);
+            if (narrow_depth) std::memcpy(&old, &memory_[pixel.depth_index * 2], 2);
+            else std::memcpy(&old, &memory_[pixel.depth_index * 4], 4);
             if (is24(state.depth_psm)) old &= 0xFFFFFF;
-            if (state.test.ztst == gs::DepthTest::Gequal ? z < old : z <= old) return;
+            if (state.test.ztst == gs::DepthTest::Gequal ? z < old : z <= old) return false;
         }
     }
-    const bool narrow_frame = is16(state.frame_psm);
-    const std::uint32_t frame_index = pixel_index(layout_of(state.frame_psm), state.frame_block, state.frame_width, x, y);
-    std::uint32_t raw = 0;
-    std::memcpy(&raw, &memory_[narrow_frame ? frame_index * 2 : frame_index * 4], narrow_frame ? 2 : 4);
-    std::uint32_t destination = narrow_frame ? expand16(raw) | (raw & 0x8000) << 16 : is24(state.frame_psm) ? (raw & 0xFFFFFF) | 0x80000000 : raw;
-    if (state.test.date && !is24(state.frame_psm) && (destination >> 31 != 0) != state.test.datm) return;
+    pixel.z = z;
+    pixel.frame_index = target.frame[x];
+    pixel.raw = 0;
+    if (is16(state.frame_psm)) {
+        std::memcpy(&pixel.raw, &memory_[pixel.frame_index * 2], 2);
+        pixel.destination = expand16(pixel.raw) | (pixel.raw & 0x8000) << 16;
+    } else {
+        std::memcpy(&pixel.raw, &memory_[pixel.frame_index * 4], 4);
+        pixel.destination = is24(state.frame_psm) ? (pixel.raw & 0xFFFFFF) | 0x80000000 : pixel.raw;
+    }
+    return !state.test.date || is24(state.frame_psm) || (pixel.destination >> 31 != 0) == state.test.datm;
+}
 
+inline void SoftwareGs::shade(const State& state, const Pixel& pixel, const Source& source) {
+    const bool narrow_frame = is16(state.frame_psm), narrow_depth = is16(state.depth_psm);
+    const std::uint32_t destination = pixel.destination, raw = pixel.raw, frame_index = pixel.frame_index, depth_index = pixel.depth_index;
+    std::uint32_t z = pixel.z;
     int colour[4] = {source.rgba[0], source.rgba[1], source.rgba[2], source.rgba[3]};
     if (state.textured) {
         const std::uint32_t texture = sample(state, source.s, source.t, source.q);
@@ -981,6 +929,206 @@ void SoftwareGs::shade(const State& state, int x, int y, const Source& source) {
             }
             std::memcpy(&memory_[depth_index * 4], &z, 4);
         }
+    }
+}
+
+// ---- primitives
+
+// The queue has one state, whose texture may lie in the buffers it draws into. Says whether its bands can be drawn at the same time all
+// the same: it reads none of the lines it draws, or no sprite reads what one before it has drawn. Then the texture is read from a copy
+// made before the first of them, as the chip's texture buffer keeps what it has read until the game flushes it.
+bool SoftwareGs::separate_texture(int first_line, int last_line) {
+    const State& state = states_.back();
+    const Range frame = buffer_range(state.frame_psm, state.frame_block, state.frame_width, last_line + 1, first_line);
+    const Range depth = buffer_range(state.depth_psm, state.depth_block, state.frame_width, last_line + 1, first_line);
+    const bool reads_depth = state.test.zte && state.test.ztst >= gs::DepthTest::Gequal;
+    if ((state.depth_write || reads_depth) && frame.touches(depth)) return false;
+    if (!state.textured) return true;
+    const Range texture = buffer_range(state.texture_psm, state.level_block[0], state.level_width[0], 1 << state.height_bits);
+    if (!texture.touches(frame) && !(state.depth_write && texture.touches(depth))) return true;
+
+    constexpr std::size_t kMostSprites = 256;
+    if (primitives_queue_.size() > kMostSprites || !state.texel_coordinates || !state.one_level) return false;
+    struct Area {
+        int left, top, right, bottom;  // the last two are outside
+        bool touches(const Area& other) const { return left < other.right && other.left < right && top < other.bottom && other.top < bottom; }
+    };
+    const auto area = [](int x0, int y0, int x1, int y1, int margin) {  // from 12.4 corners
+        return Area{(std::min(x0, x1) >> 4) - margin, (std::min(y0, y1) >> 4) - margin, ((std::max(x0, x1) + 15) >> 4) + margin, ((std::max(y0, y1) + 15) >> 4) + margin};
+    };
+    // Whether a pixel of the texture and one of the frame at the same place share memory; other pairs overlap at the buffers' ends only.
+    const bool same_place = state.level_block[0] == state.frame_block && state.level_width[0] == state.frame_width;
+    if (same_place && is16(state.texture_psm) != is16(state.frame_psm)) return false;
+    if (state.depth_write && texture.touches(depth)) return false;
+    std::vector<Area> drawn;
+    int last_read = 0;
+    for (const Primitive& primitive : primitives_queue_) {
+        const Vertex &a = primitive.vertices[0], &b = primitive.vertices[1];
+        if (primitive.kind != gs::PrimKind::Sprite) return false;
+        const Area read = area(a.u, a.v, b.u, b.v, state.linear_near ? 1 : 0);
+        if (read.right > 1 << state.width_bits || read.bottom > 1 << state.height_bits) return false;  // it wraps
+        last_read = std::max(last_read, read.bottom);
+        if (same_place)
+            for (const Area& before : drawn)
+                if (read.touches(before)) return false;
+        drawn.push_back(area(a.x, a.y, b.x, b.y, 0));
+    }
+    if (texture_copy_ == nullptr) texture_copy_.reset(new std::uint8_t[kGsMemoryBytes]);
+    const Range read = buffer_range(state.texture_psm, state.level_block[0], state.level_width[0], last_read);
+    const std::size_t start = std::size_t{read.first % kBlocks} * 256, bytes = std::min<std::size_t>(std::size_t{read.count} * 256, kGsMemoryBytes);
+    const std::size_t to_the_end = std::min(bytes, kGsMemoryBytes - start);
+    std::memcpy(&texture_copy_[start], &memory_[start], to_the_end);
+    std::memcpy(&texture_copy_[0], &memory_[0], bytes - to_the_end);  // it goes on at the memory's start
+    texture_memory_ = texture_copy_.get();
+    return true;
+}
+
+void SoftwareGs::draw_band(int first_line, int last_line) {
+    for (const Primitive& primitive : primitives_queue_) {
+        const int first = std::max(first_line, primitive.first_line), last = std::min(last_line, primitive.last_line);
+        if (first > last) continue;
+        const State& state = states_[primitive.state];
+        switch (primitive.kind) {
+            case gs::PrimKind::Triangle: draw_triangle(primitive, state, first, last); break;
+            case gs::PrimKind::Sprite: draw_sprite(primitive, state, first, last); break;
+            default: draw_line(primitive, state, first, last); break;
+        }
+    }
+}
+
+void SoftwareGs::draw_triangle(const Primitive& primitive, const State& state, int first_line, int last_line) {
+    const Vertex* corner[3] = {&primitive.vertices[0], &primitive.vertices[1], &primitive.vertices[2]};
+    std::int64_t area = std::int64_t{corner[1]->x - corner[0]->x} * (corner[2]->y - corner[0]->y) - std::int64_t{corner[2]->x - corner[0]->x} * (corner[1]->y - corner[0]->y);
+    if (area == 0) return;
+    if (area < 0) {
+        std::swap(corner[1], corner[2]);
+        area = -area;
+    }
+    // An edge from a to b: slope_x * x + slope_y * y + constant is above 0 inside (y grows down), and 0 on it belongs to the triangle
+    // when the edge is a left or a top one.
+    struct Edge { std::int64_t slope_x, slope_y, constant; } edges[3];
+    for (int index = 0; index < 3; ++index) {
+        const Vertex &a = *corner[index], &b = *corner[(index + 1) % 3];
+        Edge& edge = edges[index];
+        edge.slope_x = a.y - b.y;
+        edge.slope_y = b.x - a.x;
+        edge.constant = -(edge.slope_x * a.x + edge.slope_y * a.y);
+        const bool left_or_top = edge.slope_x > 0 || (edge.slope_x == 0 && edge.slope_y > 0);
+        if (!left_or_top) edge.constant -= 1;
+    }
+    // each value as a plane over the picture
+    const Vertex &origin = *corner[0], &b = *corner[1], &c = *corner[2];
+    const double scale = 16.0 / static_cast<double>(area);
+    const double bx = b.x - origin.x, by = b.y - origin.y, cx = c.x - origin.x, cy = c.y - origin.y;
+    struct Plane { double value, across, down; };
+    const auto plane = [&](double at_origin, double at_b, double at_c) {
+        const double to_b = at_b - at_origin, to_c = at_c - at_origin;
+        return Plane{at_origin, (to_b * cy - to_c * by) * scale, (to_c * bx - to_b * cx) * scale};
+    };
+    enum { kZ, kFog, kRed, kGreen, kBlue, kAlpha, kS, kT, kQ, kPlanes };
+    Plane planes[kPlanes];
+    planes[kZ] = plane(origin.z, b.z, c.z);
+    planes[kFog] = plane(origin.fog, b.fog, c.fog);
+    const Vertex& flat = primitive.vertices[2];
+    for (int channel = 0; channel < 4; ++channel)
+        planes[kRed + channel] = state.smooth ? plane(origin.rgba[channel], b.rgba[channel], c.rgba[channel]) : Plane{static_cast<double>(flat.rgba[channel]), 0, 0};
+    if (state.texel_coordinates) {
+        planes[kS] = plane(origin.u / 16.0, b.u / 16.0, c.u / 16.0);
+        planes[kT] = plane(origin.v / 16.0, b.v / 16.0, c.v / 16.0);
+        planes[kQ] = {1, 0, 0};
+    } else {
+        const double width = 1 << state.width_bits, height = 1 << state.height_bits;
+        planes[kS] = plane(origin.s * width, b.s * width, c.s * width);
+        planes[kT] = plane(origin.t * height, b.t * height, c.t * height);
+        planes[kQ] = plane(origin.q, b.q, c.q);
+    }
+    for (int y = first_line; y <= last_line; ++y) {
+        std::int64_t left = state.scissor_x0, right = state.scissor_x1;
+        bool empty = false;
+        for (const Edge& edge : edges) {
+            const std::int64_t rest = edge.slope_y * (y * 16) + edge.constant;
+            if (edge.slope_x > 0) left = std::max(left, -floor_divide(rest, edge.slope_x * 16));
+            else if (edge.slope_x < 0) right = std::min(right, floor_divide(rest, -edge.slope_x * 16));
+            else if (rest < 0) empty = true;
+        }
+        if (empty || left > right) continue;
+        const double from_x = static_cast<double>(left) - origin.x / 16.0, from_y = y - origin.y / 16.0;
+        double value[kPlanes];
+        for (int index = 0; index < kPlanes; ++index) value[index] = planes[index].value + planes[index].across * from_x + planes[index].down * from_y;
+        const Target target(state, y);
+        for (std::int64_t x = left; x <= right; ++x) {
+            Pixel pixel;
+            const std::uint32_t z = value[kZ] <= 0 ? 0 : value[kZ] >= 4294967295.0 ? 0xFFFFFFFF : static_cast<std::uint32_t>(value[kZ]);
+            if (!visible(state, target, static_cast<int>(x), z, pixel)) {
+                for (int index = 0; index < kPlanes; ++index) value[index] += planes[index].across;
+                continue;
+            }
+            Source source;
+            source.fog = static_cast<std::uint8_t>(clamp255(static_cast<int>(value[kFog])));
+            for (int channel = 0; channel < 4; ++channel) source.rgba[channel] = static_cast<std::uint8_t>(clamp255(static_cast<int>(value[kRed + channel] + 1e-6)));
+            source.s = static_cast<float>(value[kS]);
+            source.t = static_cast<float>(value[kT]);
+            source.q = static_cast<float>(value[kQ]);
+            shade(state, pixel, source);
+            for (int index = 0; index < kPlanes; ++index) value[index] += planes[index].across;
+        }
+    }
+}
+
+void SoftwareGs::draw_sprite(const Primitive& primitive, const State& state, int first_line, int last_line) {
+    const Vertex &a = primitive.vertices[0], &b = primitive.vertices[1];
+    const int left = std::max((std::min(a.x, b.x) + 15) >> 4, state.scissor_x0), right = std::min(((std::max(a.x, b.x) + 15) >> 4) - 1, state.scissor_x1);
+    first_line = std::max((std::min(a.y, b.y) + 15) >> 4, first_line);
+    last_line = std::min(((std::max(a.y, b.y) + 15) >> 4) - 1, last_line);
+    if (left > right || first_line > last_line) return;
+    Source source;
+    std::memcpy(source.rgba, b.rgba, 4);
+    source.fog = b.fog;
+    source.q = 1;
+    double s0, t0, s1, t1;
+    if (state.texel_coordinates) {
+        s0 = a.u / 16.0, t0 = a.v / 16.0, s1 = b.u / 16.0, t1 = b.v / 16.0;
+    } else {
+        const double q = b.q != 0 ? b.q : 1;
+        s0 = a.s / q * (1 << state.width_bits), t0 = a.t / q * (1 << state.height_bits), s1 = b.s / q * (1 << state.width_bits), t1 = b.t / q * (1 << state.height_bits);
+        source.q = static_cast<float>(q);
+    }
+    const double across = (s1 - s0) / ((b.x - a.x) / 16.0), down = (t1 - t0) / ((b.y - a.y) / 16.0);
+    for (int y = first_line; y <= last_line; ++y) {
+        source.t = static_cast<float>(t0 + (y - a.y / 16.0) * down) * source.q;
+        const Target target(state, y);
+        for (int x = left; x <= right; ++x) {
+            Pixel pixel;
+            if (!visible(state, target, x, b.z, pixel)) continue;
+            source.s = static_cast<float>(s0 + (x - a.x / 16.0) * across) * source.q;
+            shade(state, pixel, source);
+        }
+    }
+}
+
+void SoftwareGs::draw_line(const Primitive& primitive, const State& state, int first_line, int last_line) {
+    const Vertex &a = primitive.vertices[0], &b = primitive.vertices[1];
+    const int steps = primitive.kind == gs::PrimKind::Point ? 1 : std::max((std::max(std::abs(b.x - a.x), std::abs(b.y - a.y)) + 15) >> 4, 1);
+    for (int step = 0; step < steps; ++step) {
+        const double share = static_cast<double>(step) / steps;
+        const auto between = [&](double from, double to) { return from + (to - from) * share; };
+        const int x = static_cast<int>(std::floor(between(a.x, b.x) / 16.0 + 0.5)), y = static_cast<int>(std::floor(between(a.y, b.y) / 16.0 + 0.5));
+        if (y < first_line || y > last_line || x < state.scissor_x0 || x > state.scissor_x1) continue;
+        Pixel pixel;
+        if (!visible(state, Target(state, y), x, static_cast<std::uint32_t>(between(a.z, b.z)), pixel)) continue;
+        Source source;
+        for (int channel = 0; channel < 4; ++channel) source.rgba[channel] = state.smooth ? static_cast<std::uint8_t>(between(a.rgba[channel], b.rgba[channel])) : b.rgba[channel];
+        source.fog = static_cast<std::uint8_t>(between(a.fog, b.fog));
+        if (state.texel_coordinates) {
+            source.s = static_cast<float>(between(a.u, b.u) / 16.0);
+            source.t = static_cast<float>(between(a.v, b.v) / 16.0);
+            source.q = 1;
+        } else {
+            source.s = static_cast<float>(between(a.s, b.s)) * (1 << state.width_bits);
+            source.t = static_cast<float>(between(a.t, b.t)) * (1 << state.height_bits);
+            source.q = static_cast<float>(between(a.q, b.q));
+        }
+        shade(state, pixel, source);
     }
 }
 

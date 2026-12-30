@@ -83,6 +83,15 @@ void Vif1::feed(const uint32_t *words, size_t count) {
                 continue;
             }
         }
+        if (!direct_ && data_.empty() && count >= wanted_) {  // all of it is here
+            const size_t size = wanted_;
+            wanted_ = 0;
+            finish(words, size);
+            words += size;
+            count -= size;
+            interrupt_when_done();
+            continue;
+        }
         const size_t take = std::min(direct_ ? 4 - data_.size() : wanted_, count);
         data_.insert(data_.end(), words, words + take);
         words += take;
@@ -94,7 +103,7 @@ void Vif1::feed(const uint32_t *words, size_t count) {
                 data_.clear();
             }
         } else if (wanted_ == 0) {
-            finish();
+            finish(data_.data(), data_.size());
             data_.clear();
         }
         interrupt_when_done();
@@ -143,35 +152,76 @@ void Vif1::code(uint32_t code) {
     if (cycle_length_ < write_length)  // a filling write: fewer vectors come in than go out
         vectors = cycle_length_ * (count / write_length) + std::min(cycle_length_, count % write_length);
     wanted_ = (vectors * ComponentsOf(command) * BitsOf(command) + 31) / 32;
-    if (wanted_ == 0) {
-        finish();
-        data_.clear();
-    }
+    if (wanted_ == 0) finish(nullptr, 0);
 }
 
-void Vif1::finish() {
+void Vif1::finish(const uint32_t *data, size_t words) {
     const uint32_t command = CommandOf(code_);
     if (command == kStmask) {
-        mask_ = data_[0];
+        mask_ = data[0];
     } else if (command == kStrow) {
-        std::copy_n(data_.begin(), 4, row_);
+        std::copy_n(data, 4, row_);
     } else if (command == kStcol) {
-        std::copy_n(data_.begin(), 4, column_);
+        std::copy_n(data, 4, column_);
     } else if (command == kMpg) {
         uint32_t address = (code_ & 0xFFFF) * 2;
-        for (const uint32_t word : data_) vu_.program[address++ % (kVu1ProgramBytes / 4)] = word;
+        for (size_t index = 0; index < words; ++index) vu_.program[address++ % (kVu1ProgramBytes / 4)] = data[index];
     } else {
-        unpack();
+        unpack(data, words);
     }
 }
 
-void Vif1::unpack() {
+namespace {
+
+// Numbers of one size, one after the other, to whole quadwords; one component fills all four and two repeat.
+template <typename Number, uint32_t components>
+void Widen(const uint8_t *bytes, uint32_t (*data)[4], uint32_t count, uint32_t address, uint32_t write_length, uint32_t skip) {
+    uint32_t cycle = 0;
+    for (uint32_t index = 0; index < count; ++index, bytes += components * sizeof(Number)) {
+        Number input[components];
+        std::memcpy(input, bytes, sizeof input);
+        uint32_t *target = data[address & kDataMask];
+        for (uint32_t field = 0; field < 4; ++field) target[field] = static_cast<uint32_t>(static_cast<int32_t>(input[field % components]));
+        ++address;
+        if (++cycle == write_length) {
+            cycle = 0;
+            address += skip;
+        }
+    }
+}
+
+template <typename Number>
+void Widen(uint32_t components, const uint8_t *bytes, uint32_t (*data)[4], uint32_t count, uint32_t address, uint32_t write_length, uint32_t skip) {
+    if (components == 1) Widen<Number, 1>(bytes, data, count, address, write_length, skip);
+    else if (components == 2) Widen<Number, 2>(bytes, data, count, address, write_length, skip);
+    else Widen<Number, 4>(bytes, data, count, address, write_length, skip);
+}
+
+}  // namespace
+
+// The usual unpacking: no mask, nothing added, no quadword without data.
+void Vif1::unpack_plainly(const uint8_t *bytes, uint32_t command, uint32_t count, uint32_t address, uint32_t write_length) {
+    const uint32_t components = ComponentsOf(command), bits = BitsOf(command), skip = cycle_length_ - write_length;
+    const bool zero_extend = (code_ & 0x4000) != 0;
+    if (bits == 32) Widen<uint32_t>(components, bytes, vu_.data, count, address, write_length, skip);
+    else if (bits == 16 && zero_extend) Widen<uint16_t>(components, bytes, vu_.data, count, address, write_length, skip);
+    else if (bits == 16) Widen<int16_t>(components, bytes, vu_.data, count, address, write_length, skip);
+    else if (zero_extend) Widen<uint8_t>(components, bytes, vu_.data, count, address, write_length, skip);
+    else Widen<int8_t>(components, bytes, vu_.data, count, address, write_length, skip);
+}
+
+void Vif1::unpack(const uint32_t *data, size_t words) {
     const uint32_t command = CommandOf(code_), components = ComponentsOf(command), bits = BitsOf(command), count = CountOf(code_);
     const bool packed_color = (command & 15) == 15, zero_extend = (code_ & 0x4000) != 0, masked = (command & 0x10) != 0;
     const uint32_t write_length = write_length_ == 0 ? 256 : write_length_;
     uint32_t address = (code_ & 0x3FF) + ((code_ & 0x8000) != 0 ? tops_ : 0);
-    const uint8_t *bytes = reinterpret_cast<const uint8_t *>(data_.data());
-    const size_t size = data_.size() * 4;
+    const uint8_t *bytes = reinterpret_cast<const uint8_t *>(data);
+    const size_t size = words * 4;
+    // three components are left out: the fourth is then what follows them
+    if (!masked && mode_ == 0 && !packed_color && components != 3 && bits >= 8 && cycle_length_ >= write_length) {
+        unpack_plainly(bytes, command, count, address, write_length);
+        return;
+    }
     size_t position = 0;
     const auto component = [&](size_t at) -> uint32_t {
         uint32_t value = 0;

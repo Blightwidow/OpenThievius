@@ -35,9 +35,10 @@ public:
 
 private:
     void code(uint32_t code);
-    void finish();
+    void finish(const uint32_t *data, size_t words);
     void interrupt_when_done();
-    void unpack();
+    void unpack(const uint32_t *data, size_t words);
+    void unpack_plainly(const uint8_t *bytes, uint32_t command, uint32_t count, uint32_t address, uint32_t write_length);
     void start_program(uint32_t address);
     static void kick(void *context, uint32_t address);
 
@@ -48,7 +49,7 @@ private:
     uint32_t code_ = 0;              // the code whose data is being read
     size_t wanted_ = 0;              // its words still to come
     bool direct_ = false;            // and they go to the GIF
-    std::vector<uint32_t> data_;
+    std::vector<uint32_t> data_;     // what came of it, when it spans several calls
     uint32_t cycle_length_ = 1, write_length_ = 1, mode_ = 0, mask_ = 0;
     uint32_t row_[4] = {}, column_[4] = {};
     uint32_t base_ = 0, offset_ = 0, tops_ = 0, itops_ = 0;

@@ -34,7 +34,7 @@ class Pool {
 public:
     Pool() {
         const unsigned threads = std::thread::hardware_concurrency();
-        const std::size_t count = threads > 2 ? std::min<std::size_t>(threads - 2, 3) : 0;
+        const std::size_t count = threads > 2 ? std::min<std::size_t>({threads - 2, std::max(threads / 2, 3u), 7}) : 0;
         for (std::size_t i = 0; i < count; ++i) {
             m_threads.emplace_back([this] { work(); });
         }

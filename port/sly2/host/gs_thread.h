@@ -7,9 +7,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <thread>
-#include <vector>
 
 #include "software_gs.h"
 
@@ -29,14 +29,24 @@ public:
     // Runs `use` while the thread is not drawing. What is queued may not be drawn yet.
     void with(const std::function<void(SoftwareGs&)>& use);
 
+    // The GS while the thread may be drawing: for what it lets any thread do.
+    const SoftwareGs& gs() const { return m_gs; }
+
 private:
+    // Bytes one after the other; it keeps its memory when it is emptied.
+    struct Buffer {
+        std::unique_ptr<std::uint8_t[]> bytes;
+        std::size_t size = 0, capacity = 0;
+        void append(const void* data, std::size_t count);
+    };
+
     void run();
 
     SoftwareGs m_gs;  // under m_drawing
     std::mutex m_drawing;
     std::mutex m_mutex;  // for what follows; never held while drawing
     std::condition_variable m_queued_more, m_drawn_more;
-    std::vector<std::uint8_t> m_queue;
+    Buffer m_queue;
     std::uint64_t m_bytes_queued = 0, m_bytes_drawn = 0;
     bool m_stop = false;
     std::thread m_thread;

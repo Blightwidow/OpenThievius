@@ -12,6 +12,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -46,7 +47,10 @@ public:
         return memory_.get();
     }
 
-    std::uint64_t primitives() const { return primitives_; }  // drawn since the start
+    // The same without drawing what is gathered: for a buffer that nothing gathered draws into, from any thread.
+    void read_drawn(std::uint32_t block, std::uint32_t buffer_width, std::uint8_t psm, int x, int y, int width, int height, std::uint8_t* rgba) const;
+
+    std::uint64_t primitives() const { return primitives_.load(std::memory_order_relaxed); }  // drawn since the start; from any thread
 
 private:
     struct Vertex {
@@ -76,6 +80,7 @@ private:
         std::uint32_t level_block[7], level_width[7];
         int width_bits, height_bits, last_level;
         bool fixed_level, linear_near, linear_far, levels_far;
+        bool one_level;  // every distance reads the texture's first level with the same filter
         int level_shift;
         float level_bias;
         int minimum_u, maximum_u, minimum_v, maximum_v;
@@ -92,9 +97,14 @@ private:
     struct Source {
         std::uint8_t rgba[4];
         std::uint8_t fog;
-        std::uint32_t z;
         float s, t, q;
     };
+    // A pixel of the buffers a primitive may change, as it is before.
+    struct Pixel {
+        std::uint32_t z, depth_index, frame_index;
+        std::uint32_t raw, destination;  // of the frame: as the memory has it, and as 32 bits
+    };
+    struct Target;
 
     void packed(std::uint32_t descriptor, std::uint64_t low, std::uint64_t high);
     void kick(bool draw);
@@ -108,18 +118,24 @@ private:
     void move_local();
 
     void flush();
+    bool separate_texture(int first_line, int last_line);
     void draw_band(int first_line, int last_line);
     void draw_triangle(const Primitive& primitive, const State& state, int first_line, int last_line);
     void draw_sprite(const Primitive& primitive, const State& state, int first_line, int last_line);
     void draw_line(const Primitive& primitive, const State& state, int first_line, int last_line);
-    void shade(const State& state, int x, int y, const Source& source);
+    bool visible(const State& state, const Target& target, int x, std::uint32_t z, Pixel& pixel) const;
+    void shade(const State& state, const Pixel& pixel, const Source& source);
     std::uint32_t sample(const State& state, float u, float v, float q) const;
-    std::uint32_t texel(const State& state, int level, int u, int v) const;
+    static int wrapped(int at, int bits, int level, std::uint8_t mode, int low, int high);
+    void texels(const State& state, int level, int v, const int (&u)[2], int count, std::uint32_t* colours) const;
 
     std::uint32_t get(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int x, int y) const;
+    static std::uint32_t get_from(const std::uint8_t* memory, std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int x, int y);
     void put(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int x, int y, std::uint32_t value);
 
     std::unique_ptr<std::uint8_t[]> memory_;
+    std::unique_ptr<std::uint8_t[]> texture_copy_;      // see separate_texture
+    const std::uint8_t* texture_memory_ = nullptr;      // what the queued primitives read their texels from
     Context context_[2];
     std::uint64_t prim_ = 0, prmode_ = 0, texa_ = 0, fogcol_ = 0, texclut_ = 0;
     bool use_prim_ = true, clamp_colour_ = true, alpha_gate_ = false;
@@ -145,8 +161,9 @@ private:
     std::vector<State> states_;
     std::vector<std::array<std::uint32_t, 256>> palettes_;
     std::vector<Primitive> primitives_queue_;
-    bool serial_ = false;  // the batch reads what it draws: in order, on one thread
-    std::uint64_t primitives_ = 0;
+    int queued_lines_ = 0;  // the lines of the buffers they reach
+    bool serial_ = false;  // the batch may read what it draws, so it has one state only
+    std::atomic<std::uint64_t> primitives_{0};
 };
 
 }  // namespace sly2::host

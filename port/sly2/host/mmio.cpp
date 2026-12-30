@@ -23,7 +23,7 @@ constexpr uint32_t kControlStart = 0x100;  // CHCR.STR
 constexpr uint32_t kDmacStatus = 0x1000E010;
 constexpr uint32_t kGsStatus = 0x12001000;
 constexpr uint64_t kGsRevision = 0x1B;  // CSR bits 16-23: sceGsResetGraph only records it
-constexpr auto kPoll = std::chrono::microseconds(200);
+constexpr auto kPoll = std::chrono::microseconds(50);  // a frame starts several transfers, one after the other
 
 struct Handler {
     Sly2DmaHandler function = nullptr;

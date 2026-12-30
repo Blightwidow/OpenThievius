@@ -130,6 +130,28 @@ int main(int, char **argv) {
     } else if (!strcmp(scenario, "same memory")) {  // the 32-bit frame as 16-bit pixels: the halves of a word lie eight apart
         Sprite(0x80C04020, 0, 0, 8, 8);
         printf("%04x %04x\n", gs.peek(0, 1, 2, 0, 0), gs.peek(0, 1, 2, 8, 0));
+    } else if (!strcmp(scenario, "texture in depth")) {  // it is drawn before the primitive after it writes the depth
+        Upload(0x800, 0, 8, 8, std::vector<uint32_t>(64, 0x80332211));
+        gs.write_register(TEX0, uint64_t(0x800) | 1ull << 14 | 3ull << 26 | 3ull << 30 | 1ull << 34 | 1ull << 35);
+        gs.write_register(TEST, kAlways | 1 | 1 << 12);  // no pixel passes, and then the frame only is written
+        gs.write_register(PRIM, 6 | 1 << 4 | 1 << 8);
+        gs.write_register(UV, 0), Vertex(0, 40);
+        gs.write_register(UV, 128 | 128 << 16), Vertex(8, 48);
+        gs.write_register(TEST, kAlways);
+        Sprite(0x80000000, 0, 0, 64, 32, 0, 0x01010101);
+        Show(0, 40), Show(7, 47);
+    } else if (!strcmp(scenario, "frame as texture")) {  // the second sprite reads what the first has drawn, or what was there before
+        for (int step = 1; step <= 2; step++) {
+            Sprite(0x80000001, 0, 0, 8, 64), Sprite(0x80000002, 8, 0, 64, 64);
+            gs.write_register(TEX0, 1ull << 14 | 6ull << 26 | 6ull << 30 | 1ull << 34 | 1ull << 35);
+            gs.write_register(PRIM, 6 | 1 << 4 | 1 << 8);
+            for (int index = 0; index < 2; index++) {
+                const int from = 8 * index * step, to = from + 8 * step;
+                gs.write_register(UV, from * 16), Vertex(to, 0);
+                gs.write_register(UV, (from + 8) * 16 | 64 * 16 << 16), Vertex(to + 8, 64);
+            }
+            Show(8 * step, 50), Show(16 * step, 50);
+        }
     } else if (!strcmp(scenario, "split packet")) {  // a tag's data goes on in the next call
         const uint64_t packet[] = {2ull | 1ull << 15 | 1ull << 60, 0xE, 6, PRIM, 0x77, RGBAQ};
         gs.gif(packet, 32);
@@ -212,6 +234,12 @@ class SoftwareGsTest(unittest.TestCase):
 
     def test_sixteen_bit_pixels_share_the_words_of_the_frame(self):
         self.assertEqual(self.output("same memory"), ["4020 80c0"])
+
+    def test_a_texture_may_lie_in_the_depth_buffer(self):
+        self.assertEqual(self.output("texture in depth"), ["80332211", "80332211"])
+
+    def test_a_sprite_reads_what_the_one_before_it_drew(self):
+        self.assertEqual(self.output("frame as texture"), ["80000001", "80000001", "80000001", "80000001"])
 
     def test_a_packet_may_come_in_pieces(self):
         self.assertEqual(self.output("split packet"), ["00000077"])

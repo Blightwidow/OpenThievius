@@ -13,12 +13,19 @@
 
 #include <stdint.h>
 
+#include <memory>
+
 namespace sly2::host {
 
 constexpr uint32_t kVu1Quadwords = 1024;      // of data memory
 constexpr uint32_t kVu1ProgramBytes = 0x4000;
 
+struct Vu1Instructions;  // the program's instructions, taken apart as they are first run
+
 struct Vu1 {
+    Vu1();
+    ~Vu1();
+
     union Vector {
         float f[4];
         uint32_t u[4];
@@ -39,6 +46,8 @@ struct Vu1 {
     // called for each XGKICK with the quadword address of the packet
     void (*kick)(void *context, uint32_t address) = nullptr;
     void *kick_context = nullptr;
+
+    std::unique_ptr<Vu1Instructions> instructions;
 
     /* Runs from the byte address `start` until the program ends (E bit). False when it does not end within a frame's worth of cycles
        or holds an instruction the unit does not have. */

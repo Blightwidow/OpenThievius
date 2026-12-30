@@ -105,6 +105,26 @@ int main(int, char **argv) {
                      Iaddiu(3, 3, 1), UPPER_NOP, LOWER_NOP, UPPER_NOP | END, LOWER_NOP, UPPER_NOP});
         Feed(vif, {Code(0x14, 0, 0)});
         printf("%d %d\n", vif.vu().vi[2], vif.vu().vi[3]);
+    } else if (!strcmp(scenario, "stalls")) {
+        // Q shows seven cycles after the division: how many instructions it takes to see it tells how long the ones between waited
+        constexpr uint32_t kDivide = 0x80000000 | 3u << 23 | 3u << 21 | 0x3BC, kAddQ = 1u << 21 | 2 << 6 | 0x20;  // Q = w / w, vf2.w = w + Q
+        const uint32_t load = 4u << 25 | 8u << 21 | (1u | 16) << 16;  // vi1; the number's fifth bit means nothing
+        const uint32_t load_vector = Lq(1, 0, 0), add = Add(3, 1, 1);
+        for (uint32_t kind = 0; kind < 4; kind++) {
+            for (uint32_t between = 0; between < 7; between++) {
+                std::vector<uint32_t> program = {kDivide, UPPER_NOP};
+                if (kind == 1) program.insert(program.end(), {load, UPPER_NOP, Iaddiu(2, 1, 0), UPPER_NOP});
+                if (kind == 2) program.insert(program.end(), {load_vector, UPPER_NOP, LOWER_NOP, add});
+                if (kind == 3) program.insert(program.end(), {load_vector, UPPER_NOP, Branch(1), UPPER_NOP, LOWER_NOP, UPPER_NOP, LOWER_NOP, add});
+                for (uint32_t index = 0; index < between; index++) program.insert(program.end(), {LOWER_NOP, UPPER_NOP});
+                program.insert(program.end(), {LOWER_NOP, kAddQ, LOWER_NOP, UPPER_NOP | END, LOWER_NOP, UPPER_NOP});
+                Upload(vif, program);
+                vif.vu().q = 0;
+                Feed(vif, {Code(0x14, 0, 0)});
+                printf("%g", vif.vu().vf[2].f[3]);
+            }
+            printf("\n");
+        }
     } else if (!strcmp(scenario, "endless")) {
         Upload(vif, {Branch(-1), UPPER_NOP, LOWER_NOP, UPPER_NOP});
         Feed(vif, {Code(0x14, 0, 0)});
@@ -164,6 +184,10 @@ class Vif1Tests(unittest.TestCase):
 
     def test_the_interrupt_bit_calls_the_handler_when_its_code_is_done(self):
         self.assertEqual(self.output("interrupt"), ["1", "3"])
+
+    def test_an_instruction_waits_for_the_registers_it_reads(self):
+        # nothing between, a loaded integer read, a loaded vector read, and that read behind a branch
+        self.assertEqual(self.output("stalls"), ["1111112", "1222222", "1222222", "1222222"])
 
     def test_a_program_that_never_ends_is_stopped(self):
         self.assertEqual(self.output("endless"), ["failed 1"])
