@@ -15,3 +15,27 @@ Host edits of include/goals.h (sly2-decomp, GPL-3.0-or-later).
     u8 unknown_0x40[0x30]; /* host: to the end of WKR */
 } __attribute__((aligned(16)));    /* the 0x60 bytes are copied whole to the goal of commands 9, 10 and 11 */
 >>>>>>> new
+<<<<<<< old
+struct ROUTE {
+=======
+#ifdef __cplusplus
+/* host: a route is a link between two pathzones, a PZLINK (pathzone.h), and is laid out as one */
+struct ROUTE : LO {
+    /* 0x50 */ s32 cwaypoint;
+    u8 unknown_0x54[0xC];
+    /* 0x60 */ struct GOALTARGET awaypoint[6];
+    /* 0x120 */ s32 kind;
+    /* 0x124 */ struct PATHZONE *ppathzoneStart;
+    /* 0x128 */ struct PATHZONE *ppathzone;
+};
+#else
+struct ROUTE {
+>>>>>>> new
+<<<<<<< old
+
+/* a quadword read whole or by lanes */
+=======
+#endif
+
+/* a quadword read whole or by lanes */
+>>>>>>> new
