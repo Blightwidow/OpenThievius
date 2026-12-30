@@ -9,49 +9,53 @@ short: what is true now, not a diary. History is in `git log`.
 Every gap is the port's to close. Host edits of a unit are files in `port/sly2/edits/` (format: `port/tools/sly2_edit_blocks.py`); an edit
 file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`, and deleting it brings that entry back.
 
-`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, about 5480 functions, picture 98.5 %, sound 47 to 49 %, 0 units
+`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, about 5475 functions, picture 98.5 %, sound 47 to 49 %, 0 units
 fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_without_card.txt): the saved best was made so, and the default 30 s says WORSE.
 
-**A new game can be played in the prologue, and the first Paris level loads and plays its opening scene.** Opening, title (about 40 s), START,
-briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu. The player takes a hit and returns to the safe point.
-Nobody has *played* from the first hall to the prologue's end: later places were reached with the script words below. Gamepad and keyboard
-with `--show` were NOT tried by hand. Input scripts in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`.
+**The prologue plays to its end and the first Paris job starts, both with scripts that move the player between places.** By input alone: opening,
+title (about 40 s), START, briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu; a hit returns the player to the safe
+point. Nobody has *played* from the first hall to the prologue's end. Gamepad and keyboard with `--show` were NOT tried by hand.
 
-**Script words that change the game** (`host/input_script.h`): `goto X Y`, `then`, `place X Y Z`, `restart TASK`, `level ROW`. With
-`SLY2_TRACE_PLAY=1` the log gives the player's place, tasks as they open and close, and once the level's volumes.
+**Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 200 s),
+`prologue_end.txt` (1689 to the episode selector, 150 to 170 s), `first_paris_level.txt` (row 2 to task 1762, about 150 s). Scripts count
+reads of the controller, one a frame: with several runs at once frames are slower, so give each run 40 s more than it needs alone.
 
-**Levels started with `level ROW`** (row 0 is the prologue, 1 the episode selector, 2 the first Paris level), 58 s each without input:
-- Rows 1 to 8, 11 and 15 run. Row 2 shows Bentley and Sly at the table. Row 5 stopped once in four runs, in `CRef_Destruct` from `LoadOptionFromBrx` (an
-  option writing over a reference: look for a wrong size there).
-- Row 10: control, then `BASIC::OnAdd` through a bad object from `RefOpFindCameraObject` (script lookup of the camera's object).
-- Rows 9, 13, 14: `PloNew` calls a virtual of `CObject112100` that has no host code. Row 12: `RefSetArgListFromPvs` gets a bad pair.
+**Script words that change the game** (`host/input_script.h`): `goto X Y`, `then`, `await TASK`, `place X Y Z`, `enter VOLUME`, `restart TASK`,
+`level ROW`. The number after `then` is how long the line lasts, not a delay: to wait, use `then 1300 stick 128 128`. With `SLY2_TRACE_PLAY=1` the log
+gives the player's place, tasks as they open and close, and the volumes round the player.
+
+**Levels started with `level ROW`** (row 0 is the prologue, 1 the episode selector, 2 the first Paris level), 50 to 58 s each without input:
+- Rows 1 to 11, 13 and 15 run. In row 5 the player was at z -76862 and falling: not looked at.
+- Row 12: `RefSetArgListFromPvs` or `CRef_Destruct` from `LoadOptionFromBrx`, at varying addresses. The argument lists are short and sound, so
+  something else writes over the heap or the pair pool; row 5 stopped the same way once. Cause unknown.
+- Row 14: `UpdateSw+276`, a virtual call through a bad object.
 
 **The prologue's tasks:** 1664, 1668, 1582, 1583, 1679, 1680, 1684, 1689, 1696, 1699, 1703, 1705, 1707, 1709, 1711, 1713 (job 1671). A sequence ends most of them
-and waits, record by record, for volumes the player enters. Restart at the task, then put the player at these places, each only when the trace says the
-sequence waits (`kind 0x4`); too early, two of its threads fight over one character and it never ends.
+and waits, record by record, for volumes the player enters. Enter each only when the trace says the sequence waits (`kind 0x4`); too early, two of its
+threads fight over one character and it never ends.
 - 1583: (4576 -893 1300) starts 1674 and grabs a point; then (5253 72 1300). It ran past record 77; its end was not seen.
-- 1680: whole, `input/task_1680.txt`. 1684: (13000 4955 1783), then it plays alone for about 100 s and opens 1689.
-- 1689: ends by itself 6 s after the restart and opens 1696. Restart at 1689 for 1696 too: a restart at 1696 leaves its volume hidden.
-- 1696: volumes 150498 (7680 7899 2360, sequence 1694, brings Murray), 150633 (1435 9370 1865, sequence 1695, brings Bentley), then 150620 (-7861 15682
-  2235, sequence 1697, whose event 106777 ends the task). Without the first two, 1697 waits at record 31 for a Murray who is not in the world.
-- Standing in a volume finishes 1703 at (-14278, 16084, 165), 1705 at (-18084, 10749, 1596), 1707 at (-22148, 6983, 1512), 1709 at (-26554, 3324, 24). At 1711
-  the player falls when put there. 1699 can stay on one picture for 25 s.
+- 1680: `task_1680.txt`. 1684: (13000 4955 1783), then it plays alone for about 100 s and opens 1689. 1689 to 1711: `prologue_end.txt`.
+- At 1711 the volume 118395 rides on the van. A player who stands in the road is pushed under the ground by the van and falls for ever.
 
-**Current stop:** in 1696, once 1694 has run, Sly stays at 7682 7890 2170, in the air, whatever `place` says, so 1697 never starts (run: restart 1689, the
-three places above). Not looked at yet: what holds him (an attach is not set; try 1694's lift of 150502 and the safe point).
-One stop seen once: `CRef_Destruct` from `LoadOptionFromBrx` at load, the row 5 one.
+**The first Paris level (row 2):** opening, tasks 1752 and 1754, briefing on the roof (cross turns its pages), then control on the roofs in task 1756.
+The beacon at (-8142 2603) ends 1756 and opens 1762 of job 1760: climb the pipe of the tower with circle, then turn the antenna. Not tried yet.
+`goto` the beacon from the roof stops against a wall at (-3505 -2371 295). In one random play the player left the street near (-4765 -6883), fell from z -175 to
+about -4000 and walked on there in the dark: look for the water or fall volume that should send them back to the safe point.
+
+**Current stop:** none on the scripted path. Three random plays of 200 s in Paris ran without one.
 
 **What is wrong or missing in the picture** (against `scratch/reference`):
-1. The binocucom's two portraits are empty: the window's render target stays flat. Path: `RtAlo_RenderGlobsets`, `RenderGlobsetRtalo`,
+1. The binocucom's two portraits are empty, in the prologue and in Paris: the window's render target stays flat. Path: `RtAlo_RenderGlobsets`, `RenderGlobsetRtalo`,
    `DrawRogWindow0/1`, then the texture `DrawMovieBitmapCharacter` uses.
 2. Shadows of characters are solid rectangles on some floors. Large purple, black and grey polygons stand on the left of the rooftop scene.
 3. The cane has no hook and the rope is missing in the opening (reference 07).
 4. The frame rate is 25 to 45 a second.
 
-**Next action:** what holds Sly after sequence 1694, so that 1696 ends; then join the tasks in one script from the first hall to the selector; then row 2
-past its opening scene with input; then the row 10 and row 5 stops; then the picture.
+**Next action:** task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), then the fall
+under the street; join the tasks in one script from the first hall to 1689; then the rows 12 and 14 stops; then the picture.
 
-**Milestone to add** (milestones.json is not ours to edit): `input/task_1680.txt` for 185 s with `SLY2_TRACE_PLAY=1` prints `task 1680 done`.
+**Milestones to add** (milestones.json is not ours to edit), each with `SLY2_TRACE_PLAY=1`: `task_1680.txt` for 200 s prints `task 1680 done`;
+`prologue_end.txt` for 170 s prints `level 1 of 44`; `first_paris_level.txt` for 170 s prints `task 1762 open`.
 
 **Traces:** `SLY2_TRACE_PLAY=1` prints tasks, the record each sequence is at, guards' script commands, the volumes round the player, and where driven
 characters are. `SLY2_TRACE_SCRIPTS=1` adds every sequence and script of the level (`scr.py LOG NUMBER` finds a number in them).
@@ -84,7 +88,7 @@ the program), `kicks.py`, `frame.py`, `strip.py LOG PROGRAM N`, `vu1dis.py`, `mk
 **VU1:** program 0x140 still sends packets without an end (quadwords 0xF6 and 0x2DD): dropped with a warning; blot or text.
 
 **A crash that comes and goes with optimisation or layout is a wrong offset, not the compiler:** the last four crashes were views or options at retail
-offsets writing over a pointer. `padviews.py CALLS` lists the private views left in functions a run reaches (91). Suspicious: LoPositionView, LOTASK,
+offsets writing over a pointer. `padviews.py CALLS` lists the private views left in functions a run reaches (91). Suspicious: LOTASK,
 SAFEMEMBER, SURFACEBASE (UpdateJtBalance), JtcsRadius, JTCSINFO, JTALPHA, HitFxTarget, LASERBEAMLOS, PATHOBJECT, GOALVIEW, RECONBLOTVIEW,
 LOCLASS13VIEW, XPSOBJ, XFSETLINK, GADGETPHYS, HudLabelBlot, POOLO. Options for members inside an embedded record are placed from the nearest named
 member (`TranslateOffset` in `option_services.cpp`) and can land wrong: name the member, as `bentley.h.edit` does.
@@ -125,8 +129,8 @@ texture functions and palette layout: no missing fix found there. Not run side b
   the 0x20 stride; dropping their 8 padding bytes gives 32), `BuildPlainBlend` (own ASEG/CHN/VT views, an `int pasegbl`). Run blends: `RUNBLEND` is 192
   bytes on a host, its readers use retail's 0x90 to 0xA0 (`func_0020B840`, `ResetRunBlendFootsteps`, `SetRunBlendU`, `UpdateRunBlendFootsteps`).
 - `SOHIT::Slot82(int)`: `func_0017F5B0` queues it with an object pointer, so slot 82's argument (sohit.h, `CallSohitSlot82`) should be an `sptr`.
-- Player views still at retail offsets: PLAYERJT in AddJsgContext_file, JTSTANDVIEW, JTJUMPVIEW, `GoalBrain_Update`'s JTVIEW (0xE20), `fun_001453f0`,
-  `TARGETVIEW::imember` in FAttachGroundTarget. GOAL's subclasses have views whose fields no header names. `BLOTNODE::next` (0xB4).
+- Player views still at retail offsets: PLAYERJT in AddJsgContext_file, JTSTANDVIEW, JTJUMPVIEW, `GoalBrain_Update`'s JTVIEW (0xE20), `fun_001453f0`.
+  GOAL's subclasses have views whose fields no header names. `BLOTNODE::next` (0xB4).
 - `<stage>/unit_views_left.txt` lists the class views `unit_views.py` leaves (84): look there when a unit reads a wrong field.
 - `CedgeFindAtPos` (left out: 32-bit tree view, 12-byte nodes) and the pcbsp view of `sm/FPointInAloParts`.
 - Views over larger bases: CARRY is an XFM plus bytes, its objects may be SOs (0x180). Local `*VIEW` structs at retail offsets:
@@ -150,7 +154,7 @@ texture functions and palette layout: no missing fix found there. Not run side b
 
 Added 2026-12-29:
 - `views.py` lists flat retail views still laid over classes: LASERBEAMLOS, LOCLASS13VIEW, PATHOBJECT, SLYGLOW, JTSTANDVIEW, MURRAYJUMPVIEW,
-  JTCSINFO, SAFEMEMBER, XFLINKVIEW, OWNED, SOLISTED, LoPositionView, WRMATRICES, LOTASK, RECONBLOTVIEW, SPAWNEDRIP, EMITO, ATTACHTARGETVIEW,
+  JTCSINFO, SAFEMEMBER, XFLINKVIEW, OWNED, SOLISTED, WRMATRICES, LOTASK, RECONBLOTVIEW, SPAWNEDRIP, EMITO, ATTACHTARGETVIEW,
   JTALPHA, CLUTTEX0, SURFACEBASE, GADGETSTATE, SPAWNGOAL, SCRIPTOBJ, and the messages BOMBMSG, WKRMSG, GADGETMSG, MSGHIT.
 - Narrow pointers: `jt/PloFindScriptObject_file.cpp` (`int asegResult`), `sndsystem.h` field_0x74, `RIP::Init`'s third argument,
   `ReadbackRelitColors`. No host vptr: `g_meter`.
@@ -239,8 +243,8 @@ Found on 2026-12-30:
 ## Open gaps
 
 Option type 4 (VU0). Movies are not there. Views left at retail offsets: Murray's in `mpeg-memcard` (`FMurrayAttackCanChain`,
-`SetMurrayChargeState`, `SetMurrayLiftState`, `mpeg_memcard_1ba0b8`). The offset tables of ATTACHFLAT, ATTACHCYL, ATTACHCRV and HBSK are empty:
-their C++ forms in `pzo_hide.h.edit` and `hbsk.h` need the `/* 0xNN */` notes, as ATTACHPT and ATTACHZONE got. The built-in font's
+`SetMurrayChargeState`, `SetMurrayLiftState`, `mpeg_memcard_1ba0b8`). `D_002C40A0`-like
+data words that hold a retail address are only numbers on a host: name the object in the unit that reads them. The built-in font's
 bitmap and palette headers (`InitStaticBitmapA/B`: `PALH`, `BMPH`, `CopyPaletteHeader`) are copied as retail's 32 bytes.
 
 ## Dead ends
@@ -258,6 +262,6 @@ With `start_new_game.txt` or a longer script (1 to 3 hold now):
 2. The player has control (`bevy_player_input_from_pad_cm`), and pushing the stick changes the character's position.
 3. `random_play.txt` runs 190 seconds without a stop.
 4. 60 frames a second on average over a scripted run.
-5. The first level's end is reached by a script.
+5. The first level's end is reached by a script (the prologue's end holds now, from its task 1689).
 6. A hit is taken and play goes on (holds now).
 7. The first Paris level loads and runs 58 seconds (holds now).
