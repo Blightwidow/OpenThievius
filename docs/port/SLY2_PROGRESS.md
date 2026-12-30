@@ -9,7 +9,8 @@ short: what is true now, not a diary. History is in `git log`.
 Every gap is the port's to close. Host edits of a unit are files in `port/sly2/edits/` (format: `port/tools/sly2_edit_blocks.py`); an edit
 file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`, and deleting it brings that entry back.
 
-`sly2_loop.py check` at this commit: milestone 9 of 9 in three runs, about 5200 functions, picture 68 to 71 %, sound 42 %, 0 units fail, no edit skipped.
+`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, about 5480 functions, picture 98.5 %, sound 47 to 49 %, 0 units
+fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_without_card.txt): the saved best was made so, and the default 30 s says WORSE.
 
 **A new game can be played in the prologue, and the first Paris level loads and plays its opening scene.** Opening, title (about 40 s), START,
 briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu. The player takes a hit and returns to the safe point.
@@ -25,11 +26,20 @@ with `--show` were NOT tried by hand. Input scripts in `port/sly2/input`: `start
 - Row 10: control, then `BASIC::OnAdd` through a bad object from `RefOpFindCameraObject` (script lookup of the camera's object).
 - Rows 9, 13, 14: `PloNew` calls a virtual of `CObject112100` that has no host code. Row 12: `RefSetArgListFromPvs` gets a bad pair.
 
-**The prologue's tasks:** 1664, 1668, 1582, 1583, 1679, 1680, 1684, 1689, 1696, 1699, 1703, 1705, 1707, 1709, 1711, 1713 (job 1671). Standing in a
-volume finishes one: 1703 at (-14278, 16084, 165), 1705 at (-18084, 10749, 1596), 1707 at (-22148, 6983, 1512), 1709 at (-26554, 3324, 24). At 1711
-the player falls when put there. Volumes 150308 to 150620 of the trace's list did not advance 1680; the places tried for 1684 and 1696
-did not either. 1699 can stay on one
-picture for 25 s.
+**The prologue's tasks:** 1664, 1668, 1582, 1583, 1679, 1680, 1684, 1689, 1696, 1699, 1703, 1705, 1707, 1709, 1711, 1713 (job 1671). A sequence ends most of them
+and waits, record by record, for volumes the player enters. Restart at the task, then put the player at these places, each only when the trace says the
+sequence waits (`kind 0x4`); too early, two of its threads fight over one character and it never ends.
+- 1583: (4576 -893 1300) starts 1674 and grabs a point; then (5253 72 1300). It ran past record 77; its end was not seen.
+- 1680: whole, `input/task_1680.txt`. 1684: (13000 4955 1783), then it plays alone for about 100 s and opens 1689.
+- 1689: ends by itself 6 s after the restart and opens 1696. Restart at 1689 for 1696 too: a restart at 1696 leaves its volume hidden.
+- 1696: volumes 150498 (7680 7899 2360, sequence 1694, brings Murray), 150633 (1435 9370 1865, sequence 1695, brings Bentley), then 150620 (-7861 15682
+  2235, sequence 1697, whose event 106777 ends the task). Without the first two, 1697 waits at record 31 for a Murray who is not in the world.
+- Standing in a volume finishes 1703 at (-14278, 16084, 165), 1705 at (-18084, 10749, 1596), 1707 at (-22148, 6983, 1512), 1709 at (-26554, 3324, 24). At 1711
+  the player falls when put there. 1699 can stay on one picture for 25 s.
+
+**Current stop:** in 1696, once 1694 has run, Sly stays at 7682 7890 2170, in the air, whatever `place` says, so 1697 never starts (run: restart 1689, the
+three places above). Not looked at yet: what holds him (an attach is not set; try 1694's lift of 150502 and the safe point).
+One stop seen once: `CRef_Destruct` from `LoadOptionFromBrx` at load, the row 5 one.
 
 **What is wrong or missing in the picture** (against `scratch/reference`):
 1. The binocucom's two portraits are empty: the window's render target stays flat. Path: `RtAlo_RenderGlobsets`, `RenderGlobsetRtalo`,
@@ -38,8 +48,18 @@ picture for 25 s.
 3. The cane has no hook and the rope is missing in the opening (reference 07).
 4. The frame rate is 25 to 45 a second.
 
-**Next action:** find what finishes tasks 1680, 1684 and 1696 (read the task's script conditions, not more places), so that a script walks the
-prologue to its end and the selector; then row 2 past its opening scene with input; then the row 10 and row 5 stops; then the picture.
+**Next action:** what holds Sly after sequence 1694, so that 1696 ends; then join the tasks in one script from the first hall to the selector; then row 2
+past its opening scene with input; then the row 10 and row 5 stops; then the picture.
+
+**Milestone to add** (milestones.json is not ours to edit): `input/task_1680.txt` for 185 s with `SLY2_TRACE_PLAY=1` prints `task 1680 done`.
+
+**Traces:** `SLY2_TRACE_PLAY=1` prints tasks, the record each sequence is at, guards' script commands, the volumes round the player, and where driven
+characters are. `SLY2_TRACE_SCRIPTS=1` adds every sequence and script of the level (`scr.py LOG NUMBER` finds a number in them).
+`SLY2_TRACE_OPTIONS=1` lists the option offsets placed by a guess: read it first when a member that an option should fill is empty.
+Sequence kinds are `JSGEK_` in `stepguard-jsg/AddJsgContext_file.cpp`; script commands are `PCMDK_` in `script.h`.
+
+**Two structs for one object** made three of the last stops: LOOKATGOAL and ACT1, CARRY and LIFTPT, a private read of ASEGMSG. When a field reads
+nonsense, find the other struct of the same object and compare host offsets.
 
 **Speed:** the device thread is nearly all VU1 interpreter; the GS thread (`host/gs_thread.cpp`) draws sprites that read their own target on one
 thread. `fps.sh EXE SECONDS` counts frames, `prof.py EXE AFTER` samples each thread. The game's clock follows real time
