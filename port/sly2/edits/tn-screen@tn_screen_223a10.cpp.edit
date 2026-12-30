@@ -1,0 +1,40 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of tn-screen/tn_screen_223a10.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "tn.h"
+#include "util_splice_bif_api.h"
+=======
+#include "tn.h"
+#include "cplcy.h"
+#include "util_splice_bif_api.h"
+>>>>>>> new
+<<<<<<< old
+extern "C" float FtndCptnSquishConstraint(void *unused, QW normal, void *unused2, QW *plane)
+=======
+extern "C" float FtndCptnSquishConstraint(void *unused, QW normal, QW unused2, QW *plane)
+>>>>>>> new
+<<<<<<< old
+/* the words of CPTN (include/cplcy.h) this function uses */
+struct CPTNVIEW {
+    /* 0x0 */ struct LO *plo;
+    u8 unknown_0x4[0x30];
+    /* 0x34 */ s32 ftnd; /* CPTN::ftnd: set to 4 (free) when the straight line to the eye is blocked */
+};
+=======
+>>>>>>> new
+<<<<<<< old
+extern "C" float FtndCptnSquishConstraint(void *, QW, void *, QW *);
+=======
+extern "C" float FtndCptnSquishConstraint(void *, QW, QW, QW *);
+>>>>>>> new
+<<<<<<< old
+extern "C" void FindCptnClearEyePosition(CPTNVIEW *pcptn, QW posCenter, QW posEye, QW *pposEye)
+=======
+extern "C" void FindCptnClearEyePosition(CPTN *pcptn, QW posCenter, QW posEye, QW *pposEye)
+>>>>>>> new
+<<<<<<< old
+    LO *plo = pcptn->plo;
+=======
+    LO *plo = (LO *)pcptn->active;
+>>>>>>> new

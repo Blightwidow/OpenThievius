@@ -21,3 +21,18 @@ Host edits of new_14d1d0/new_14d1d0_14d470.cpp (sly2-decomp, GPL-3.0-or-later).
 =======
     u8 unknown_0x0[__builtin_offsetof(GEOM, bsp) + 8];
 >>>>>>> new
+<<<<<<< old
+extern "C" float SvSquishCmEyeConstraint(CM *pcm, void *unused, QW point, QW *plane)
+=======
+extern "C" float SvSquishCmEyeConstraint(CM *pcm, QW unused, QW point, QW *plane)
+>>>>>>> new
+<<<<<<< old
+extern "C" float SvSquishCmEyeConstraint_14F110(void *, void *, QW, QW *);
+=======
+extern "C" float SvSquishCmEyeConstraint_14F110(void *, QW, QW, QW *);
+>>>>>>> new
+<<<<<<< old
+extern "C" QW SquishCmEye_14F110(CM *, int, SO **, float (*)(void *, void *, QW, QW *), float, float, QW, QW);
+=======
+extern "C" QW SquishCmEye_14F110(CM *, int, SO **, float (*)(void *, QW, QW, QW *), float, float, QW, QW);
+>>>>>>> new
