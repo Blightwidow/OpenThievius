@@ -3,7 +3,7 @@
 // (renamed sly2_game_main by the staging) on a guest thread until it returns or dies.
 //
 //     sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm]
-//          [--screenshots DIRECTORY]
+//          [--screenshots DIRECTORY] [--fps N]
 //
 // --disc (or SLY2_DISC) is the retail disc image the game's loader reads; --show (or SLY2_SHOW) opens a visible window and plays
 // the sound (SLY2_SPEAKERS plays it without a window); SLY2_AUDIO_FILE names a WAV file that gets the sound while the program
@@ -13,6 +13,9 @@
 // --card (or SLY2_CARD) puts a memory card in the first slot, kept in that directory; --input (or SLY2_INPUT) holds the controller as
 // a script says (host/input_script.h). With a visible window the keyboard and the gamepads play the game (host/player_input.h has
 // the keys), beside the script if there is one.
+// --fps is how many frames a second the game may show at most, 30 to 1000 (retail's 60 when it is left out): the game waits for them as
+// for the television's, and its clock follows the time that passes.
+// SLY2_TRACE_FRAMES prints how many frames were shown in each second.
 // tools/build_sly2.py builds this file with every staged unit of sly2-decomp (it puts the double-buffer data aliases of
 // tests/sly2_window_build.py in front of it). The game defines printf, so this file writes its own messages with write.
 #include <stdint.h>
@@ -61,6 +64,7 @@ extern "C" int sly1_native_get_texture_records(uint32_t, uint32_t, uint32_t, Nat
 namespace openrac::renderer { unsigned readable(const RenderTarget &target) { return target.framebuffer; } }
 
 int sly2_game_main(int, char **);
+extern "C" float g_sly2_shortest_frame;  // what the game's clock counts for a frame at least: staging put it in the clock's file
 extern "C" void sly2_host_run_global_constructors(void);
 
 namespace {
@@ -92,6 +96,7 @@ int main(int argument_count, char **arguments) {
     const char *disc = getenv("SLY2_DISC");
     bool show = getenv("SLY2_SHOW") != nullptr;
     long long seconds = 0;
+    long long frames_a_second = 60;
     bool threads = false;
     const char *calls = nullptr;
     const char *card = getenv("SLY2_CARD");
@@ -108,7 +113,8 @@ int main(int argument_count, char **arguments) {
         else if (!strcmp(arguments[index], "--card") && index + 1 < argument_count) card = arguments[++index];
         else if (!strcmp(arguments[index], "--input") && index + 1 < argument_count) input = arguments[++index];
         else if (!strcmp(arguments[index], "--seconds") && index + 1 < argument_count) seconds = atoll(arguments[++index]);
-        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--screenshots DIRECTORY] [--threads] [--calls FILE]%s%lld\n", "", 0); return 2; }
+        else if (!strcmp(arguments[index], "--fps") && index + 1 < argument_count && atoll(arguments[index + 1]) >= 30 && atoll(arguments[index + 1]) <= 1000) frames_a_second = atoll(arguments[++index]);
+        else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--screenshots DIRECTORY] [--threads] [--calls FILE] [--fps 30-1000]%s%lld\n", "", 0); return 2; }
     }
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
@@ -177,7 +183,9 @@ int main(int argument_count, char **arguments) {
             std::lock_guard<std::mutex> lock(g_frame_mutex);
             window->read_frame(g_last_frame, g_last_frame_width, g_last_frame_height);
         });
-    }, 60.0);
+    }, static_cast<double>(frames_a_second));
+    if (frames_a_second > 60) g_sly2_shortest_frame = 1.0f / static_cast<float>(frames_a_second);
+    driver.set_capture([&] { window->capture(); });
     driver.start();
     sly2_host_set_stack_registrar(sly2_host_dma_register_region);
     std::thread guest([] {
@@ -189,6 +197,9 @@ int main(int argument_count, char **arguments) {
     guest.detach();
     auto started = std::chrono::steady_clock::now();
     auto last_written = started;
+    const bool trace_frames = getenv("SLY2_TRACE_FRAMES") != nullptr;
+    auto last_counted = started;
+    long long frames_counted = 0;
     while (!g_game_returned &&
            (seconds == 0 || std::chrono::steady_clock::now() - started < std::chrono::seconds(seconds))) {
         driver.pump(std::chrono::milliseconds(50));
@@ -200,6 +211,12 @@ int main(int argument_count, char **arguments) {
         }
         if (quit) break;
         if (has_player) player.update(SDL_GetTicks());
+        if (trace_frames && std::chrono::steady_clock::now() - last_counted >= std::chrono::seconds(1)) {
+            last_counted += std::chrono::seconds(1);
+            say("frames in second %s%lld", "", std::chrono::duration_cast<std::chrono::seconds>(last_counted - started).count());
+            say(": %s%lld\n", "", static_cast<long long>(driver.presented()) - frames_counted);
+            frames_counted = static_cast<long long>(driver.presented());
+        }
         if ((screenshot || screenshots) && std::chrono::steady_clock::now() - last_written > std::chrono::seconds(1)) {
             if (screenshot) write_screenshot(screenshot);
             if (screenshots) {

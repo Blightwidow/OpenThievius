@@ -14,7 +14,7 @@ fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_w
 
 **The prologue plays to its end and the first Paris job starts, both with scripts that move the player between places.** By input alone: opening,
 title (about 40 s), START, briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu; a hit returns the player to the safe
-point. Nobody has *played* from the first hall to the prologue's end. Gamepad and keyboard with `--show` were NOT tried by hand.
+point. Nobody has *played* from the first hall to the prologue's end. Keyboard and gamepads work with `--show`; a real gamepad was NOT tried.
 
 **Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 200 s),
 `prologue_end.txt` (1689 to the episode selector, 150 to 170 s), `first_paris_level.txt` (row 2 to task 1762, about 150 s). Scripts count
@@ -48,8 +48,8 @@ about -4000 and walked on there in the dark: look for the water or fall volume t
 1. The binocucom's two portraits are empty, in the prologue and in Paris: the window's render target stays flat. Path: `RtAlo_RenderGlobsets`, `RenderGlobsetRtalo`,
    `DrawRogWindow0/1`, then the texture `DrawMovieBitmapCharacter` uses.
 2. Shadows of characters are solid rectangles on some floors. Large purple, black and grey polygons stand on the left of the rooftop scene.
-3. The cane has no hook and the rope is missing in the opening (reference 07).
-4. The frame rate is 25 to 45 a second.
+3. The cane has no hook in the opening (reference 07).
+4. The frame rate is 52 a second on average over `random_play.txt`, with dips to about 35 around loading; the picture has retail's 224 lines.
 
 **Next action:** task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), then the fall
 under the street; join the tasks in one script from the first hall to 1689; then the rows 12 and 14 stops; then the picture.
@@ -65,9 +65,12 @@ Sequence kinds are `JSGEK_` in `stepguard-jsg/AddJsgContext_file.cpp`; script co
 **Two structs for one object** made three of the last stops: LOOKATGOAL and ACT1, CARRY and LIFTPT, a private read of ASEGMSG. When a field reads
 nonsense, find the other struct of the same object and compare host offsets.
 
-**Speed:** the device thread is nearly all VU1 interpreter; the GS thread (`host/gs_thread.cpp`) draws sprites that read their own target on one
-thread. `fps.sh EXE SECONDS` counts frames, `prof.py EXE AFTER` samples each thread. The game's clock follows real time
-(`sly2_host_count_register`), so a slow frame skips time instead of slowing the game.
+**Speed:** VU1 is the limit. Its interpreter (`host/vu1.cpp`) finds each instruction once for every state of the pipeline it is reached in,
+and half of its time is the host foreseeing calls wrongly, so the next step is native code. The software GS draws in bands on up to eight
+threads (`common/parallel.cpp`), also sprites that read their own target when they do not read what they drew. `SLY2_TRACE_FRAMES=1` prints the
+frames of each second. The game's clock follows real time, between a frame of 1/60 s (less with `--fps` above 60) and one of 1/30 s.
+
+**Interlacing:** staging draws every frame for the same field (`stage_sly2.py`); retail's half-line steps made the picture jump at 60 frames.
 
 **Sound:** `host/sound_mixer` plays the banks and streams the game asks for, to the speakers (`SLY2_SPEAKERS`) or `SLY2_AUDIO_FILE`;
 `SLY2_TRACE_SOUND=1` lists the commands. Gaps: step kinds 4, 20, 24, 27, 29, 30, 31; movie sound (command 0x3B family); the answers to extension

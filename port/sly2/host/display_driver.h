@@ -16,6 +16,7 @@
 #include <functional>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 namespace sly2::host {
 
@@ -30,6 +31,9 @@ public:
     DisplayDriver(const DisplayDriver&) = delete;
     DisplayDriver& operator=(const DisplayDriver&) = delete;
 
+    // Called on the driver's thread at the tick that ends a frame's first period on the screen, before the game hears of the tick: the
+    // buffer on the display is whole then, and the game does not draw into it. Set before start().
+    void set_capture(std::function<void()> capture) { m_capture = std::move(capture); }
     void start();
     void stop();
 
@@ -45,6 +49,7 @@ private:
     void run();
 
     Presenter m_presenter;
+    std::function<void()> m_capture;
     std::chrono::nanoseconds m_period;
     std::thread m_thread;
     std::atomic<bool> m_running{false};

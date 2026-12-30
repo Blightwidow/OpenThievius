@@ -35,7 +35,14 @@ struct DisplayWindow::Impl {
     std::unique_ptr<GsThread> software;
     std::uint64_t primitives_shown = 0;
     unsigned picture = 0, picture_frame = 0;  // the software GS's picture, as a texture and a frame to copy it from
-    std::vector<std::uint8_t> pixels;
+    struct Captured {
+        std::vector<std::uint8_t> pixels;
+        int columns = 0, lines = 0;
+    };
+    std::mutex captured_mutex;
+    Captured captured;     // the newest; under captured_mutex
+    Captured shown;
+    bool captures = false;  // capture() is used; under captured_mutex
     std::size_t draws = 0;
     std::size_t vertices = 0;
     // the frame is drawn into a target of the window's size and then copied to the window, so it can be read back whatever the
@@ -43,9 +50,8 @@ struct DisplayWindow::Impl {
     unsigned frame = 0, frame_colour = 0, frame_depth = 0;
     int frame_width = 0, frame_height = 0;
 
-    // The buffer the display registers show, over the whole frame.
-    void show_software_picture(int width, int height) {
-        using namespace openrac::gl;
+    // The buffer the display registers show.
+    void read_software_picture(Captured& into) const {
         constexpr std::uint32_t kPmode = 0x12000000, kSmode2 = 0x12000020, kDispFb1 = 0x12000070, kDisplay1 = 0x12000080, kCircuit = 0x20;
         const auto bits = [](std::uint64_t value, int first, int count) { return static_cast<std::uint32_t>(value >> first & ((std::uint64_t{1} << count) - 1)); };
         const std::uint32_t circuit = (sly2_host_mmio_read64(kPmode) & 2) != 0 ? kCircuit : 0;
@@ -54,20 +60,35 @@ struct DisplayWindow::Impl {
         int lines = static_cast<int>((bits(display, 44, 11) + 1) / (bits(display, 27, 2) + 1));
         if ((sly2_host_mmio_read64(kSmode2) & 3) == 3) lines /= 2;  // interlaced, each field the whole buffer
         if (columns < 16 || columns > 2048 || lines < 16 || lines > 2048) return;
-        software->with([&](SoftwareGs& gs) {
-            draws = vertices = static_cast<std::size_t>(gs.primitives() - primitives_shown);
-            primitives_shown = gs.primitives();
-            pixels.resize(static_cast<std::size_t>(columns) * static_cast<std::size_t>(lines) * 4);
-            gs.read(bits(buffer, 0, 9) * 32, bits(buffer, 9, 6), static_cast<std::uint8_t>(bits(buffer, 15, 5)), static_cast<int>(bits(buffer, 32, 11)),
-                           static_cast<int>(bits(buffer, 43, 11)), columns, lines, pixels.data());
-        });
+        into.columns = columns;
+        into.lines = lines;
+        into.pixels.resize(static_cast<std::size_t>(columns) * static_cast<std::size_t>(lines) * 4);
+        software->gs().read_drawn(bits(buffer, 0, 9) * 32, bits(buffer, 9, 6), static_cast<std::uint8_t>(bits(buffer, 15, 5)),
+                                  static_cast<int>(bits(buffer, 32, 11)), static_cast<int>(bits(buffer, 43, 11)), columns, lines, into.pixels.data());
+    }
+
+    // The newest picture, over the whole frame.
+    void show_software_picture(int width, int height) {
+        using namespace openrac::gl;
+        const std::uint64_t primitives = software->gs().primitives();
+        draws = vertices = static_cast<std::size_t>(primitives - primitives_shown);
+        primitives_shown = primitives;
+        {
+            std::lock_guard<std::mutex> lock(captured_mutex);
+            if (!captures) read_software_picture(captured);
+            std::swap(shown, captured);
+            if (captures && shown.pixels.empty()) std::swap(shown, captured);  // nothing new: the last one again
+            captured.pixels.clear();
+        }
+        if (shown.pixels.empty()) return;
+        const int columns = shown.columns, lines = shown.lines;
         if (picture == 0) {
             glGenTextures(1, &picture);
             glGenFramebuffers(1, &picture_frame);
         }
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, picture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, columns, lines, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, columns, lines, 0, GL_RGBA, GL_UNSIGNED_BYTE, shown.pixels.data());
         glBindTexture(GL_TEXTURE_2D, 0);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, picture_frame);
         glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
@@ -166,6 +187,13 @@ static void dump_packets(const void* data, std::size_t bytes, GsThread* software
         return std::fopen(path, "wb");
     }();
     if (file != nullptr) std::fwrite(data, 1, bytes, file);
+}
+
+void DisplayWindow::capture() {
+    if (!m_impl->software) return;
+    std::lock_guard<std::mutex> lock(m_impl->captured_mutex);
+    m_impl->captures = true;
+    m_impl->read_software_picture(m_impl->captured);
 }
 
 void DisplayWindow::connect() {

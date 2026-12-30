@@ -49,6 +49,7 @@ void DisplayDriver::run() {
         if (buffers[0] != last_buffers[0] || buffers[1] != last_buffers[1]) {
             last_buffers[0] = buffers[0];
             last_buffers[1] = buffers[1];
+            if (m_capture) m_capture();
             ++m_flips;
         }
         {

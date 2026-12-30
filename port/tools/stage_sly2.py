@@ -1796,6 +1796,22 @@ for unit, view in (("emitter-lookat/FLookatInList.cpp", r"u8 unknown_0xC\[0x4\];
         (r"struct LOOKATOWNER \{ u8 unknown_0x0\[0x90\];", '#include "xf.h"\nstruct LOOKATOWNER { u8 unknown_0x0[__builtin_offsetof(XF, pactFirst)];', 1),
         (r"struct LOOKAT \{ int lookatk; u8 unknown_0x4\[0x4\]; LOOKATOWNER \*powner; %s \};" % view,
          "struct LOOKAT { int lookatk; void *palo; LOOKATOWNER *powner; s32 priority; LOOKAT *plookatNext; s32 xfk; void *vtable; LOOKAT *plookatFwd; };", 1)]
+# A television draws the even and the odd lines in turn, so retail draws every other frame half a line lower and a late one a line off. A monitor
+# shows whole frames, which would jump up and down: here all are drawn for the same field, and the frame before, which the game blends over a new
+# one, is read at its own place instead of half a line off.
+add_typed_edits({
+    "gs/BlendDisplayOnBufferMismatch_file.cpp": [
+        (r"g_dfieldHalfOffset = GsCurrentField\(\) == 0;", "g_dfieldHalfOffset = 0;", 2),
+        (r"g_2dedb8 = field;\n    g_dfieldHalfOffset = field == 0;", "g_2dedb8 = 0;\n    g_dfieldHalfOffset = 0;", 1),
+        (r"if \(field != \(s32\)\(\(GS_PRIVILEGED_REGISTERS->csr >> GS_CSR_FIELD_SHIFT\) & 1\)\)", "if (false)", 1),
+    ],
+    # the clock never counts less than a sixtieth of a second for a frame: with more frames a second (main.cpp's --fps) the game would run too fast
+    "new_14cdb0/InitClock_file.cpp": [
+        (r"void MarkClockTick__FP5CLOCK\(CLOCK \*clock, int realOnly\)\n", r'extern "C" { float g_sly2_shortest_frame = FRAME_SECONDS; }\n\g<0>', 1),
+        (r"if \(seconds < FRAME_SECONDS\)\n        dt = FRAME_SECONDS;", "if (seconds < g_sly2_shortest_frame)\n        dt = g_sly2_shortest_frame;", 1),
+    ],
+    "frm-splice-frame/frm_splice_frame_160f98.cpp": [(r"int vTop = \(g_2dedb8 & 1\) \? 0 : 0x10;", "int vTop = 8;", 1)],
+})
 # A script event of an object: the arguments after the event reach PostScriptMessage in retail's registers, as the call and the frame reach RefEval through
 # EvalScriptCall. The owner is the object itself, whose frame follows the vptr on a host (retail's is at 0).
 TYPED_EDITS["light-stepguard/light_stepguard_1a53e0.cpp"] += [

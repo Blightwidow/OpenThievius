@@ -39,6 +39,9 @@ public:
     void connect();
     void disconnect();
 
+    // With `software`: keeps the picture the display registers show now, for the next present() (which otherwise reads it itself, and may
+    // meet the game drawing the next one). From any thread.
+    void capture();
     // Draw the packets queued since the last call into a cleared frame and show it. `after_draw` runs once the frame is drawn and
     // before it is shown, which is when read_pixel can read it (a frame that has been swapped is undefined). Returns how many bytes
     // of packets it drew.
