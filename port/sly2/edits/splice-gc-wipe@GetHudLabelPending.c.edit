@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of splice-gc-wipe/GetHudLabelPending.c (sly2-decomp, GPL-3.0-or-later).
+The unit's own view of HUDLABEL follows the head that include@hudlabel.h.edit widens.
+
+<<<<<<< old
+    u8 unknown_0x0[0x18];
+=======
+    void *host_basic[4];
+    s32 host_state[2]; /* state, tState */
+>>>>>>> new
