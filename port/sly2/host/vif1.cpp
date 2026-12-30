@@ -166,6 +166,7 @@ void Vif1::finish(const uint32_t *data, size_t words) {
     } else if (command == kMpg) {
         uint32_t address = (code_ & 0xFFFF) * 2;
         for (size_t index = 0; index < words; ++index) vu_.program[address++ % (kVu1ProgramBytes / 4)] = data[index];
+        vu_.changed = true;
     } else {
         unpack(data, words);
     }

@@ -15,6 +15,7 @@
 // the keys), beside the script if there is one.
 // --fps is how many frames a second the game may show at most, 30 to 1000 (retail's 60 when it is left out): the game waits for them as
 // for the television's, and its clock follows the time that passes.
+// SLY2_INTERPRET_VU1 leaves the translated VU1 programs (tools/vu1_programs.py) out.
 // SLY2_TRACE_FRAMES prints how many frames were shown in each second.
 // tools/build_sly2.py builds this file with every staged unit of sly2-decomp (it puts the double-buffer data aliases of
 // tests/sly2_window_build.py in front of it). The game defines printf, so this file writes its own messages with write.
@@ -55,6 +56,7 @@
 #include "sly2_host_mmio.h"
 #include "sound_mixer.h"
 #include "sound_services.h"
+#include "vu1_native.h"
 
 // the Sly 1 hooks the texture pool offers (live image records) and the adapter sdl_renderer.cpp gives for a multisampled target:
 // stand-ins that say there is nothing
@@ -116,6 +118,7 @@ int main(int argument_count, char **arguments) {
         else if (!strcmp(arguments[index], "--fps") && index + 1 < argument_count && atoll(arguments[index + 1]) >= 30 && atoll(arguments[index + 1]) <= 1000) frames_a_second = atoll(arguments[++index]);
         else { say("usage: sly2 [--disc IMAGE] [--card DIRECTORY] [--input FILE] [--show] [--seconds N] [--screenshot FILE.ppm] [--screenshots DIRECTORY] [--threads] [--calls FILE] [--fps 30-1000]%s%lld\n", "", 0); return 2; }
     }
+    if (getenv("SLY2_INTERPRET_VU1") == nullptr) sly2::host::use_translated_vu1_programs();
     sly2_host_mmio_reset();
     sly2_host_dma_reset_regions();
     openrac_guest_gs_reset();

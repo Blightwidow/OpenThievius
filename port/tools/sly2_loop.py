@@ -199,7 +199,7 @@ def build():
     print("building (several minutes)...", flush=True)
     started = time.time()
     status, output = run_limited([sys.executable, str(ROOT / "port" / "tools" / "build_sly2.py"), "--source", str(SOURCE),
-                                  "--out", str(BUILD)], 1800, environment())
+                                  "--out", str(BUILD), "--disc", str(DISC)], 1800, environment())
     (LOOP / "build.log").write_text(output)
     if status != 0:
         print("BUILD FAILED (%s), end of %s:\n%s" % (status, LOOP / "build.log", output[-4000:]))

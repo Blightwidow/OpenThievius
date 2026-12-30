@@ -20,6 +20,19 @@ namespace sly2::host {
 constexpr uint32_t kVu1Quadwords = 1024;      // of data memory
 constexpr uint32_t kVu1ProgramBytes = 0x4000;
 
+struct Vu1;
+enum class Vu1End { kFailed, kEnded, kNoSuchStart };
+
+/* A microprogram translated to the host's own instructions when the port is built (port/tools/vu1_translate.cpp). It does what the interpreter does,
+   cycle for cycle, and leaves to it what it does not know: another start, or a jump to an address the translator did not foresee. */
+struct Vu1Native {
+    uint32_t bytes;  // of the program memory, from its start
+    uint64_t hash;   // of them
+    Vu1End (*run)(Vu1 &vu, uint32_t start);
+};
+void vu1_use_native(const Vu1Native *programs, size_t count);  // before anything runs; they stay where they are
+uint64_t vu1_program_hash(const uint32_t *program, uint32_t bytes);
+
 struct Vu1Instructions;  // the program's instructions, taken apart as they are first run
 
 struct Vu1 {
@@ -48,6 +61,8 @@ struct Vu1 {
     void *kick_context = nullptr;
 
     std::unique_ptr<Vu1Instructions> instructions;
+    const Vu1Native *native = nullptr;  // the translated program that is in the program memory
+    bool changed = true;                // the program memory, since `native` was looked for: set it after writing there
 
     /* Runs from the byte address `start` until the program ends (E bit). False when it does not end within a frame's worth of cycles
        or holds an instruction the unit does not have. */

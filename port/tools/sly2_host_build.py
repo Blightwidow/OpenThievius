@@ -510,7 +510,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     for name, path in host_modules:
         # Unoptimized, the first ones do not keep up with the frames. The others are optimized too: of a template that several files use
         # the linker keeps one copy, which can be the slowest.
-        optimize = "-O2" if name in ("vif1", "vu1", "software_gs", "gs_bridge", "gs_stream", "gs_thread", "sound_mixer") else "-O1"
+        optimize = "-O2" if name in ("vif1", "vu1", "vu1_translated", "software_gs", "gs_bridge", "gs_stream", "gs_thread", "sound_mixer") else "-O1"
         jobs.append([*COMPILE_HOST, optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
     for source_file in RENDERER_SOURCES:

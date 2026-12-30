@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Build the native Sly 2 program: every staged unit of sly2-decomp, the host services (port/sly2/host), the renderer and port/sly2/main.cpp.
 
-    python3 port/tools/build_sly2.py --source <sly2-decomp> --out <absolute build directory>
+    python3 port/tools/build_sly2.py --source <sly2-decomp> --out <absolute build directory> [--disc IMAGE]
 
 Writes <out>/sly2. The units that do not compile on the host are left out and the functions nothing defines are traps that name the
 function when the game calls one (port/sly2/host/trap.cpp), so the program runs as far as the decompilation lets it and stops there.
-Needs clang, clang++ and SDL3 (pkg-config); the retail disc image is only needed to run (`sly2 --disc IMAGE`).
+Needs clang, clang++ and SDL3 (pkg-config); the retail disc image is needed to run (`sly2 --disc IMAGE`);
+given to the build too (--disc or SLY2_DISC), its VU1 microprograms are translated to the host's own instructions, which is faster.
 """
 import argparse
 import os
@@ -17,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(ROOT / "port" / "tools"))
 import sly2_host_build as host_build  # noqa: E402  (the host build: staging, the link report, traps, aliases)
+import vu1_programs  # noqa: E402
 
 BUILD_MARKER = ".sly2-build"
 PROGRAM = ROOT / "port" / "sly2" / "main.cpp"
@@ -108,7 +110,7 @@ def suffixed_data_aliases():
     return tuple((row["alias"], row["base"]) for row in host_build.sly2.read_tsv(path))
 
 
-def build(out, explored=()):
+def build(out, explored=(), disc=None):
     """Build into `out` (emptied first: it must be a new directory, an empty one or an earlier build) and return the program's path."""
     out = Path(out)
     if not out.is_absolute():
@@ -118,7 +120,8 @@ def build(out, explored=()):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     (out / BUILD_MARKER).write_text("a build directory of build_sly2.py: it may be emptied by the next build\n")
-    modules = (host_build.HOST_MODULES + tuple((name, host_build.HOST) for name in HOST_MODULE_NAMES)
+    vu1_programs.write_translation(disc, out / "vu1")
+    modules = (host_build.HOST_MODULES + (("vu1_translated", out / "vu1"),) + tuple((name, host_build.HOST) for name in HOST_MODULE_NAMES)
                + (("disc_reader", host_build.RUNTIME), ("pad", ROOT / "port" / "platform"), ("audio", ROOT / "port" / "platform")))
     program = host_build.GS_DATA_ALIASES + PROGRAM.read_text() + "".join('extern "C" void %s() {}\n' % name for name in explored)
     return host_build.build_program(program, out, "sly2", units="all", tables=(), host_modules=modules, stubs=True,
@@ -131,12 +134,13 @@ def main():
     parser.add_argument("--source", help="the sly2-decomp checkout (default: OPENTHIEVIUS_SOURCE_SLY2 or ../sly2-decomp)")
     parser.add_argument("--out", required=True, help="absolute build directory")
     parser.add_argument("--explore", default="", help="NAME[,NAME]: functions to treat as doing nothing (an experiment, not the game)")
+    parser.add_argument("--disc", default=os.environ.get("SLY2_DISC"), help="the retail disc image, to translate its VU1 programs (default: SLY2_DISC)")
     arguments = parser.parse_args()
     if arguments.source:
         os.environ["OPENTHIEVIUS_SOURCE_SLY2"] = str(Path(arguments.source).resolve())
     if not host_build.available():
         sys.exit("needs a sly2-decomp checkout, clang, clang++ and SDL3 (pkg-config)")
-    print(build(arguments.out, tuple(name for name in arguments.explore.split(",") if name)))
+    print(build(arguments.out, tuple(name for name in arguments.explore.split(",") if name), arguments.disc))
 
 
 if __name__ == "__main__":
