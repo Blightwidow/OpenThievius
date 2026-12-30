@@ -61,6 +61,24 @@ def program():
     return b"".join(struct.pack("<II", *words) for words in code)
 
 
+def mark_program():
+    """Moves the integer 0xFFFF9000 through the float unit, times one and plus zero: MULAw, MADDx and then MULw, ADDx."""
+    every, one_w, zero_x = 0xF << 21, 0 << 16, 0 << 16
+    code = [
+        (lower(0x09, 1, 0, 0) | 0xE << 21, UPPER_NOP),               # vi1 = -0x7000
+        (NOP, UPPER_NOP),
+        (0x80000000 | every | 1 << 16 | 1 << 11 | 0x3FD, UPPER_NOP),  # vf1 = vi1, its sign extended
+        (NOP, every | one_w | 1 << 11 | 0x1BF),                      # ACC = vf1 * vf0.w
+        (NOP, every | zero_x | 1 << 11 | 2 << 6 | 0x08),             # vf2 = ACC + vf1 * vf0.x
+        (NOP, every | one_w | 1 << 11 | 3 << 6 | 0x1B),              # vf3 = vf1 * vf0.w
+        (NOP, every | zero_x | 3 << 11 | 3 << 6 | 0x00),             # vf3 = vf3 + vf0.x
+        (lower(0x01, 0, 2, 20, 15), UPPER_NOP),
+        (lower(0x01, 0, 3, 21, 15), UPPER_NOP | END),
+        (NOP, UPPER_NOP),
+    ]
+    return b"".join(struct.pack("<II", *words) for words in code)
+
+
 DRIVER = r"""
 #include <cstdio>
 #include <cstring>
@@ -117,6 +135,12 @@ class TranslatedProgramTest(unittest.TestCase):
         interpreted = self.run_driver("interpreted")
         self.assertTrue(interpreted.stdout.startswith("1 "))
         self.assertEqual(self.run_driver("native").stdout, interpreted.stdout)
+
+    def test_an_integer_that_looks_like_a_huge_number_passes_the_float_unit(self):
+        path = self.build / "mark.bin"
+        path.write_bytes(mark_program())
+        done = subprocess.run([str(self.build / "driver"), str(path), "interpreted"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.stdout.splitlines()[0].split().count("ffff9000"), 8)
 
     def test_the_program_in_the_memory_is_recognized(self):
         self.assertEqual((self.run_driver("interpreted").stderr, self.run_driver("native").stderr), ("0", "1"))

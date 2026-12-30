@@ -249,9 +249,63 @@ inline Floats Second(Machine &machine, const Instruction &instruction) {
     else return Every(machine.registers[instruction.upper_ft][operand]);
 }
 
+// An exponent of 255 is one more binary order of numbers to the unit. Programs move integers through it that look like such numbers: the clip mark
+// of a shadow volume's vertex, 0xFFFF9000, is multiplied by one and has zero added, and has to come out as it was.
+template <typename... More>
+inline bool HasHuge(Floats first, More... more) {
+    Words largest = (Words)first << 1;  // without the signs
+    ((largest = __builtin_elementwise_max(largest, (Words)more << 1)), ...);
+    return __builtin_reduce_max(largest) >= 0xFF000000;
+}
+
+inline double Widen(float value) {
+    const uint32_t bits = Bits(value);
+    if ((bits & 0x7F800000) != 0x7F800000) return Clean(value);
+    return 2.0 * Number(bits - 0x00800000);
+}
+
+// back to 32 bits, rounded towards zero
+inline uint32_t Narrow(double value) {
+    const uint32_t sign = std::signbit(value) ? 0x80000000 : 0;
+    const double size = std::fabs(value);
+    if (size < 0x1p-126) return sign;
+    if (size >= 0x1p129) return sign | 0x7FFFFFFF;
+    const uint64_t bits = std::bit_cast<uint64_t>(size);
+    return sign | static_cast<uint32_t>((bits >> 29) - (static_cast<uint64_t>(1023 - 127) << 23));
+}
+
+// Calculate, for operands of which some have an exponent of 255
+__attribute__((noinline)) inline Floats CalculateHuge(Machine &machine, int arithmetic, uint32_t mask, Floats a, Floats b) {
+    Words result;
+    uint32_t flags = 0;
+    for (int component = 0; component < 4; ++component) {
+        const double left = Widen(a[component]), right = Widen(b[component]);
+        double value;
+        if (arithmetic == kAdd) value = left + right;
+        else if (arithmetic == kSub) value = left - right;
+        else {
+            value = left * right;
+            if (arithmetic != kMul) {
+                const double product = Widen(Number(Narrow(value))), sum = Widen(machine.registers[kAccumulator][component]);
+                value = arithmetic == kMadd ? sum + product : sum - product;
+            }
+        }
+        const uint32_t bits = Narrow(value), bit = 8u >> component;
+        if ((bits & 0x7F800000) == 0) flags |= bit;
+        if ((bits & 0x80000000) != 0) flags |= bit << 4;
+        if ((bits & 0x7F800000) == 0 && value != 0) flags |= bit << 8;
+        if (std::fabs(value) >= 0x1p129) flags |= bit << 12;
+        result[component] = bits;
+    }
+    machine.push_mac(flags & (mask * 0x1111));
+    return (Floats)result;
+}
+
 // One arithmetic operation of the four components, with its flags.
 template <Arithmetic arithmetic>
 inline Floats Calculate(Machine &machine, uint32_t mask, Floats a, Floats b) {
+    if (arithmetic >= kMadd ? HasHuge(a, b, machine.registers[kAccumulator]) : HasHuge(a, b)) [[unlikely]]
+        return CalculateHuge(machine, arithmetic, mask, a, b);
     const Floats left = Clean(a), right = Clean(b);
     Floats result;
     if constexpr (arithmetic == kAdd) result = left + right;
