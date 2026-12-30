@@ -6,13 +6,7 @@ Host edits of hnd/InitHnd_file.cpp (sly2-decomp, GPL-3.0-or-later).
 
 =======
 #include "m2c_macros.h"
-#include "targetlist.h"
-
-/* host: the target the player can reach for, its MEMBER (a TARGET here) after the target's own fields */
-struct HND : TGTLO {
-    /* 0x12C */ s32 field_0x12C;
-    /* 0x130 */ s32 field_0x130;
-};
+#include "targetlist.h" /* host: HND */
 
 >>>>>>> new
 <<<<<<< old
@@ -37,4 +31,11 @@ struct TGTXFM;
 =======
     bevy_player_p6_182c70(sly2_host_hnd_member(hnd));
     hnd->grf = 1;
+>>>>>>> new
+<<<<<<< old
+    hnd->field_0x12C = 8;
+    hnd->field_0x130 = 9;
+=======
+    hnd->sfxGrab = 8;
+    hnd->sfxLeave = 9;
 >>>>>>> new

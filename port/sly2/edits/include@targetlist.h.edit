@@ -13,3 +13,19 @@ struct BASE190 { virtual void host_slot(); u8 unknown_0x0[504]; };
 struct BASEE0 { virtual void host_slot(); u8 unknown_0x0[296]; };
 struct BASE130 { virtual void host_slot(); u8 unknown_0x0[408]; };
 >>>>>>> new
+<<<<<<< old
+struct TGTLO : TGTXFM, TARGET { };
+=======
+struct TGTLO : TGTXFM, TARGET { };
+/* host: HND (hnd/InitHnd_file.cpp), what the player holds on to in a hang, hook or jtcs state (SLY::ploJtcs). The units that read it had views of
+   their own at retail's offsets. Its target's first word is the tunnel the player is put into. */
+struct HND : TGTLO {
+    /* 0x124 */ s32 sideHang;    /* SetJtState: which way the player hangs: 2 reversed, 1 forward, 0 the way nearer the stick */
+    /* 0x128 */ f32 field_0x128;
+    /* 0x12C */ s32 sfxGrab;     /* SetJtState: the sound of grabbing it */
+    /* 0x130 */ s32 sfxLeave;    /* SetJtJtcs plays it for the object the player was on */
+    /* 0x134 */ f32 radiusHang;  /* RadiusOfJtcs in the hang units */
+    /* 0x138 */ LO *ploAnchor;   /* UpdateJtStateTransitions: the curve or object a ride ends at */
+    struct TN *PtnHang() { return (struct TN *)TGTDEF::field_0x0; }
+};
+>>>>>>> new

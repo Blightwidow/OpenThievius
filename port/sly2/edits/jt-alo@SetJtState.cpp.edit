@@ -1,0 +1,46 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jt-alo/SetJtState.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "binoc.h"
+=======
+#include "binoc.h"
+#include "targetlist.h"
+#include "spire.h" /* host: HND and SPIRE, which this unit reads through views at retail's offsets (HANGTARGET, SPIREOBJ) */
+>>>>>>> new
+<<<<<<< old
+sideHang = ((HANGTARGET *)psly->ploJtcs)->sideHang;
+=======
+sideHang = static_cast<HND *>(psly->ploJtcs)->sideHang;
+>>>>>>> new
+<<<<<<< old
+sid = ((HANGTARGET *)psly->ploJtcs)->sfx;
+=======
+sid = static_cast<HND *>(psly->ploJtcs)->sfxGrab;
+>>>>>>> new
+<<<<<<< old
+            CalculateJtHangAccel(psly);
+            SetJtOverrideTn(psly, ((HANGTARGET *)psly->ploJtcs)->ptn);
+=======
+            CalculateJtHangAccel(psly);
+            SetJtOverrideTn(psly, static_cast<HND *>(psly->ploJtcs)->PtnHang());
+>>>>>>> new
+<<<<<<< old
+            SubscribeLoObject(psly->ploJtcs, psly);
+            SetJtOverrideTn(psly, ((HANGTARGET *)psly->ploJtcs)->ptn);
+=======
+            SubscribeLoObject(psly->ploJtcs, psly);
+            SetJtOverrideTn(psly, static_cast<HND *>(psly->ploJtcs)->PtnHang());
+>>>>>>> new
+<<<<<<< old
+if (psly->ptn == ((SPIREOBJ *)psly->field_0x1F18)->ptn) {
+=======
+if (psly->ptn == ((SPIRE *)psly->field_0x1F18)->ptn) {
+>>>>>>> new
+<<<<<<< old
+if (((SPIREOBJ *)psly->field_0x1F18)->ptn != 0) {
+                SetJtOverrideTn(psly, ((SPIREOBJ *)psly->field_0x1F18)->ptn);
+=======
+if (((SPIRE *)psly->field_0x1F18)->ptn != 0) {
+                SetJtOverrideTn(psly, ((SPIRE *)psly->field_0x1F18)->ptn);
+>>>>>>> new

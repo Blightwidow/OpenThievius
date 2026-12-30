@@ -1,3 +1,19 @@
 SPDX-License-Identifier: GPL-3.0-or-later
 Host edits of jp-stepzap/AddSafePointOnMember_file.cpp (sly2-decomp, GPL-3.0-or-later).
-
+<<<<<<< old
+struct SAFEMEMBER {
+    u8 unknown_0x0[0x100];
+    MEMBER member;
+};
+=======
+extern "C" struct MEMBER *sly2_host_hnd_member(void *object); /* host: hnd/InitHnd_file.cpp: where the class keeps it */
+>>>>>>> new
+<<<<<<< old
+        SAFEMEMBER *pmember = (SAFEMEMBER *)self->ploJtcs;
+        if (pmember->member.field_0xC == 0)
+            AddSafePointOnMember(0.0f, self->PvPart9E0(), pmember ? &pmember->member : 0);
+=======
+        MEMBER *pmember = sly2_host_hnd_member(self->ploJtcs);
+        if (pmember->field_0xC == 0)
+            AddSafePointOnMember(0.0f, self->PvPart9E0(), pmember);
+>>>>>>> new

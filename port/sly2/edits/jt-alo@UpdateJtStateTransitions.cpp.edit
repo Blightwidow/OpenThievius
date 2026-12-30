@@ -1,0 +1,24 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of jt-alo/UpdateJtStateTransitions.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "vectorquad.h"
+=======
+#include "vectorquad.h"
+#include "targetlist.h" /* host: HND, which this unit reads through a view at retail's offsets (JTCSOBJ) */
+>>>>>>> new
+<<<<<<< old
+if (((JTCSOBJ *)psly->ploJtcs)->ploAnchor && FIsBasicDerivedFrom(((JTCSOBJ *)psly->ploJtcs)->ploAnchor, 0xA)) {
+                    CRV *pcrv = (CRV *)((JTCSOBJ *)psly->ploJtcs)->ploAnchor;
+=======
+LO *ploAnchor = static_cast<HND *>(psly->ploJtcs)->ploAnchor;
+                if (ploAnchor && FIsBasicDerivedFrom(ploAnchor, 0xA)) {
+                    CRV *pcrv = (CRV *)ploAnchor;
+>>>>>>> new
+<<<<<<< old
+                    if (((JTCSOBJ *)psly->ploJtcs)->ploAnchor)
+                        posAnchor.q = ConvertAloPos(0, psly->ploJtcs, PosLoWorld(((JTCSOBJ *)psly->ploJtcs)->ploAnchor));
+=======
+                    if (ploAnchor)
+                        posAnchor.q = ConvertAloPos(0, psly->ploJtcs, PosLoWorld(ploAnchor));
+>>>>>>> new

@@ -1,0 +1,29 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/attachpole.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+#include "crv.h"
+
+=======
+#include "crv.h"
+#include "pipe.h"
+
+>>>>>>> new
+<<<<<<< old
+struct ATTACHPOLE : CRV {
+=======
+/* host: the object is a CRV13 (pipe.h), whose MEMBER and link before these words are larger than retail's */
+struct ATTACHPOLE : CRV {
+    u8 host_before_member[0x10];
+    MEMBER host_member;
+    struct DLE host_link;
+    /* 0x1BC */ s32 fSwing;
+    /* 0x1C0 */ f32 speedMax;
+    /* 0x1C4 */ f32 gGravity;
+    /* 0x1C8 */ struct CRV *pcrvSide;
+};
+typedef char HOST_ATTACHPOLE_IS_CRV13[__builtin_offsetof(ATTACHPOLE, fSwing) == __builtin_offsetof(CRV13, field_0x1BC) &&
+                                              __builtin_offsetof(ATTACHPOLE, pcrvSide) == __builtin_offsetof(CRV13, pcrvSide) ? 1 : -1];
+/* retail's view of it */
+struct ATTACHPOLE_RETAIL : CRV {
+>>>>>>> new

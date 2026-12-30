@@ -7,14 +7,16 @@ static inline void SetAttachTunnel(ATTACH *pattach)
 =======
 
 extern "C" long sly2_host_option_offset(void *object, int retail);
+extern "C" char *PmemberFromLo(char *lo);
+/* host: the tunnel is the first word of the object's MEMBER, behind the vtable pointer here */
+static inline TN *PtnOfTarget(LO *plo) { return (TN *)((MEMBER *)PmemberFromLo((char *)plo))->field_0x0; }
 
 static inline void SetAttachTunnel(ATTACH *pattach)
 >>>>>>> new
 <<<<<<< old
             TN *ptn = *(TN **)((char *)plo + 0x190);
 =======
-            /* host: the first word of the MEMBER that the pipe keeps there */
-            TN *ptn = *(TN **)((char *)plo + sly2_host_option_offset(plo, 0x190));
+            TN *ptn = PtnOfTarget(plo);
 >>>>>>> new
 <<<<<<< old
         } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x22) != 0) {
@@ -23,7 +25,7 @@ static inline void SetAttachTunnel(ATTACH *pattach)
 =======
         } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x22) != 0) {
             LO *plo = pattach->ptarget;
-            TN *ptn = *(TN **)((char *)plo + sly2_host_option_offset(plo, 0xE0));
+            TN *ptn = PtnOfTarget(plo);
 >>>>>>> new
 <<<<<<< old
                 pattach->ptn->sRadFake = *(float *)((char *)plo + 0x10C);
@@ -37,5 +39,37 @@ static inline void SetAttachTunnel(ATTACH *pattach)
 =======
         } else if (FIsBasicDerivedFrom(pattach->ptarget, 0x26) != 0) {
             LO *plo = pattach->ptarget;
-            TN *ptn = *(TN **)((char *)plo + sly2_host_option_offset(plo, 0xE0));
+            TN *ptn = PtnOfTarget(plo);
+>>>>>>> new
+<<<<<<< old
+#include "slypart.h"
+=======
+#include "slypart.h"
+#include "pzo_hide.h" /* host: ATTACHZONE, which this unit reads through a view at retail's offsets (ATTACHVAULTVIEW) */
+>>>>>>> new
+<<<<<<< old
+            if (((ATTACHVAULTVIEW *)plo)->ploPlace != 0) {
+                QW pos = PosLoWorld(((ATTACHVAULTVIEW *)plo)->ploPlace);
+=======
+            LO *ploPlace = (LO *)((ATTACHZONE *)plo)->field_0x15C;
+            if (ploPlace != 0) {
+                QW pos = PosLoWorld(ploPlace);
+>>>>>>> new
+<<<<<<< old
+PmatLoWorld(((ATTACHVAULTVIEW *)plo)->ploPlace)->row[0]);
+=======
+PmatLoWorld(ploPlace)->row[0]);
+>>>>>>> new
+<<<<<<< old
+        if (((ATTACHVAULTVIEW *)plo)->ploPlace != 0) {
+            MATRIX3Q mat = *(MATRIX3Q *)PmatLoWorld(((ATTACHVAULTVIEW *)plo)->ploPlace);
+=======
+        LO *ploPlace = (LO *)((ATTACHZONE *)plo)->field_0x15C;
+        if (ploPlace != 0) {
+            MATRIX3Q mat = *(MATRIX3Q *)PmatLoWorld(ploPlace);
+>>>>>>> new
+<<<<<<< old
+            else if (ptn == *(TN **)pattach->imember)
+=======
+            else if (pattach->imember != 0 && ptn == (TN *)((MEMBER *)pattach->imember)->field_0x0)
 >>>>>>> new
