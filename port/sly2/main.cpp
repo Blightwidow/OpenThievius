@@ -153,16 +153,17 @@ int main(int argument_count, char **arguments) {
         script.set_action(sly2::host::play_change);
         script.set_task_opened(sly2::host::play_task_opened);
     }
+    static std::atomic<uint64_t> reads{0};  // of the controller, by the game, on one thread
     if (has_script || has_player) {
         sly2::host::use_platform_pad([](int port, int slot) {
-            static uint64_t reads = 0;  // the game reads the controller on one thread
             static const bool trace = getenv("SLY2_TRACE_PLAY") != nullptr;
             if (port != 0 || slot != 0) return openrac::platform::Pad{};
             if (trace) sly2::host::play_trace(reads);
             if (!has_script) return player.pad();
             const openrac::platform::Pad scripted = script.pad(reads++, sly2::host::play_situation());
             return has_player ? sly2::host::both_pads(scripted, player.pad()) : scripted;
-        }, [](int, int, bool small_motor, uint8_t large_motor) { player.set_rumble(small_motor, large_motor); });
+        }, [](int, int, bool small_motor, uint8_t large_motor) { player.set_rumble(small_motor, large_motor); },
+        [](int port, int slot) { return port == 0 && slot == 0; });
     }
     static sly2::host::SoundMixer mixer([](uint32_t first, uint32_t count, void *buffer) {
         return sly2_host_cd_read_sectors(first, count, buffer) != 0;
@@ -252,6 +253,7 @@ int main(int argument_count, char **arguments) {
                 snprintf(path, sizeof path, "%s/%04lld.ppm", screenshots,
                          static_cast<long long>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started).count()));
                 write_screenshot(path);
+                if (getenv("SLY2_TRACE_PLAY")) fprintf(stderr, "play: picture %s at read %llu\n", path, static_cast<unsigned long long>(reads.load()));
             }
             last_written = std::chrono::steady_clock::now();
         }

@@ -1,70 +1,70 @@
 # The first Paris level (row 2) from its opening scene to its first job, about 150 s: the briefing on the roof (cross turns its pages), then the
 # player is put at the job's beacon, which ends task 1756 and opens 1762, hears that briefing and jumps about.
-100 4 square
-130 4 square
-160 4 square
-200 4 square
-240 4 square
-400 60 level 2
-1850 4 cross
-1900 4 cross
-1950 4 cross
-2000 4 cross
-2050 4 cross
-2100 4 cross
-2150 4 cross
-2200 4 cross
-2250 4 cross
-2300 3000 await 1756
-then 1300 stick 128 128
-then 60 place -8142 2603 1500
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
-then 6 cross
-then 50 stick 128 128
+50 2 square
+65 2 square
+80 2 square
+100 2 square
+120 2 square
+200 30 level 2
+925 2 cross
+950 2 cross
+975 2 cross
+1000 2 cross
+1025 2 cross
+1050 2 cross
+1075 2 cross
+1100 2 cross
+1125 2 cross
+1150 1500 await 1756
+then 650 stick 128 128
+then 30 place -8142 2603 1500
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128
+then 3 cross
+then 25 stick 128 128

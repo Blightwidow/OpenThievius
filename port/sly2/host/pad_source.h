@@ -13,9 +13,11 @@ namespace sly2::host {
 // and where rumble goes.
 using PadSnapshot = std::function<openrac::platform::Pad(int port, int slot)>;
 using PadRumble = std::function<void(int port, int slot, bool small_motor, std::uint8_t large_motor)>;
+using PadPresence = std::function<bool(int port, int slot)>;
 
 // Installs the adapter as the source of sly2_host_set_pad_source. The functions must outlive their use by the game; call
-// with empty ones to remove it.
-void use_platform_pad(PadSnapshot snapshot, PadRumble rumble);
+// with empty ones to remove it. The snapshot is taken once for each read the game makes; without a presence it is also taken each time the
+// game asks whether the pad is there.
+void use_platform_pad(PadSnapshot snapshot, PadRumble rumble, PadPresence presence = {});
 
 }  // namespace sly2::host

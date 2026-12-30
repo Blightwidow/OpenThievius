@@ -16,11 +16,13 @@ extern "C" {
 
 /* Where the pad's state comes from. `read` fills the 32-byte libpad read buffer (+0 status, +1 mode, +2 and +3 buttons high
    byte first and active low, +4..+7 the sticks, +8..+19 pressure) and returns 1 when a pad is present; `rumble` receives
-   the small motor (on or off) and the large motor's speed. Either may be null. */
+   the small motor (on or off) and the large motor's speed. `present` says whether a pad is there without reading it: the game asks
+   several times for each read, and a source may count its reads. Any may be null; `read` answers for `present` then. */
 typedef struct Sly2HostPadSource {
     int (*read)(void *user, int port, int slot, uint8_t buffer[32]);
     void (*rumble)(void *user, int port, int slot, int small_motor, int large_motor);
     void *user;
+    int (*present)(void *user, int port, int slot);
 } Sly2HostPadSource;
 
 void sly2_host_set_pad_source(const Sly2HostPadSource *source);

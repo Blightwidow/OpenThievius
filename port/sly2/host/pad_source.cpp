@@ -15,6 +15,7 @@ namespace {
 std::mutex g_mutex;
 PadSnapshot g_snapshot;
 PadRumble g_rumble;
+PadPresence g_presence;
 
 int read_pad(void*, int port, int slot, std::uint8_t buffer[32]) {
     PadSnapshot snapshot;
@@ -44,20 +45,31 @@ void rumble_pad(void*, int port, int slot, int small_motor, int large_motor) {
     }
 }
 
+int pad_is_present(void*, int port, int slot) {
+    PadPresence presence;
+    {
+        std::lock_guard<std::mutex> lock(g_mutex);
+        presence = g_presence;
+    }
+    return presence && presence(port, slot) ? 1 : 0;
+}
+
 }  // namespace
 
-void use_platform_pad(PadSnapshot snapshot, PadRumble rumble) {
+void use_platform_pad(PadSnapshot snapshot, PadRumble rumble, PadPresence presence) {
+    const bool has_presence = static_cast<bool>(presence);
     const bool remove = !snapshot && !rumble;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
         g_snapshot = std::move(snapshot);
         g_rumble = std::move(rumble);
+        g_presence = std::move(presence);
     }
     if (remove) {
         sly2_host_set_pad_source(nullptr);
         return;
     }
-    const Sly2HostPadSource source{read_pad, rumble_pad, nullptr};
+    const Sly2HostPadSource source{read_pad, rumble_pad, nullptr, has_presence ? pad_is_present : nullptr};
     sly2_host_set_pad_source(&source);
 }
 

@@ -89,6 +89,16 @@ int main(int argc, char **argv) {
         scePadPortOpen(0, 0, buffer);
         printf("state %d read %d mode %d press %d\n", func_00243388(0, 0), scePadRead(0, 0, buffer),
                scePadInfoMode(0, 0, 1, 0), scePadInfoPressMode(0, 0));
+    } else if (!strcmp(scenario, "snapshots")) {
+        // an input script counts the snapshots, so only a read of the game may take one
+        static int snapshots = 0;
+        scePadPortOpen(0, 0, buffer);
+        sly2::host::use_platform_pad([](int, int) { ++snapshots; return g_pad; }, nullptr, [](int, int) { return g_pad.connected; });
+        printf("state %d mode %d press %d\n", func_00243388(0, 0), scePadInfoMode(0, 0, 1, 0), scePadInfoPressMode(0, 0));
+        scePadRead(0, 0, buffer);
+        printf("snapshots %d\n", snapshots);
+        g_pad.connected = false;
+        printf("state without a pad %d\n", func_00243388(0, 0));
     } else if (!strcmp(scenario, "rumble")) {
         scePadPortOpen(0, 0, buffer);
         Install();
@@ -137,6 +147,7 @@ SCENARIOS = {
     "no_other_pad": ["open 0 state 63 read 0", "slot 1 open 0"],
     "not_opened": ["state 63 read 0 mode 0"],
     "no_source": ["state 0 read 0 mode 0 press 0"],
+    "snapshots": ["state 6 mode 7 press 1", "snapshots 1", "state without a pad 0"],
     "rumble": ["before align 0", "after align 1", "small 1 large 200", "small 0 large 0"],
     "digital_mode": ["set digital 1", "mode 4 extended 4 index 0", "actuators 0", "modes 2: 4 7", "set invalid 0"],
     "reopen_resets": ["mode after reopening 7"],

@@ -49,6 +49,9 @@ bool present(int port, int slot) {
         }
     }
     const Sly2HostPadSource source = source_copy();
+    if (source.present != nullptr) {
+        return source.present(source.user, port, slot) != 0;
+    }
     if (source.read == nullptr) {
         return false;
     }
