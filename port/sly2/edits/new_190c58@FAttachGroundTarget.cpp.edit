@@ -1,0 +1,35 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_190c58/FAttachGroundTarget.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct TGTCANDIDATE { LO *plo; s32 imember; float dist; u8 unknown_0xC[0x30 - 0xC]; };
+=======
+/* host: the entry is the world's own (TGT, sw.h), whose first two words are pointers here */
+#include "sw.h"
+#include "pzo_hide.h"
+>>>>>>> new
+<<<<<<< old
+        TGTCANDIDATE *ptarget = (TGTCANDIDATE *)&g_sw.atgt[itarget];
+=======
+        TGT *ptarget = &g_sw.atgt[itarget];
+>>>>>>> new
+<<<<<<< old
+        if (ptarget->dist > D_FLT_002BF660)
+=======
+        if (ptarget->sRank > D_FLT_002BF660)
+>>>>>>> new
+<<<<<<< old
+        LO *plo = ptarget->plo;
+=======
+        LO *plo = (LO *)ptarget->oid;
+>>>>>>> new
+<<<<<<< old
+            kind = ((TARGETKINDVIEW *)ptarget->plo)->kind;
+=======
+            kind = ((ATTACHFLAT *)plo)->fNoReach;
+>>>>>>> new
+<<<<<<< old
+            StartAttach(pattach, kind, plo, ptarget->imember);
+=======
+            StartAttach(pattach, kind, plo, (sptr)ptarget->ptgtdef);
+>>>>>>> new

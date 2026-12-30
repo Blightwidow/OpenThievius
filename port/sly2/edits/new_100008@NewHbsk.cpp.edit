@@ -1,0 +1,24 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_100008/NewHbsk.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" void *NewHbsk(void)
+{
+    return new CObject112100;
+}
+=======
+/* host: as the other class factories (host_factory in port/tools/stage_sly2.py), the object takes its virtuals from the class's retail table */
+extern "C" {
+void *__builtin_new(unsigned int);
+void *sly2_host_object(void *, unsigned);
+void sly2_host_set_vptr_sized(void *, void *const *, int);
+extern void *g_vtableHbsk[];
+void *NewHbsk(void)
+{
+    void *object = __builtin_new(0x1a0 * 2);
+    sly2_host_object(object, 0x1a0 * 2);
+    sly2_host_set_vptr_sized(object, (void *const *)g_vtableHbsk, 154);
+    return object;
+}
+}
+>>>>>>> new

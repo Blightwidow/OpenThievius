@@ -51,3 +51,14 @@ extern "C" void LoadSwPzgraphFromBrx(SW *psw, void *stream) {
 =======
 #define PZSEARCH_DLE_OFFSET ((int)__builtin_offsetof(PZSEARCH, pnext))
 >>>>>>> new
+<<<<<<< old
+        QW position = *((LoPositionView *)lo)->ppos;
+=======
+        QW position = *((STEP *)lo)->ppos;  // host: the view held retail's offset; every goal's actor is a STEP
+>>>>>>> new
+<<<<<<< old
+struct LoPositionView {
+=======
+#include "step.h"
+struct LoPositionView {
+>>>>>>> new

@@ -1,0 +1,59 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of hide-splice-gc/PmemberFromLo_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+extern "C" char *PmemberFromLo(char *lo)
+{
+=======
+/* host: where the class of the object keeps its MEMBER, by the offset tables (option_services.cpp) */
+extern "C" long sly2_host_option_offset(void *object, int retail);
+struct MEMBER;
+extern "C" MEMBER *sly2_host_hnd_member(void *object);
+extern "C" char *PmemberFromLo(char *lo)
+{
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x58)) return lo + 0x150;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x58)) return lo + sly2_host_option_offset(lo, 0x150);
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x1B)) return lo + 0x130;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x1B)) return lo + sly2_host_option_offset(lo, 0x130);
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x22)) return lo + 0xE0;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x22)) return lo + sly2_host_option_offset(lo, 0xE0);
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0xC)) return lo + 0x190;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0xC)) return lo + sly2_host_option_offset(lo, 0x190);
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x23)) return lo + 0xE0;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x23)) return lo + sly2_host_option_offset(lo, 0xE0);
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x13)) return lo + 0x100;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x13)) return (char *)sly2_host_hnd_member(lo);
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0xB)) return lo + 0x190;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0xB)) return lo + sly2_host_option_offset(lo, 0x190);
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0xD)) return lo + 0x190;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0xD)) return lo + sly2_host_option_offset(lo, 0x190);
+>>>>>>> new
+<<<<<<< old
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x27)) return lo + 0xE0;
+=======
+    if (FIsBasicDerivedFrom((BASIC *)lo, 0x27)) return lo + sly2_host_option_offset(lo, 0xE0);
+>>>>>>> new
