@@ -52,6 +52,19 @@ class ObjectCache(unittest.TestCase):
         self.compile()
         self.assertTrue(self.compile("-DOTHER"))
 
+    def test_another_way_to_compile_counts(self):
+        self.compile()
+        ways = []
+
+        def compile_unit(command, **options):
+            ways.append(command)
+            return object_cache.subprocess.run(command, **options)
+
+        command = ["clang", "-c", "-I", str(self.root / "include"), str(self.unit), "-o", str(self.output)]
+        for _ in range(2):
+            object_cache.run(command, self.unit, self.output, compile_unit, "another way")
+        self.assertEqual(len(ways), 1)
+
     def test_a_failure_is_not_kept(self):
         self.unit.write_text("int value = ;\n")
         self.compile()

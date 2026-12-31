@@ -72,17 +72,19 @@ def key_of(command, unit):
     return hashlib.sha256(repr((compiler_version(command[0]), command, files)).encode()).hexdigest()
 
 
-def run(command, unit, output=None):
-    """subprocess.run of a compiler `command` for `unit` that writes `output` (None: a check that writes nothing), or its kept result."""
+def run(command, unit, output=None, compile_unit=None, identity=""):
+    """subprocess.run of a compiler `command` for `unit` that writes `output` (None: a check that writes nothing), or its kept result.
+    `compile_unit` runs the command in another way; `identity` then tells its results from others of the same command."""
+    command = [str(word) for word in command]
     directory = os.environ.get(ENVIRONMENT)
-    key = key_of([str(word) for word in command], unit) if directory else None
+    key = key_of(command + ([identity] if identity else []), unit) if directory else None
     entry = Path(directory) / key[:2] / key if key else None
     if entry is not None and entry.exists():
         os.utime(entry)
         if output is not None:
             shutil.copyfile(entry, output)
         return subprocess.CompletedProcess(command, 0, "", "")
-    done = subprocess.run(command, capture_output=True, text=True)
+    done = (compile_unit or subprocess.run)(command, capture_output=True, text=True)
     if entry is not None and done.returncode == 0:
         entry.parent.mkdir(parents=True, exist_ok=True)
         handle, temporary = tempfile.mkstemp(dir=entry.parent)

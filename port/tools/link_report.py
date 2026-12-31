@@ -39,6 +39,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import console_float  # noqa: E402
 import object_cache  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
@@ -219,7 +220,7 @@ def compile_unit(clang, staged, out, unit, target):
         [clang] + (["--target=" + target] if target else []) + ["-c", "-O0", "-w", "-ferror-limit=0", "-fno-exceptions",
          "-fno-rtti", "-fno-stack-protector", "-D_FORTIFY_SOURCE=0", *FLOATING_POINT, *SANITIZE, "-I", str(staged / "include"), "-I", str(staged / "src")] + language
         + (["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []) + [str(unit), "-o", str(obj)],
-        unit, obj)
+        unit, obj, console_float.compile_unit, console_float.IDENTITY)
     if result.returncode:
         errors = re.findall(r"error: (.*)", result.stderr)
         return relative.as_posix(), None, errors[0] if errors else result.stderr.strip()[:200]

@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "port" / "tools"))
 
 import disc_data  # noqa: E402
 import link_report  # noqa: E402
+import console_float  # noqa: E402
 import object_cache  # noqa: E402
 import sly2  # noqa: E402
 import stage_sly2  # noqa: E402
@@ -152,7 +153,7 @@ def compile_renamed(obj, requested, build, staged):
                              *link_report.FLOATING_POINT, *link_report.SANITIZE,
                              "-I", str(staged / "include"), "-I", str(staged / "src"), *flags,
                              *(["-finstrument-functions"] if os.environ.get("SLY2_TRACE_CALLS") else []), *language, str(unit), "-o", obj],
-                            unit, obj)
+                            unit, obj, console_float.compile_unit, console_float.IDENTITY)
     return None if done.returncode == 0 else done.stderr[:1500]
 
 
