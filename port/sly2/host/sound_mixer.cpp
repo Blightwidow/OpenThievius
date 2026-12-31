@@ -62,10 +62,12 @@ constexpr int kFrameSamples = 28;
 constexpr int kBlockSamples = kInterleave / kFrameBytes * kFrameSamples;
 constexpr int kChunkFrames = 480;           // 10 ms, what the thread renders at a time
 constexpr int kMaximumNotes = 16;
-constexpr double kFastestAdvance = 4.0;     // samples of a tone for each one played: the sound processor's pitch has 14 bits, 0x1000 is 48 kHz
+constexpr double kPitchOne = 4096.0;        // the sound processor's pitch for 48 kHz
+constexpr double kFastestAdvance = 4.0;     // samples for each one played: the pitch goes up to 0x4000
 constexpr int kMaximumChannels = 32;
-constexpr float kStreamGain = 0.6f;         // the room left for the sum of what plays, as sly1-nx has it
-constexpr float kSoundGain = 0.45f;
+// The amplitude of a stream and of a bank's sound at full volume, measured in recordings of the console (docs/port/SLY2_PROGRESS.md).
+constexpr float kStreamGain = 0.5f;
+constexpr float kSoundGain = 1.0f;
 
 template <typename Number>
 Number read_number(const std::uint8_t* bytes) {
@@ -84,6 +86,13 @@ void pan_gains(float degrees, float& left, float& right) {
     left = std::sqrt(0.5f * (1.0f - side));
     right = std::sqrt(0.5f * (1.0f + side));
 }
+
+// The samples of a sound for each one played: the sound processor's pitch register counts in 4096ths of its 48 kHz, so 22050 Hz plays as 22043.
+double register_pitch(double rate) { return std::min(std::floor(rate * kPitchOne / SoundMixer::kRate) / kPitchOne, kFastestAdvance); }
+
+// The amplitude of a volume, the product of all that apply: the sound processor's program squares it. Measured: a stream's slot at 0.8 is heard at 0.65,
+// and sounds of the bank whose record and tone give 0.82, 0.68 and 0.55 at 0.67, 0.46 and 0.30.
+float amplitude(float volume) { return volume * volume; }
 
 float semitones(float count) { return std::pow(2.0f, count / 12.0f); }
 
@@ -325,7 +334,7 @@ struct SoundStream {
             Channel& channel = channels[index];
             float left, right;
             pan_gains(channel.pan + pan + slot_pans[channel.slot], left, right);
-            const float level = master * volume * channel.volume * slot_volumes[channel.slot];
+            const float level = kStreamGain * amplitude(master * volume * channel.volume * slot_volumes[channel.slot]);
             if (!heard) {
                 channel.left = level * left;
                 channel.right = level * right;
@@ -336,7 +345,7 @@ struct SoundStream {
             channel.right = level * right;
         }
         heard = true;
-        const double step = static_cast<double>(rate) * pitch / SoundMixer::kRate;
+        const double step = register_pitch(static_cast<double>(rate) * pitch);
         for (int frame = 0; frame < frames; ++frame) {
             for (; phase >= 1.0; phase -= 1.0) {
                 if (sample >= samples_in_block && !next_block(read_sectors)) {
@@ -416,6 +425,7 @@ struct SoundVoice {
     std::vector<Note> notes;
     std::vector<std::unique_ptr<SoundVoice>> children;  // the sounds its steps started
     float child_volume = 1.0f;
+    float bend = 0.0f;                        // of the tones to come, from -1 to 1: how much of the range each has below and above its note
     std::uint32_t* random_state = nullptr;
     int depth = 0;
 
@@ -447,7 +457,7 @@ struct SoundVoice {
         }
         Note note;
         note.volume = static_cast<float>(std::min<int>(tone[1], 127)) / 127.0f;
-        note.rate = tone_rate(tone);
+        note.rate = tone_rate(tone) * semitones(bend < 0.0f ? bend * static_cast<float>(tone[8]) : bend * static_cast<float>(tone[9]));
         note.pan = static_cast<float>(read_number<std::int16_t>(tone + 4));
         note.envelope.first = read_number<std::uint16_t>(tone + 10);
         note.envelope.second = read_number<std::uint16_t>(tone + 12);
@@ -469,8 +479,10 @@ struct SoundVoice {
     }
 
     // The steps that are due. Kinds: 1 a tone, 5 another sound of the bank, 21 and 22 the ends of a round, 25 and 39 one of the next groups of steps at
-    // random (the argument's low byte says how many, the next how many steps each has), 26 a wait at random up to its argument. The others (the low
-    // frequency oscillators, the ranges of kind 31, the value of kind 27) are not played yet.
+    // random (the argument's low byte says how many, the next how many steps each has), 26 a wait at random up to its argument, 27 a pitch at random for
+    // the tones to come: up to so many hundredths of the semitones that a tone allows below (its byte 8) and above it (byte 9). In a recording of the
+    // console, sounds with 100 hundredths of 1 and 3 semitones were heard from 75 hundredths of one below to 297 above. The others (the low frequency
+    // oscillators, the ranges of kind 31) are not played yet.
     void run_steps(int frames) {
         wait_frames -= frames;
         for (int count = 0; step < steps && wait_frames <= 0 && count < 256; ++count) {
@@ -513,6 +525,8 @@ struct SoundVoice {
             play_tone(argument);
         } else if (kind == 5) {
             play_child(argument);
+        } else if (kind == 27) {
+            bend = (static_cast<float>(random_below(2 * argument + 1)) - static_cast<float>(argument)) / 100.0f;
         }
     }
 
@@ -542,12 +556,12 @@ struct SoundVoice {
                 over = stops_at_fade_end;
             }
         }
-        const float fade_change = (fade - fade_from) / static_cast<float>(frames);
+        const float gain_from = amplitude(fade_from), gain_change = (amplitude(fade) - gain_from) / static_cast<float>(frames);
         for (Note& note : notes) {
             float left, right;
             pan_gains(sound_pan + pan + note.pan, left, right);
-            const float level = master * volume * sound_volume * note.volume;
-            const double advance = std::min(static_cast<double>(note.rate) * pitch / SoundMixer::kRate, kFastestAdvance);
+            const float level = kSoundGain * amplitude(master * volume * sound_volume * note.volume);
+            const double advance = register_pitch(static_cast<double>(note.rate) * pitch);
             for (int frame = 0; frame < frames && !note.over; ++frame) {
                 for (; note.phase >= 1.0 && !note.over; note.phase -= 1.0) {
                     note.over = !note.next(*bank);
@@ -556,7 +570,7 @@ struct SoundVoice {
                 note.over = note.over || (note.envelope.silent());
                 if (!note.over) {
                     const float value = (note.before + (note.after - note.before) * static_cast<float>(note.phase)) * envelope * level *
-                                        (fade_from + fade_change * static_cast<float>(frame));
+                                        (gain_from + gain_change * static_cast<float>(frame));
                     sum[frame * 2] += value * left;
                     sum[frame * 2 + 1] += value * right;
                     note.phase += advance;
@@ -748,10 +762,10 @@ void SoundMixer::render(std::int16_t* samples, int frames) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_sum.assign(static_cast<std::size_t>(frames) * 2, 0.0f);
     for (auto& entry : m_streams) {
-        entry.second->mix(m_read_sectors, m_sum.data(), frames, kStreamGain * group_volume(entry.second->group));
+        entry.second->mix(m_read_sectors, m_sum.data(), frames, group_volume(entry.second->group));
     }
     for (auto& entry : m_voices) {
-        entry.second->mix(m_sum.data(), frames, kSoundGain * group_volume(entry.second->group));
+        entry.second->mix(m_sum.data(), frames, group_volume(entry.second->group));
     }
     std::erase_if(m_voices, [](const auto& entry) { return entry.second->over; });
     for (std::size_t index = 0; index < m_sum.size(); ++index) {
