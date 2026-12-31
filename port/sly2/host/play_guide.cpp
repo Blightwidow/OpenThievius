@@ -4,6 +4,7 @@
 #include "play_guide.h"
 
 #include "sw.h"
+#include "beacon.h"
 #include "cm.h"
 #include "button.h"
 #include "goalpatrol.h"
@@ -53,6 +54,7 @@ namespace sly2::host {
 namespace {
 
 constexpr int kTaskLimit = 512;
+constexpr int kBeaconClass = 0x6B;
 constexpr int kReadsBetweenLines = 60;
 constexpr int kOnFoot = 0;         // GetJtKind; below it a sequence drives the character
 constexpr int kJumpKindFall = 11;  // the fall the game starts after its own move to a safe point (WarpJtToSafePoint)
@@ -149,6 +151,26 @@ void trace_reachable() {
     trace_reachable_list<TGTOBJA>("pipe", g_sw.dlPipe);
     trace_reachable_list<TGTOBJA>("curve", g_sw.dlCrv);
     trace_reachable_list<TGTOBJB>("flat", g_sw.dlAttachFlat);
+}
+
+// The arrows over what a job asks for, each time one appears, moves or goes.
+void trace_beacons(unsigned long long read) {
+    static std::map<const void *, std::string> known;
+    static LO *beacons[kTaskLimit];
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, kBeaconClass, nullptr, kTaskLimit, beacons);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        const BEACON *beacon = static_cast<BEACON *>(beacons[index]);
+        const Point place = beacon->target != nullptr ? place_of(beacon->target) : Point{};
+        char line[200];
+        std::snprintf(line, sizeof line, "beacon %d, %s, kind %d, target %d at %.0f %.0f %.0f, raised by %.0f, parts %d %d %d", beacon->oid,
+                      FIsLoInWorld(beacons[index]) ? "shown" : "hidden", int(beacon->kind), beacon->target ? beacon->target->oid : -1, place.x, place.y,
+                      place.z, beacon->height, beacon->head ? beacon->head->oid : -1, beacon->beam ? beacon->beam->oid : -1,
+                      beacon->base ? beacon->base->oid : -1);
+        std::string &before = known[beacon];
+        if (before == line) continue;
+        before = line;
+        std::fprintf(stderr, "play: read %llu %s\n", read, line);
+    }
 }
 
 // The objects a hit breaks: where they are, the stage each is at and how many it has, again when a stage changes.
@@ -456,6 +478,7 @@ void play_trace(unsigned long long read) {
         print_character(static_cast<JT *>(player));
     }
     trace_breakables(read);
+    trace_beacons(read);
     trace_reachable();
     trace_candidates();
     trace_volumes_around(player);
