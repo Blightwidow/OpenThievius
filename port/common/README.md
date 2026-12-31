@@ -21,7 +21,7 @@ logic or a renderer.
 `env.cpp` is the source of truth for the environment-variable table and each
 variable's default and description. This repository has no separate debugging
 or profiling guide; use the current [port status](../README.md) and
-[graphics handoff](../../docs/port/SLY_GRAPHICS_HANDOFF.md) for the active
+[native implementation plan](../../docs/port/NATIVE_PC_PLAN.md) for the active
 native-port work.
 
 ## Scope and dependencies

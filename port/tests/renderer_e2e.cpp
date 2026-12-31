@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Asset-free end-to-end check of the native GIF-to-OpenGL display path.
 #include "platform/window.h"
+#include "sly1/projection.h"
 #include "renderer/direct.h"
 #include "renderer/gl.h"
 #include "renderer/texture_pool.h"
@@ -13,6 +14,23 @@
 #include <vector>
 
 namespace {
+// A point on the right/top frustum edges must reach (+1,+1) after
+// perspective division, including at a non-unit camera distance.
+static_assert([] {
+    constexpr float tangent_y = 0.5f, tangent_x = 0.75f, distance = 8.0f;
+    float projection[16]{};
+    projection[0] = 640.0f / (4096.0f * tangent_x);
+    projection[5] = 224.0f / (4096.0f * tangent_y);
+    projection[10] = -1.0f;
+    projection[11] = 1.0f;
+    projection[14] = 2.0f;
+    sly1::field_to_clip(projection);
+    const float w = distance * projection[11];
+    return distance * tangent_x * projection[0] == w &&
+           -distance * tangent_y * projection[5] == w &&
+           projection[10] == -1.0f && projection[14] == 2.0f;
+}());
+
 void append_u64(std::vector<std::uint8_t>& bytes, std::uint64_t value) {
     for (unsigned i = 0; i != 8; ++i) bytes.push_back(static_cast<std::uint8_t>(value >> (i * 8)));
 }

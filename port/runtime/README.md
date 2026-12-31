@@ -22,16 +22,14 @@ is host-native services and a native renderer, as described in
 Implementation files sit beside the headers. `sdl_renderer.cpp` contains the
 current SDL/OpenGL presentation path. Native gameplay graphics should be
 implemented there or in the renderer layer, not by expanding the VU/GS
-compatibility path. The latest evidence and next graphics task are in the
-[graphics handoff](../../docs/port/SLY_GRAPHICS_HANDOFF.md).
+compatibility path. Current evidence and next steps are in the
+[native implementation plan](../../docs/port/NATIVE_PC_PLAN.md).
 
 ## Current limits
 
-The current host32 launcher can reach Paris gameplay state and produce a
-partial native OpenGL scene, but scene composition is badly distorted and the
-game is not playable. The current status, evidence, and remaining milestones
-are in the [port README](../README.md), [playable TODO](../../docs/port/PLAYABLE_TODO.md),
-and [roadmap](../../docs/port/ROADMAP.md).
+The previous host32 baseline reached Paris and passed offscreen control
+checks. Scene and animation fidelity and full playthrough remain incomplete.
+The new source pin still needs a successful native build and regression run.
 
 Port-only function replacements belong under `game/sly1-us/native/` or
 `game/sly1-us/hand/native_c/`, outside the sibling `sly1-decomp` checkout.

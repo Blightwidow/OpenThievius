@@ -1,6 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Sly1-nx port reference
 
+> Architecture and reuse decisions on this page include dated investigations.
+> Consult the [native implementation plan](NATIVE_PC_PLAN.md) for active
+> build status and acceptance criteria.
+
+
 This is a practical reference for applying SlyC00per's `sly1-nx` work to the
 OpenThievius native PC port. It records which ideas fit our renderer, where to
 look upstream, and what to investigate next. It does not change matching

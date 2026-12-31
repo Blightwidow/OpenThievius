@@ -15,7 +15,7 @@ prototype compiles decompiled Sly C++ for Linux/i386 and does not execute the
 retail MIPS program. It is an experimental bootstrap, not the shipping
 architecture. The separate `port_native` path still contains guest-addressed
 and console-device compatibility code; it is not the target gameplay route.
-See [the port design](DESIGN.md) for the architecture boundary.
+See [the port design](../DESIGN.md) for the architecture boundary.
 
 The native SDL/OpenGL host reaches the Paris gameplay scene and submits
 hundreds of world meshes. A headless OpenGL capture shows sky, buildings, and
@@ -52,13 +52,13 @@ Then add a headless end-to-end renderer check that uses a developer-supplied
 ELF and ISO, verifies scene entry and capture output, and keeps game data and
 captured reference images out of git. Track the host architecture evaluation
 separately in [the playable TODO](PLAYABLE_TODO.md) and
-[the design note](DESIGN.md).
+[the design note](../DESIGN.md).
 
 ## Reading order
 
 1. This file for the current graphics state and next step.
 2. [Playable TODO](PLAYABLE_TODO.md) for bounded implementation work.
-3. [Port design](DESIGN.md) for architecture and host ABI constraints.
+3. [Port design](../DESIGN.md) for architecture and host ABI constraints.
 4. [Experiment history](SLY_GRAPHICS_HANDOFF_HISTORY.md) for prior evidence.
 
 Build outputs, logs, and captures belong in the ignored build tree or another

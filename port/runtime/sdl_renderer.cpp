@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Sly's completed DMA packets feed OpenRAC's reusable GS direct renderer.
 #include "openrac/native_window.h"
+#include "sly1/projection.h"
 #include "openrac/native_gs.h"
 #include "openrac/guest.h"
 
@@ -62,6 +63,7 @@ struct NativeWorldMesh {
     bool render_target = false;
     std::vector<float> vertices;
     std::vector<std::uint8_t> vertex_indices;
+    std::vector<std::uint8_t> strip_flags;
     std::array<float, 16> mvp{};
     std::array<float, 16> model{};
     std::array<float, 16> view_projection{};
@@ -310,6 +312,11 @@ void trace_gs_register_inputs(const std::uint8_t* bytes, std::size_t size,
         ++tag_index;
     }
 }
+
+// Set and consumed on the SDL thread. Match one draw trace to its frame
+// dump even when the opening dialogue takes a different number of presents.
+bool g_control_capture_pending = false;
+bool g_control_capture_drawn = false;
 
 bool init_world_renderer(std::string& error) {
     using namespace openrac::gl;
@@ -762,6 +769,15 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
         (trace_pixel_source_frame_hit ||
          ((trace_pixel_frame_valid || !trace_pixel_source_filter_valid) &&
           scene_present_mesh_sample == trace_pixel_frame));
+    if (std::getenv("OPENRAC_TRACE_SLY_CONTROL_FRAME") != nullptr) {
+        if (!target_pass && g_control_capture_pending) {
+            g_control_capture_pending = false;
+            g_control_capture_drawn = true;
+            std::fprintf(stderr, "[native control capture] scene=%u meshes=%zu\n",
+                         scene_present_mesh_sample, meshes.size());
+        }
+        trace_pixel_frame_active = trace_pixel_changes && !target_pass && g_control_capture_drawn;
+    }
     if (trace_pixel_frame_active) {
         glGetIntegerv(GL_VIEWPORT, trace_pixel_viewport);
         const bool inside_viewport = trace_pixel_roi[0] + trace_pixel_roi[2] <=
@@ -782,6 +798,7 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
                 std::fprintf(stderr,
                              "[native sly GL pixel changes] frame=%u trigger=%s source=%s%#010x roi_top_left=%d,%d,%d,%d viewport=%d,%d,%d,%d normal_blend_alpha_depth=1\n",
                              scene_present_mesh_sample,
+                             g_control_capture_drawn ? "control" :
                              trace_pixel_source_frame_hit ? "first-source-match" :
                                  (trace_pixel_frame_valid ? "frame" : "first-frame"),
                              trace_pixel_source_filter_valid ? "" : "all/",
@@ -833,6 +850,7 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
         std::getenv("OPENRAC_SLY_WORLD_SPLIT_STRIPS") != nullptr;
     bool batch_scene_vertices = debug_primitive == GL_TRIANGLE_STRIP &&
         std::getenv("OPENRAC_SLY_WORLD_RAW_TRIANGLES") == nullptr &&
+        std::getenv("OPENRAC_SLY_STRIP_SUPPRESS") == nullptr &&
         !has_scale_override && !has_strip_split;
     std::vector<std::size_t> mesh_vertex_offsets(meshes.size(), 0u);
     std::size_t scene_vertex_float_count = 0u;
@@ -1202,8 +1220,6 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
             // of the guest matrix, while leaving depth and W untouched. Flip
             // converted Y by default: GS screen coordinates start at the top,
             // whereas OpenGL's clip-space Y increases toward the top.
-            constexpr float kPs2ScreenToClipX = 4096.0f / 640.0f;
-            constexpr float kPs2ScreenToClipY = 4096.0f / 224.0f;
             float clip_x_scale = 1.0f;
             if (const char* setting = std::getenv(
                     "OPENRAC_SLY_WORLD_SCREEN_TO_CLIP_X_SCALE")) {
@@ -1213,15 +1229,7 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
                     parsed > 0.0f && parsed <= 4.0f)
                     clip_x_scale = parsed;
             }
-            for (std::size_t column = 0; column < 4; ++column) {
-                m[column * 4u] *= kPs2ScreenToClipX * clip_x_scale;
-                m[column * 4u + 1u] *= kPs2ScreenToClipY;
-            }
-            // The host draws a full frame, while the retail projection is
-            // scaled for one 224-line field. Map it across both fields by
-            // default; set the diagnostic scale to 1 to compare the former
-            // single-field mapping without changing game-space inputs.
-            float clip_y_scale = 0.5f;
+            float clip_y_scale = 1.0f;
             if (const char* setting = std::getenv(
                     "OPENRAC_SLY_WORLD_SCREEN_TO_CLIP_Y_SCALE")) {
                 char* end = nullptr;
@@ -1231,9 +1239,7 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
                     clip_y_scale = parsed;
             }
             const float clip_y_sign = screen_to_clip_y_flip ? -1.0f : 1.0f;
-            if (clip_y_scale != 1.0f || clip_y_sign < 0.0f)
-                for (std::size_t column = 0; column < 4; ++column)
-                    m[column * 4u + 1u] *= clip_y_scale * clip_y_sign;
+            sly1::field_to_clip(m, clip_x_scale, clip_y_scale, screen_to_clip_y_flip);
             static bool screen_to_clip_notice = false;
             if (!screen_to_clip_notice) {
                 screen_to_clip_notice = true;
@@ -1247,8 +1253,8 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
                              "[native sly screen-to-clip] enabled scope=%s request=%#010x scale_x=%g scale_y=%g logical_field=640x224 clip_x_scale=%g clip_y_scale=%g clip_y_sign=%g\n",
                              scope,
                              screen_to_clip_request,
-                             kPs2ScreenToClipX * clip_x_scale,
-                             kPs2ScreenToClipY * clip_y_scale,
+                             sly1::field_to_clip_x * clip_x_scale,
+                             sly1::field_to_clip_y * clip_y_scale,
                              clip_x_scale,
                              clip_y_scale,
                              clip_y_sign);
@@ -1859,7 +1865,7 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
                          static_cast<GLsizeiptr>(mesh.vertices.size() * sizeof(float)),
                          mesh.vertices.data(), GL_STREAM_DRAW);
             glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mesh.vertices.size() / 9u));
-        } else if (debug_primitive == GL_TRIANGLES) {
+        } else if (debug_primitive == GL_TRIANGLES || !mesh.strip_flags.empty()) {
             // Expand the source sequence as a triangle strip. GL_TRIANGLES over
             // the original vertices groups unrelated corners and is not a valid
             // strip-to-list comparison.
@@ -1868,6 +1874,7 @@ void render_world_meshes(const std::vector<NativeWorldMesh>& meshes,
             if (vertex_count >= 3u)
                 triangles.reserve((vertex_count - 2u) * 3u * 9u);
             for (std::size_t vertex = 2u; vertex < vertex_count; ++vertex) {
+                if (!mesh.strip_flags.empty() && mesh.strip_flags[vertex]) continue;
                 const std::size_t a = (vertex & 1u) != 0u ? vertex - 1u : vertex - 2u;
                 const std::size_t b = (vertex & 1u) != 0u ? vertex - 2u : vertex - 1u;
                 for (const std::size_t index : {a, b, vertex}) {
@@ -2515,6 +2522,7 @@ extern "C" void openrac_native_sly_world_mesh_submit(
     std::uint32_t part, std::uint32_t source_mesh,
     std::uint32_t target_tbp, int target_width, int target_height, int render_target,
     const std::uint8_t* vertex_indices,
+    const uint8_t* strip_flags,
     const float* model, const float* view_projection,
     std::uint64_t prim, int prim_valid, std::uint64_t tex0, std::uint64_t tex1,
     std::uint64_t clamp,
@@ -2542,6 +2550,8 @@ extern "C" void openrac_native_sly_world_mesh_submit(
     draw.target_height = target_height;
     draw.render_target = render_target != 0;
     draw.vertices.assign(vertices, vertices + static_cast<std::size_t>(vertex_count) * 9u);
+    if (strip_flags != nullptr && std::getenv("OPENRAC_SLY_STRIP_SUPPRESS") != nullptr)
+        draw.strip_flags.assign(strip_flags, strip_flags + vertex_count);
     if (vertex_indices != nullptr)
         draw.vertex_indices.assign(vertex_indices, vertex_indices + vertex_count);
     draw.tex0 = tex0;
@@ -2732,9 +2742,36 @@ extern "C" int openrac_native_window_poll_quit(void) {
 
 // Menu state accessor from the host32 main translation unit (opt-in menu driver).
 extern "C" unsigned int sly1_native_menu_page_and_state(void) __attribute__((weak));
+extern "C" unsigned int sly1_native_boot_level_key_for_sdl(void) __attribute__((weak));
+extern "C" unsigned int sly1_native_player_control_updates(void) __attribute__((weak));
+extern "C" unsigned int sly1_native_player_control_ready(void) __attribute__((weak));
 
 extern "C" int openrac_native_window_poll_input(void) {
     if (!g_input) return 1;
+    // The startup card dialog can accept input before its graphics are visible.
+    // Leave the selection and confirmation entirely to the player.
+    if (sly1_native_menu_page_and_state != nullptr) {
+        static bool showing_hint = false;
+        static std::string original_title;
+        const unsigned int state = sly1_native_menu_page_and_state();
+        const unsigned int page = state & 0xffu;
+        const bool prompt = (state >> 8u) == 0x105u && (page == 7u || page == 3u);
+        if (prompt != showing_hint) {
+            SDL_Window* window = SDL_GL_GetCurrentWindow();
+            if (prompt) {
+                std::fprintf(stderr, "[native startup] Memory card prompt (page %u). "
+                             "Press Space (Cross) to confirm the current selection.\n", page);
+                if (window) {
+                    original_title = SDL_GetWindowTitle(window);
+                    SDL_SetWindowTitle(window, (original_title +
+                        " - Memory card prompt - Space (Cross) confirms selection").c_str());
+                }
+            } else if (window) {
+                SDL_SetWindowTitle(window, original_title.c_str());
+            }
+            showing_hint = prompt;
+        }
+    }
     SDL_Event event;
     bool quit = false;
     static unsigned traced_key_events = 0;
@@ -2860,6 +2897,18 @@ extern "C" int openrac_native_window_poll_input(void) {
         static unsigned int drive_step = 0;
         static bool gameplay_reached = false;
         static bool stick_sent = false;
+        static unsigned int stick_start_frame = 0;
+        static bool stick_reversed = false;
+        static bool stick_released = false;
+        static unsigned int ready_frames = 0;
+        static const unsigned int stick_hold_frames = [] {
+            const char* value = std::getenv("OPENRAC_TEST_STICK_HOLD_FRAMES");
+            if (value == nullptr) return 400u;
+            char* end = nullptr;
+            const unsigned long frames = std::strtoul(value, &end, 10);
+            return end != value && *end == '\0' && frames >= 30ul && frames <= 400ul
+                ? static_cast<unsigned int>(frames) : 400u;
+        }();
         static std::uint32_t gameplay_world = 0;
         const unsigned int packed = sly1_native_menu_page_and_state();
         const unsigned int page = packed & 0xFFu;
@@ -2878,17 +2927,78 @@ extern "C" int openrac_native_window_poll_input(void) {
         }
         if (gameplay_reached && gameplay_world == 0u && current_world != 0u)
             gameplay_world = current_world;
-        // The native E2E first enters the boot world, then queues its requested
-        // catalog level. Wait for that second world before testing player input.
-        if (gameplay_reached && !stick_sent && gameplay_world != 0u &&
-            current_world != 0u && current_world != gameplay_world && uistate == 3u &&
+        const bool control_ready = std::getenv("OPENRAC_TEST_WAIT_FOR_LOCOMOTION") == nullptr ||
+            sly1_native_player_control_ready == nullptr ||
+            sly1_native_player_control_ready() != 0u;
+        // Normal startup stays in its first world. Catalog tests request a
+        // second world and must never score input against the boot scene.
+        static const bool forced_level = sly1_native_boot_level_key_for_sdl != nullptr &&
+            sly1_native_boot_level_key_for_sdl() != 0u;
+        // A normal boot visits UI 3 twice. The first visit plays the intro
+        // script. Start opens the title (UI 1), then Start begins the opening.
+        static const bool normal_boot = !forced_level &&
+            std::getenv("OPENRAC_TEST_NORMAL_BOOT") != nullptr;
+        static unsigned int start_presses = 0;
+        static unsigned int stable_presents = 0;
+        if (normal_boot && start_presses < 2u) {
+            const unsigned int expected = start_presses == 0u ? 3u : 1u;
+            if (uistate != expected) {
+                stable_presents = 0;
+            } else if (++stable_presents >= 90u) {
+                g_input->test_press_buttons_once(0x08u, 20);
+                ++start_presses;
+                stable_presents = 0;
+                std::fprintf(stderr, "[menu-driver] Start %u at ui=%u frame=%u\n",
+                             start_presses, uistate, test_frame);
+            }
+        }
+        const bool target_world = gameplay_world != 0u && current_world != 0u &&
+            (!forced_level || current_world != gameplay_world) &&
+            (!normal_boot || start_presses == 2u);
+        if (gameplay_reached && target_world &&
+            uistate == 3u && control_ready) {
+            if (ready_frames < 15u) ++ready_frames;
+        } else {
+            ready_frames = 0;
+        }
+        // A framebuffer readback can stall SDL while the game keeps
+        // stepping. Bound each normal-boot input by player updates.
+        const bool time_by_player = normal_boot && sly1_native_player_control_updates != nullptr;
+        const unsigned int input_tick = time_by_player ? sly1_native_player_control_updates() : test_frame;
+        const int hold_polls = time_by_player ? 100000 : static_cast<int>(stick_hold_frames);
+        if (gameplay_reached && !stick_sent && target_world && uistate == 3u &&
+            ready_frames >= 15u &&
             std::getenv("OPENRAC_TEST_STICK_AFTER_GAMEPLAY") != nullptr) {
-            g_input->test_set_left_stick(0xFFu, 0x80u, 900);
+            g_input->test_set_left_stick(0xFFu, 0x80u, hold_polls);
             stick_sent = true;
+            stick_start_frame = input_tick;
+            g_control_capture_pending = std::getenv("OPENRAC_TRACE_SLY_CONTROL_FRAME") != nullptr;
             std::fprintf(stderr,
-                         "[test-input] injected left stick x=0xff y=0x80 for 900 frames "
-                         "after world switch %#x -> %#x\n",
+                         "[test-input] injected left stick x=0xff y=0x80 for %u %s "
+                         "boot world=%#x current world=%#x\n",
+                         stick_hold_frames, time_by_player ? "player updates" : "presents",
                          gameplay_world, current_world);
+        }
+        if (stick_sent && !stick_reversed && input_tick - stick_start_frame >= stick_hold_frames) {
+            g_input->test_set_left_stick(0x00u, 0x80u, hold_polls);
+            stick_reversed = true;
+            stick_start_frame = input_tick;
+            std::fprintf(stderr, "[test-input] reversed left stick at native frame %u\n", test_frame);
+        }
+        if (stick_reversed && !stick_released &&
+            input_tick - stick_start_frame >= stick_hold_frames) {
+            g_input->test_release_buttons();
+            stick_released = true;
+            stick_start_frame = input_tick;
+            std::fprintf(stderr, "[test-input] released left stick at native frame %u\n", test_frame);
+        }
+        static bool jump_sent = false;
+        if (stick_released && !jump_sent && control_ready && uistate == 3u &&
+            input_tick - stick_start_frame >= 120u &&
+            std::getenv("OPENRAC_TEST_JUMP_AFTER_RELEASE") != nullptr) {
+            g_input->test_press_buttons_once(0x4000u, 10);
+            jump_sent = true;
+            std::fprintf(stderr, "[test-input] jump Cross at native frame %u\n", test_frame);
         }
         if (page != last_driven_page) {
             last_driven_page = page;
@@ -3648,9 +3758,12 @@ extern "C" void openrac_native_window_present(void) {
         }
         const unsigned dump_cap = std::getenv("OPENRAC_DUMP_GAMEPLAY_ONLY") != nullptr
             ? 64u : 8u;
-        if (eligible && gameplay_only_ok && this_present >= start_present &&
+        const bool sync_control = std::getenv("OPENRAC_TRACE_SLY_CONTROL_FRAME") != nullptr;
+        const bool capture = sync_control ? g_control_capture_drawn :
+            (eligible && gameplay_only_ok && this_present >= start_present &&
             eligible_frame >= skip && (eligible_frame - skip) % stride == 0u &&
-            frame_dump < dump_cap) {
+            frame_dump < dump_cap);
+        if (capture) {
             const auto pixels = openrac::renderer::read_rgba(0, width, height);
             char path[512];
             const char* dump_directory = std::getenv(
@@ -3673,6 +3786,7 @@ extern "C" void openrac_native_window_present(void) {
             }
         }
     }
+    g_control_capture_drawn = false;
     if (std::getenv("OPENRAC_TRACE_PRESENT_PIXEL") != nullptr) {
         constexpr std::array<std::array<int, 2>, 3> points{{{{299, 290}}, {{297, 381}}, {{76, 350}}}};
         std::array<std::array<std::uint8_t, 4>, points.size()> samples{};

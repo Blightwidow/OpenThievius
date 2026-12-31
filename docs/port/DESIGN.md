@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Sly 1 native port: design
 
-This note sets the initial direction for the OpenThievius port. It uses
+This note describes the architecture for the OpenThievius port. It uses
 OpenRAC as a process and architecture reference. Sly-specific work is based
 on retail Sly 1 and public PlayStation 2 documentation, with the explicit
 maintainer-approved `sly1-nx` code and research reuse recorded in
@@ -28,15 +28,9 @@ as the route to a playable port. See
 [`OPENRAC_REUSE.md`](OPENRAC_REUSE.md) for the architecture comparison and
 reuse plan.
 
-The decompilation reports matching C for both NTSC-U and PAL, while unfinished
-functions and data remain assembly-backed. The port should therefore accept a
-decompilation source directory and produce its host build in an ignored build
-tree. A host-generation tool may prepare generated copies of the C without
-changing the decompilation. Its report must show which functions on the
-current execution path have host C and which still block progress. Matching
-the whole executable is valuable for regression and provenance, but native
-play depends first on the boot, game loop, loading and rendering paths being
-hostable.
+The source checkout is pinned in the implementation plan. Matching coverage
+and native compatibility are separate measures. Stage host adaptations in
+the ignored build tree and keep the original checkout read-only.
 
 ## Proposed shape
 
@@ -82,20 +76,15 @@ sly1-decomp C++ ----------------> host preparation -> native game program
   decompilation's cross-version matching to avoid building version-specific
   assumptions into shared port code.
 
-## Open decisions
+## Remaining decisions
 
-1. Whether to adapt OpenRAC hostgen or write a Sly-specific generator. First
-   inspect hostgen's license and input assumptions, then prototype against a
-   small set of Sly C files in an ignored build directory.
-2. The 64-bit guest-address and fixed-layout record model, based on Sly's
-   actual address usage and portability constraints. Keep i386 as bootstrap
-   infrastructure only.
-3. For each Sly drawing subsystem, whether host code should expose native
-   draw data directly or provide a lightweight game-produced command stream.
-4. Graphics API, audio library, window/input layer, build system and asset
-   interchange formats.
-5. Which subsystem provides the first useful milestone: a data-only level
-   viewer or a minimal boot/title path.
+1. Define the 64-bit address and fixed-layout record model using the
+   actual host ABI boundaries identified during the i386 bootstrap.
+2. Select platform audio and media backends and validate their behavior.
+3. Define portable asset cache formats where direct disc reads are insufficient.
+
+SDL3, native OpenGL, CMake and the source staging adapter are already in use.
+The [implementation plan](NATIVE_PC_PLAN.md) tracks their verification.
 
 ## Research rules
 

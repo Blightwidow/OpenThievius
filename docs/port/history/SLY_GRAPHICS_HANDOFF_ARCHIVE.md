@@ -3036,8 +3036,8 @@ environment. The host-native launcher uses SDL/OpenGL and OpenRAC renderer
 code, with temporary guest-addressed EE DMA, VIF1, VU1 and GS services to run
 and diagnose Sly's draw path. Those compatibility services are not an emulator.
 The target design remains native game code, native platform services and
-Sly-specific draw-data adapters; see [DESIGN.md](DESIGN.md) and
-[OPENRAC_REUSE.md](OPENRAC_REUSE.md).
+Sly-specific draw-data adapters; see [DESIGN.md](../DESIGN.md) and
+[OPENRAC_REUSE.md](../OPENRAC_REUSE.md).
 
 The display path reaches port-only `func_00202A80`. The `0x08000000` word in
 an earlier chain dump begins a GIF IMAGE tag with 8,192 qwords; it is not a
@@ -3351,7 +3351,7 @@ The runtime transport and renderer adapters belong under `port/runtime/` and
 No additional disc image, boot ELF, or other user-supplied file is blocking
 the current work on this machine. Contributors elsewhere need their own
 NTSC-U `SCUS_971.98` and disc image; setup and one-time asset extraction are
-documented in [ASSETS.md](ASSETS.md). The local read-only decomp snapshot is
+documented in [ASSETS.md](../ASSETS.md). The local read-only decomp snapshot is
 `local decomp cache` at `cf9ad46`; upstream master was
 checked separately at `dd6f80b`. Upstream reports 4,730/4,806 matching US
 functions (93.10% code) and 4,738/4,831 Europe functions (92.42% code). Its
@@ -4482,7 +4482,7 @@ destination-alpha findings (including preserving the `0x80` high-bit
 threshold). The rebuilt launcher compiled the shader and ran normally, but
 the Paris capture logged no DATE snapshot, so this scene did not exercise the
 path. The roof remains present; DATE is not a demonstrated fix. Detailed
-reuse notes: [`SLY1_NX_REFERENCE.md`](SLY1_NX_REFERENCE.md). Upstream primary
+reuse notes: [`SLY1_NX_REFERENCE.md`](../SLY1_NX_REFERENCE.md). Upstream primary
 references: [renderer notes](https://github.com/SlyC00per/sly1-nx/blob/main/docs/RENDERER.md),
 [VU1 handlers](https://github.com/SlyC00per/sly1-nx/blob/main/port/render/vu1_handlers.cpp),
 and [GS implementation](https://github.com/SlyC00per/sly1-nx/blob/main/port/render/gs.cpp).
@@ -4623,7 +4623,7 @@ chain point is finite at assignment. The later NaNs are therefore not a sound
 basis for a solver or data fix. The intrusive probes were removed. Revisit the
 IK issue with instrumentation that preserves typed pointer aliasing or a
 separate deterministic capture, following the staged-capture discipline in
-[`SLY1_NX_REFERENCE.md`](SLY1_NX_REFERENCE.md), while keeping rendering on the
+[`SLY1_NX_REFERENCE.md`](../SLY1_NX_REFERENCE.md), while keeping rendering on the
 native OpenGL path.
 
 ### Native OpenGL world color and light selection (2026-11-28)

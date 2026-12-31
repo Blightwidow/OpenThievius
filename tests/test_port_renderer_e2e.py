@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Build and run the native packet-to-framebuffer E2E without game assets."""
 
+import math
 import os
 import re
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -129,6 +131,80 @@ class NativeRendererE2E(unittest.TestCase):
               f"bright_pixels={best_bright}, blue_border_pixels={best_blue}, {elapsed:.1f}s; "
               f"{output}")
 
+    @unittest.skipUnless(os.environ.get("OPENTHIEVIUS_TEST_NORMAL_BOOT") == "1",
+                         "opt in to the normal Paris control run")
+    def test_normal_paris_controls(self):
+        launcher, elf = _native_launcher(), _retail_elf()
+        disc = Path(os.environ.get("OPENTHIEVIUS_SLY_DISC", ""))
+        self.assertTrue(all(path and path.is_file() for path in (launcher, elf, disc)),
+                        "normal boot requires the native launcher, retail ELF and disc")
+        environment = {k: v for k, v in os.environ.items() if not k.startswith("OPENRAC_")}
+        environment.update({
+            "SDL_VIDEODRIVER": "offscreen", "OPENRAC_STARTUP_TRACE": "1",
+            "OPENRAC_TEST_DRIVE_MENU": "1", "OPENRAC_TEST_NORMAL_BOOT": "1",
+            "OPENRAC_TRACE_TURN_HEADING": "1", "OPENRAC_TRACE_ENTRY_QUEUE": "1",
+            "OPENRAC_TEST_WAIT_FOR_LOCOMOTION": "1", "OPENRAC_TEST_STICK_AFTER_GAMEPLAY": "1",
+            "OPENRAC_TEST_STICK_HOLD_FRAMES": "60", "OPENRAC_TEST_JUMP_AFTER_RELEASE": "1",
+            "OPENRAC_TEST_EXIT_AFTER_PRESENTS": "3600",
+        })
+        result = subprocess.run([launcher, elf, disc, "--trace"], cwd=ROOT, env=environment,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, errors="replace", timeout=245)
+        self.assertEqual(result.returncode, 0, result.stdout[-2000:])
+        self._check_paris_controls(result.stdout)
+
+    def _check_paris_controls(self, log):
+        self.assertNotIn("missing compiled function", log)
+        self.assertNotIn("forcing level entry", log)
+        self.assertIn("[menu-driver] Start 1 at ui=3", log)
+        self.assertIn("[menu-driver] Start 2 at ui=1", log)
+        self.assertIn("[native caption]", log)
+        markers = ("injected left stick", "reversed left stick", "released left stick", "jump Cross")
+        phases = [[] for _ in markers]
+        phase = -1
+        player = None
+
+        def decode(bits):
+            return struct.unpack("<f", struct.pack("<I", int(bits, 16)))[0]
+
+        for line in log.splitlines():
+            if phase + 1 < len(markers) and "[test-input] " + markers[phase + 1] in line:
+                phase += 1
+            if phase < 0 or "[native control state]" not in line:
+                continue
+            fields = dict(re.findall(r"(\w+)=([^ ]+)", line))
+            if player is None:
+                player = fields["self"]
+            self.assertEqual(fields["self"], player)
+            self.assertEqual(fields["pad"], fields["real_pad"])
+            self.assertEqual(int(fields["routing"], 16), 7)
+            self.assertEqual(int(fields["entry_queue"], 16), 0)
+            stick = decode(fields["stick_x"])
+            pos = tuple(map(decode, fields["position"].split(",")))
+            self.assertTrue(all(map(math.isfinite, pos)))
+            phases[phase].append((stick, pos, int(fields["ground"]), int(fields["state"])))
+
+        travel = []
+        for sign, samples in zip((1, -1), phases):
+            points = [p for x, p, ground, state in samples
+                      if x * sign > 0.9 and ground and state in (0, 1, 5)]
+            self.assertGreater(len(points), 5, f"insufficient grounded samples for {sign}")
+            self.assertLess(max(math.dist(a, b) for a, b in zip(points, points[1:])), 100)
+            delta = tuple(b - a for a, b in zip(points[0][:2], points[-1][:2]))
+            self.assertGreater(math.hypot(*delta), 10)
+            travel.append(delta)
+        self.assertLess(sum(a * b for a, b in zip(*travel)), 0, "travel did not reverse")
+        idle = [p for x, p, ground, state in phases[2] if not x and ground and state == 0]
+        self.assertGreaterEqual(len(idle), 4, "no grounded stop after release")
+        self.assertLess(max(math.dist(p, idle[-1]) for p in idle[-4:]), 1)
+        airborne = False
+        for _, p, ground, state in phases[3]:
+            if not ground and state == 2 and p[2] > idle[-1][2] + 10:
+                airborne = True
+            if airborne and ground and state == 0 and abs(p[2] - idle[-1][2]) < 5:
+                return
+        self.fail("no jump followed by a grounded landing")
+
     def test_native_sly_loads_multiple_levels_headlessly(self):
         """Probe one level from each world and require gameplay to start."""
         launcher = _native_launcher()
@@ -178,6 +254,8 @@ class NativeRendererE2E(unittest.TestCase):
                     "OPENRAC_DUMP_NATIVE_FRAME_SKIP": "0",
                     "OPENRAC_DUMP_NATIVE_FRAME_STRIDE": "60",
                 }
+                if os.environ.get("OPENTHIEVIUS_TEST_PLAYER_MOVEMENT") == "1":
+                    environment["OPENRAC_TEST_WAIT_FOR_LOCOMOTION"] = "1"
                 started = monotonic()
                 with log_path.open("wb") as log:
                     try:
@@ -191,6 +269,8 @@ class NativeRendererE2E(unittest.TestCase):
                 elapsed = monotonic() - started
                 transcript = log_path.read_text(errors="replace")
                 self.assertEqual(result.returncode, 0, transcript[-12000:])
+                self.assertFalse("native host32: missing compiled function" in transcript,
+                                 f"game thread reached an unimplemented function; see {log_path}")
                 self.assertIn("[menu-driver] gameplay reached", transcript)
                 self.assertIn("[test-input] injected left stick", transcript)
                 self.assertRegex(
@@ -202,6 +282,45 @@ class NativeRendererE2E(unittest.TestCase):
                     r"\[native control state\].*?stick_x=0x(?:3f[0-9a-f]{6}|bf[0-9a-f]{6})",
                     transcript,
                 ) is not None
+                if os.environ.get("OPENTHIEVIUS_TEST_PLAYER_MOVEMENT") == "1":
+                    self.assertTrue(player_stick_delivered, f"no player input; see {log_path}")
+                    self.assertIn("[test-input] reversed left stick", transcript)
+                    self.assertIn("[test-input] released left stick", transcript)
+                    positions = {1: [], -1: []}
+                    for line in transcript.splitlines():
+                        if ("[native control state]" not in line or "routing=0x7" not in line
+                                or not re.search(r"\bstate=(?:0|1|5) ", line)):
+                            continue
+                        match = re.search(r"stick_x=(0x[0-9a-f]+).*?position=(0x[0-9a-f]+),(0x[0-9a-f]+),(0x[0-9a-f]+)", line)
+                        if not match:
+                            continue
+                        def as_float(bits):
+                            return struct.unpack("<f", struct.pack("<I", int(bits, 16)))[0]
+                        stick = as_float(match[1])
+                        point = tuple(as_float(match[i]) for i in (2, 3, 4))
+                        if abs(stick) > 0.9 and all(math.isfinite(v) for v in point):
+                            positions[1 if stick > 0 else -1].append(point)
+                    displacement = {}
+                    for direction, points in positions.items():
+                        steps = [(b[0] - a[0], b[1] - a[1])
+                                 for a, b in zip(points, points[1:])
+                                 if 0 < math.dist(a[:2], b[:2]) < 100]
+                        continuous_distance = sum(math.hypot(*step) for step in steps)
+                        self.assertGreater(continuous_distance, 10,
+                                           f"no continuous movement for stick {direction}; see {log_path}")
+                        displacement[direction] = tuple(sum(step[i] for step in steps)
+                                                        for i in range(2))
+                    forward, backward = displacement[1], displacement[-1]
+                    dot = sum(a * b for a, b in zip(forward, backward))
+                    self.assertLess(dot, 0,
+                                    f"opposite stick inputs did not reverse travel; see {log_path}")
+                    if os.environ.get("OPENTHIEVIUS_TEST_PLAYER_GROUNDED") == "1":
+                        for sign in ("3f", "bf"):
+                            self.assertIsNotNone(
+                                re.search(rf"\[native player grounded\].*state=(?:0|1|5) .*stick_x=0x{sign}[0-9a-f]{{6}}",
+                                          transcript),
+                                f"no grounded locomotion for stick {sign}; see {log_path}",
+                            )
                 entry_queues = re.findall(
                     r"\[native control state\].*?entry_queue=(0x[0-9a-f]+|0+)",
                     transcript,

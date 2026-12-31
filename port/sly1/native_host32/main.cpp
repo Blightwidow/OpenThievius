@@ -31,6 +31,7 @@ extern u32 D_0027450C; // g_imageRecordsB
 #include <array>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -89,6 +90,29 @@ static void native_trace_sly_image_records(u32 tbp, u32 cbp, u32 psm,
         (palette_count != 0u && !native_guest_range_readable(palette_table, palette_count * 0x18u)))
         return;
     const volatile u8* images = reinterpret_cast<const volatile u8*>(image_table);
+    // Inspect aliases of a selected VRAM block before changing lookup order.
+    const char* trace_block = std::getenv("OPENRAC_TRACE_SLY_TEXTURE_ALIASES");
+    const bool trace_aliases = trace_block != nullptr &&
+        std::strtoul(trace_block, nullptr, 0) == tbp;
+    if (trace_aliases) {
+        static u32 trace_count = 0;
+        if (trace_count++ < 4u) {
+            std::fprintf(stderr, "[native texture aliases] tbp=%#x cbp=%#x psm=%#x\n",
+                         tbp, cbp, psm);
+            for (u32 i = 0; i < image_count; ++i) {
+                const volatile u8* record = images + i * 0x20u;
+                const u64 word = *reinterpret_cast<const volatile u64*>(record + 0x18u);
+                if ((word & 0x3FFFu) != tbp) continue;
+                std::fprintf(stderr,
+                    "[native texture alias] index=%u tex0=%#llx psm=%u size=%ux%u data=%#x bytes=%u\n",
+                    i, static_cast<unsigned long long>(word), record[8],
+                    *reinterpret_cast<const volatile u16*>(record),
+                    *reinterpret_cast<const volatile u16*>(record + 2),
+                    *reinterpret_cast<const volatile u32*>(record + 0x10),
+                    *reinterpret_cast<const volatile u32*>(record + 0x0C));
+            }
+        }
+    }
     for (u32 i = 0; i < image_count; ++i) {
         const volatile u8* record = images + i * 0x20u;
         const u64 word = *reinterpret_cast<const volatile u64*>(record + 0x18u);
@@ -135,11 +159,15 @@ extern "C" int sly1_native_get_texture_records(
         return 0;
 
     const volatile u8* images = reinterpret_cast<const volatile u8*>(image_table);
-    for (u32 i = 0; i < image_count; ++i) {
+    // A GS texture can read an upload through a different pixel format.
+    // Prefer an exact format match, then let the texture pool reinterpret
+    // the source layout at the same VRAM block.
+    for (u32 pass = 0; pass < 2u && out->image_data == nullptr; ++pass) {
+      for (u32 i = 0; i < image_count; ++i) {
         const volatile u8* record = images + i * 0x20u;
         const u64 word = *reinterpret_cast<const volatile u64*>(record + 0x18u);
         const u32 image_psm = *reinterpret_cast<const volatile u8*>(record + 0x08u);
-        if ((word & 0x3FFFu) != tbp || image_psm != psm) continue;
+        if ((word & 0x3FFFu) != tbp || (pass == 0u && image_psm != psm)) continue;
         const u32 width = *reinterpret_cast<const volatile u16*>(record);
         const u32 height = *reinterpret_cast<const volatile u16*>(record + 0x02u);
         const u32 bytes = *reinterpret_cast<const volatile u32*>(record + 0x0Cu);
@@ -155,6 +183,7 @@ extern "C" int sly1_native_get_texture_records(
         out->image_bytes = bytes;
         out->image_data = reinterpret_cast<const std::uint8_t*>(data);
         break;
+      }
     }
     if (out->image_data == nullptr) return 0;
 
@@ -284,6 +313,7 @@ struct NativeSlyMesh {
     std::vector<float> morph_deltas;
     std::vector<u8> morph_keys;
     std::vector<u8> vertex_indices;
+    std::vector<u8> strip_flags;
 };
 struct alignas(16) NativeMathVec4 { float v[4]; };
 struct alignas(16) NativeMathMat3 { NativeMathVec4 rows[3]; };
@@ -2225,6 +2255,16 @@ extern "C" void sly1_native_capture_model_mesh(u32 mesh_address, u32 vecs_addres
         captured.morph_keys.assign(keys, keys + header_weight_count);
     }
     captured.vertices.reserve(static_cast<std::size_t>(vertex_count) * 9u);
+    if (mk == 5u && getenv("OPENRAC_TRACE_SLY_STRIP_FLAGS") != nullptr) {
+        static std::unordered_set<u32> traced_meshes;
+        if (traced_meshes.size() < 32u && traced_meshes.insert(mesh_address).second) {
+            std::fprintf(stderr, "[native sly strip flags] source=%#010x kind=%u vertices=%u high_bit=",
+                         mesh_address, mk, vertex_count);
+            for (u32 vertex = 0; vertex < vertex_count; ++vertex)
+                std::fputc((refs[vertex * 4u + 3u] & 0x80u) != 0 ? '1' : '0', stderr);
+            std::fputc('\n', stderr);
+        }
+    }
     captured.vertex_indices.reserve(vertex_count);
     if (weights_address != 0 && header_weight_count > 0u &&
         header_weight_count <= 4u)
@@ -2260,11 +2300,13 @@ extern "C" void sly1_native_capture_model_mesh(u32 mesh_address, u32 vecs_addres
             loop_count + 1u > static_cast<u32>(source.stride_qwc))
             continue;
         NativeSlyMaterial material;
-        // GIFtag.PRE writes GIFtag.PRIM before the A+D payload. This is a
-        // common way for a strip packet to provide primitive state without
-        // an A+D register whose address is PRIM.
-        if (((gif_tag >> 46u) & 1u) != 0u) {
-            material.prim = (gif_tag >> 47u) & 0x7FFu;
+        // This packed A+D tag loads material state before the VU emits
+        // geometry. PRE with PRIM=0 resets the assembly state to points.
+        // It cannot describe the following textured triangle strip. Leave
+        // its blend decision to ALPHA unless a primitive is supplied below.
+        const u64 setup_prim = (gif_tag >> 47u) & 0x7FFu;
+        if (((gif_tag >> 46u) & 1u) != 0u && setup_prim != 0u) {
+            material.prim = setup_prim;
             material.prim_valid = true;
         }
         for (u32 i = 0; i < loop_count; ++i) {
@@ -2291,6 +2333,7 @@ extern "C" void sly1_native_capture_model_mesh(u32 mesh_address, u32 vecs_addres
         const u8 tint_index = refs[i * 4u + 3u] & 0x7Fu;
         const u8 flags = refs[i * 4u + 3u];
         captured.vertex_indices.push_back(position_index);
+        captured.strip_flags.push_back(flags >> 7);
         const u32 source = position_index;
         const volatile float* chosen = positions;
         bool vert_filter_match = true;
@@ -2690,8 +2733,10 @@ extern "C" void sly1_native_trace_mesh_sources(u32 mesh_address, u32 cursor_addr
     }
 }
 
+extern "C" unsigned int sly1_native_player_control_ready();
+
 extern "C" void sly1_native_submit_model_part(u32 request_address, u32 world,
-                                                 u32 camera_address) {
+                                                 u32 camera_address, u32 strongest_light_mode) {
     if (request_address == 0 || world == 0 || camera_address == 0) return;
     // Isolation flag: skip all mesh submission to test whether the intermittent
     // host-heap corruption originates in this path.
@@ -2700,6 +2745,8 @@ extern "C" void sly1_native_submit_model_part(u32 request_address, u32 world,
     const u32 part_address = request[0x78 / 4];
     if (part_address == 0) return;
     const u32 owner_address = request[0x70 / 4];
+    if (std::getenv("OPENRAC_DEBUG_SLY_ONLY_PLAYER_TREE") != nullptr &&
+        !native_trace_player_tree_owner(owner_address)) return;
     u32 owner_class = 0xFFFFFFFFu;
     u32 class_address = 0;
     if (owner_address >= 0x00010000u && owner_address <= 0x01FFFFFCu) {
@@ -3321,12 +3368,11 @@ extern "C" void sly1_native_submit_model_part(u32 request_address, u32 world,
         std::vector<float> host_skinned_vertices;
         if (std::getenv("OPENRAC_SLY_WORLD_SKIN") != nullptr &&
             bone_indices != nullptr && bone_count > 0u && bone_count <= 4u &&
-            mesh.vertex_weight_count > 0u && mesh.vertex_weight_count <= 4u &&
+            mesh.vertex_weight_count == bone_count &&
             mesh.vertex_weights.size() ==
                 (mesh.vertices.size() / 9u) * mesh.vertex_weight_count &&
             attachment_count != 0u && bone_array_address >= 0x00010000u &&
             bone_array_address < 0x02000000u) {
-            const u32 influence_count = std::min(bone_count, mesh.vertex_weight_count);
             host_skinned_vertices.assign(submitted_vertices,
                                          submitted_vertices + mesh.vertices.size());
             bool all_vertices_skinned = true;
@@ -3334,9 +3380,10 @@ extern "C" void sly1_native_submit_model_part(u32 request_address, u32 world,
                 const float* position = submitted_vertices + vertex * 9u;
                 float result[3]{};
                 float total_weight = 0.0f;
-                for (u32 influence = 0; influence < influence_count; ++influence) {
+                for (u32 influence = 0; influence < bone_count; ++influence) {
                     const float weight = mesh.vertex_weights[
                         vertex * mesh.vertex_weight_count + influence];
+                    if (weight == 0.0f) continue;
                     const u32 palette_index = bone_indices[influence];
                     if (!std::isfinite(weight) || weight < 0.0f ||
                         palette_index >= attachment_count) {
@@ -3345,8 +3392,8 @@ extern "C" void sly1_native_submit_model_part(u32 request_address, u32 world,
                     }
                     const u64 matrix_address = static_cast<u64>(bone_array_address) +
                         static_cast<u64>(palette_index) * 0x90u + 0x50u;
-                    if (matrix_address < 0x00010000ull ||
-                        matrix_address + 16u * sizeof(float) > 0x02000000ull) {
+                    if (matrix_address > 0xffffffffull ||
+                        !native_guest_range_readable(static_cast<u32>(matrix_address), 16u * sizeof(float))) {
                         all_vertices_skinned = false;
                         break;
                     }
@@ -3370,7 +3417,9 @@ extern "C" void sly1_native_submit_model_part(u32 request_address, u32 world,
                     total_weight += weight;
                 }
                 if (!all_vertices_skinned || !std::isfinite(total_weight) ||
-                    total_weight <= 0.0f) {
+                    std::fabs(total_weight - 1.0f) > 0.01f ||
+                    !std::isfinite(result[0]) || !std::isfinite(result[1]) ||
+                    !std::isfinite(result[2])) {
                     all_vertices_skinned = false;
                     break;
                 }
@@ -3394,7 +3443,26 @@ extern "C" void sly1_native_submit_model_part(u32 request_address, u32 world,
                                  static_cast<double>(host_skinned_vertices[2]));
             }
         }
-        for (std::size_t pass = 0; pass < mesh.materials.size(); ++pass) {
+        if (std::getenv("OPENRAC_TRACE_SLY_SKIN_COVERAGE") != nullptr &&
+            sly1_native_player_control_ready() != 0u &&
+            native_trace_player_tree_owner(owner_address)) {
+            static u32 samples = 0;
+            if (samples++ < 128u)
+                std::fprintf(stderr,
+                             "[native sly skin coverage] owner=%#010x part=%#010x mesh=%u "
+                             "kind=%u vertices=%zu bones=%u weights=%u skinned=%u\n",
+                             owner_address, part_address, i, mesh.kind,
+                             mesh.vertices.size() / 9u, bone_count, mesh.vertex_weight_count,
+                             submitted_vertices == host_skinned_vertices.data() ? 1u : 0u);
+        }
+
+        // The lit strip finish path emits the base strip, then tests
+        // PartHeaderBatch + 0x9c before the second and third strips.
+        // This is the strongest light mode, not the number of lights.
+        const std::size_t pass_count = mesh.kind == 0u
+            ? std::min<std::size_t>(mesh.materials.size(), 1u + std::min(strongest_light_mode, 2u))
+            : mesh.materials.size();
+        for (std::size_t pass = 0; pass < pass_count; ++pass) {
             const NativeSlyMaterial& material = mesh.materials[pass];
             const u64 instance = is_render_target
                 ? ((((static_cast<u64>(owner_address) << 32u) ^
@@ -3436,6 +3504,7 @@ extern "C" void sly1_native_submit_model_part(u32 request_address, u32 world,
                 is_render_target ? 1 : 0,
                 mesh.vertex_indices.size() == mesh.vertices.size() / 9u
                     ? mesh.vertex_indices.data() : nullptr,
+                mesh.kind == 5u ? mesh.strip_flags.data() : nullptr,
                 model, view_projection, material.prim, material.prim_valid ? 1 : 0,
                 material.tex0, material.tex1,
                 material.clamp, material.alpha, material.alpha_valid ? 1 : 0,
@@ -3827,7 +3896,7 @@ extern "C" void sly1_native_capture_model_mesh(u32, u32, u32, u32, u32, u32, u32
                                                 u32, u32, u32, u32, u32, u32) {}
 extern "C" void sly1_native_set_morph_vertex_count(u32) {}
 extern "C" void sly1_native_bind_model_mesh(u32, u32) {}
-extern "C" void sly1_native_submit_model_part(u32, u32, u32) {}
+extern "C" void sly1_native_submit_model_part(u32, u32, u32, u32) {}
 extern "C" void sly1_native_trace_model_lighting(u32, u32, u32, u32, u32, u32, u32) {}
 extern "C" void sly1_native_trace_model_part_packet_range(u32, u32, u32, u32, u32, u32, u32, u32, u32) {}
 extern "C" void sly1_native_trace_model_part_item_packet_range(u32, u32, u32, u32, u32, u32, u32, u32, u32) {}
@@ -4945,13 +5014,17 @@ sly1_native_trace_bone_unpack(u32 skin, u32 matrix_addr) {
     // test whether it compounds over frames (a per-frame multiply bug).
     if (getenv("OPENRAC_BONE_TIMESERIES") != nullptr) {
         static volatile u32 ts = 0;
-        if (matrix_addr != 0x01876c20u) return;  // bone idx 5
+        if (!native_guest_range_readable(skin, 8u) ||
+            !native_guest_range_readable(matrix_addr, 64u)) return;
+        const u32 bones = *reinterpret_cast<const volatile u32*>(skin + 4u);
+        if (bones == 0u || matrix_addr < bones ||
+            matrix_addr - bones != 5u * 0x90u + 0x50u) return;
         const u32 n = __atomic_fetch_add(&ts, 1u, __ATOMIC_RELAXED);
         if (n % 20u != 0u || n > 400u) return;
         const volatile float* v = reinterpret_cast<const volatile float*>(matrix_addr);
         float mx = 0.0f;
         for (u32 i = 0; i < 16u; ++i) mx = std::max(mx, std::fabs(v[i]));
-        std::fprintf(stderr, "[bone-series] n=%u max=%g\n", n, (double)mx);
+        std::fprintf(stderr, "[bone-series] n=%u skin=%#010x max=%g\n", n, skin, (double)mx);
         return;
     }
     static volatile u32 notices = 0;
@@ -5118,6 +5191,14 @@ sly1_native_trace_attachment_compose(u32 self, u32 el, u32 e_addr, u32 q10_addr)
 // Opt-in trace of PollPadInput: does the pad state machine poll, and does
 // injected input land in the decoded buttons?
 extern "C" __attribute__((no_instrument_function)) void
+native_trace_pad_hold(u32 operation, u32 world, u32 count, u32 caller) {
+    if (getenv("OPENRAC_TRACE_TURN_HEADING") == nullptr) return;
+    std::fprintf(stderr,
+        "[native pad hold] op=%s world=%#010x before=%u caller=%#010x\n",
+        operation == 1 ? "acquire" : "release", world, count, caller);
+}
+
+extern "C" __attribute__((no_instrument_function)) void
 sly1_native_trace_pad_selection(u32 stage, u32 bits, u32 flags, u32 routing,
                                 u32 caller) {
     if (getenv("OPENRAC_TRACE_TURN_HEADING") == nullptr) return;
@@ -5130,9 +5211,40 @@ extern "C" __attribute__((no_instrument_function)) void
 sly1_native_trace_animation_pad_select(u32 player, u32 animation, u32 old_value,
                                        u32 new_value, u32 caller) {
     if (getenv("OPENRAC_TRACE_TURN_HEADING") == nullptr) return;
+    if (old_value == new_value) return;
     std::fprintf(stderr,
         "[native animation pad select] player=%#010x animation=%#010x old=%u new=%u caller=%#010x\n",
         player, animation, old_value, new_value, caller);
+}
+
+extern "C" __attribute__((no_instrument_function)) void
+sly1_native_trace_animation_init(u32 animation, u32 class_id, u32 scale,
+                                 u32 output, u32 speed) {
+    if (getenv("OPENRAC_TRACE_TURN_HEADING") == nullptr ||
+        (scale != 0 && class_id < 1000)) return;
+    static u32 samples[3] = {};
+    u32 stage = class_id == 1000 ? 1u : class_id == 1001 ? 2u : 0u;
+    if (__atomic_fetch_add(&samples[stage], 1u, __ATOMIC_RELAXED) < 24)
+        std::fprintf(stderr,
+            "[native animation init] animation=%#010x class=%u scale=%#010x "
+            "output=%#010x speed=%#010x\n", animation, class_id, scale, output, speed);
+}
+
+extern "C" __attribute__((no_instrument_function)) void
+sly1_native_trace_held_animation(u32 player, u32 animation, u32 time,
+                                u32 speed, u32 delay, u32 event, u32 length, u32 mode,
+                                u32 scale, u32 animation_scale, u32 output) {
+    if (getenv("OPENRAC_TRACE_TURN_HEADING") == nullptr) return;
+    static u32 samples = 0;
+    u32 count = __atomic_fetch_add(&samples, 1u, __ATOMIC_RELAXED);
+    if (count < 12 || count % 120 == 0) {
+        std::fprintf(stderr,
+            "[native held animation] player=%#010x animation=%#010x time=%#010x "
+            "speed=%#010x delay=%#010x event=%u length=%#010x mode=%u "
+            "scale=%#010x animation_scale=%#010x output=%#010x\n",
+            player, animation, time, speed, delay, event, length, mode,
+            scale, animation_scale, output);
+    }
 }
 
 extern "C" __attribute__((no_instrument_function)) void
@@ -5182,21 +5294,229 @@ sly1_native_trace_player_pad_buttons(u32 buttons, u32 buffer_ptr, u32 buffer_byt
     }
 }
 
+extern "C" void sly1_native_trace_effect_target(unsigned kind, unsigned target,
+                                                unsigned caller) {
+    std::fprintf(stderr, "[native invalid effect target] kind=%u target=%#010x caller=%#010x\n",
+                 kind, target, caller);
+}
+
 // Opt-in trace of ControlPlayer args.
+static u32 native_probe_player = 0;
+static u32 native_probe_stick = 0;
+static u32 native_control_ready = 0;
+static u32 native_control_updates = 0;
+extern "C" unsigned int sly1_native_player_control_updates() {
+    return __atomic_load_n(&native_control_updates, __ATOMIC_RELAXED);
+}
+extern u8 D_00262C6C[]; // pad selection flags
+extern u8 D_00261858[]; // game clock
+extern "C" int sly1_native_trace_contact_group(void** parts, int count) {
+    static const int enabled = getenv("OPENRAC_TRACE_PLAYER_CONTACTS") != nullptr;
+    if (!enabled || !D_00262E10) return 0;
+    for (int i = 0; i < count; ++i)
+        if ((u32)parts[i] == D_00262E10) return 1;
+    return 0;
+}
+extern "C" void sly1_native_trace_contact(u32 a, u32 b, u32 pa, u32 pb, int kind,
+                                           float depth, float normal, float speed,
+                                           float dt, int flags) {
+    const u32 player = D_00262E10;
+    if (!player) return;
+    static u32 samples = 0, last_player = 0;
+    if (player != last_player) {
+        last_player = player;
+        samples = 0;
+    }
+    if (samples++ < 100u)
+        std::fprintf(stderr, "[native player contact] a=%#x b=%#x pa=%#x pb=%#x "
+                     "kind=%d depth=%g normal_z=%g speed=%g dt=%g flags=%d\n",
+                     a, b, pa, pb, kind, depth, normal, speed, dt, flags);
+}
+extern "C" __attribute__((no_instrument_function)) void sly1_native_trace_velocity(
+    u32 self, float z, u32 caller, int impulse) {
+    if (self != D_00262E10 || self == 0 || !std::isfinite(z) ||
+        std::fabs(z) < 1000.0f || getenv("OPENRAC_TRACE_PLAYER_VELOCITY") == nullptr) return;
+    static u32 samples = 0, last_player = 0;
+    if (self != last_player) {
+        last_player = self;
+        samples = 0;
+    }
+    if (samples++ < 80u)
+        std::fprintf(stderr, "[native player velocity] self=%#x z=%g caller=%#x impulse=%d\n",
+                     self, z, caller, impulse);
+}
+extern "C" __attribute__((no_instrument_function)) void sly1_native_trace_player_request(
+    u32 self, int kind, u32 caller, int state) {
+    if (getenv("OPENRAC_TRACE_PLAYER_REQUEST") == nullptr) return;
+    static u32 samples = 0;
+    if (samples++ < 80u)
+        std::fprintf(stderr, "[native player request] self=%#x kind=%d caller=%#x state=%d\n",
+                     self, kind, caller, state);
+}
+extern "C" unsigned int sly1_native_player_control_ready() {
+    return __atomic_load_n(&native_control_ready, __ATOMIC_RELAXED);
+}
+extern "C" __attribute__((no_instrument_function)) void sly1_native_trace_player_ground_result(
+    u32 self, int state, int ground) {
+    if (self != native_probe_player || self == 0 || ground == 0 ||
+        getenv("OPENRAC_TRACE_TURN_HEADING") == nullptr) return;
+    static u32 samples = 0;
+    if (samples++ < 200u)
+        std::fprintf(stderr, "[native player grounded] self=%#x state=%d ground=%d stick_x=%#010x\n",
+                     self, state, ground, native_probe_stick);
+}
+extern "C" __attribute__((no_instrument_function)) void sly1_native_trace_height(
+    u32 self, float height, float best) {
+    if (self != native_probe_player || self == 0 ||
+        getenv("OPENRAC_TRACE_PLAYER_PROBE") == nullptr) return;
+    static u32 samples = 0;
+    if (samples++ < 80u)
+        std::fprintf(stderr, "[native ground height] height=%g best=%g accepted=%u\n",
+                     (double)height, (double)best, height < best);
+}
+extern "C" __attribute__((no_instrument_function)) void sly1_native_trace_created(
+    u32 self, u32 contact, int probe) {
+    if (self != native_probe_player || self == 0 || contact == 0 ||
+        getenv("OPENRAC_TRACE_PLAYER_PROBE") == nullptr) return;
+    const u32 normal_bits = *reinterpret_cast<const volatile u32*>(contact + 0x88u);
+    float normal;
+    __builtin_memcpy(&normal, &normal_bits, sizeof(normal));
+    if (normal < 0.7f) return;
+    static u32 samples = 0;
+    if (samples++ < 80u)
+        std::fprintf(stderr,
+            "[native probe created] contact=%#x body0=%#x body1=%#x kind=%u "
+            "feature=%#x probe=%#x normal=%g\n", contact,
+            *reinterpret_cast<const volatile u32*>(contact),
+            *reinterpret_cast<const volatile u32*>(contact + 0x40u),
+            *reinterpret_cast<const volatile u32*>(contact + 0x9Cu),
+            *reinterpret_cast<const volatile u32*>(contact + 0xA0u),
+            (u32)probe, (double)normal);
+}
+extern "C" __attribute__((no_instrument_function)) void sly1_native_trace_ground(
+    u32 self, u32 contact, int side, int result, int probe) {
+    if (self != native_probe_player || self == 0 ||
+        getenv("OPENRAC_TRACE_PLAYER_PROBE") == nullptr) return;
+    static u32 samples = 0;
+    if (samples++ < 200u) {
+        const u32 kind = *reinterpret_cast<const volatile u32*>(contact + 0x9Cu);
+        const u32 feature = *reinterpret_cast<const volatile u32*>(
+            contact + (side ? 0xA4u : 0xA0u));
+        const u32 normal_bits = *reinterpret_cast<const volatile u32*>(contact + 0x88u);
+        float normal;
+        __builtin_memcpy(&normal, &normal_bits, sizeof(normal));
+        std::fprintf(stderr,
+            "[native player ground] side=%d kind=%u normal=%g feature=%#x probe=%#x result=%d\n",
+            side, kind, (double)(side ? -normal : normal), feature, (u32)probe, result);
+    }
+}
 extern "C" __attribute__((no_instrument_function)) void
 sly1_native_trace_control_player(u32 self, u32 pad, u32 dt_bits,
                                  u32 real_pad, u32 blank_pad, u32 pad_routing,
                                  u32 caller) {
+    if (self == 0 || self != D_00262E10) return;
+    __atomic_add_fetch(&native_control_updates, 1u, __ATOMIC_RELAXED);
+    if (getenv("OPENRAC_TRACE_PLAYER_STEP") != nullptr) {
+        static u32 samples = 0, last_player = 0;
+        if (self != last_player) {
+            last_player = self;
+            samples = 0;
+        }
+        if (samples++ < 12u) {
+            const u32 desc = *(volatile u32*)self;
+            const u32 step = desc ? *(volatile u32*)(desc + 0x80u) : 0;
+            std::fprintf(stderr, "[native player step] self=%#x desc=%#x step=%#x "
+                         "gravity=%g acceleration=%g mass=%g position_attachment=%#x\n", self, desc, step,
+                         *(volatile float*)(self + 0x358u), *(volatile float*)(self + 0x178u),
+                         *(volatile float*)(self + 0x368u), *(volatile u32*)(self + 0x1ECu));
+        }
+    }
+    if (getenv("OPENRAC_TRACE_PAD_SELECTION") != nullptr) {
+        static u32 last_flags = ~0u;
+        const u32 flags = *(volatile u32*)D_00262C6C;
+        if (flags != last_flags) {
+            last_flags = flags;
+            std::fprintf(stderr, "[native pad selection] flags=%#x routing=%#x clock=%g\n",
+                         flags, pad_routing, *(volatile float*)(D_00261858 + 4));
+        }
+    }
     if (getenv("OPENRAC_TRACE_TURN_HEADING") == nullptr) return;
     u32 player_state = 0xFFFFFFFFu;
     u32 player_substate = 0xFFFFFFFFu;
     u32 player_entry_queue = 0;
+    u32 position_x = 0, position_y = 0, position_z = 0;
+    u32 ground_contact = 0, velocity_x = 0, velocity_y = 0, velocity_z = 0;
+    u32 common_x = 0, common_y = 0, common_z = 0;
+    u32 followed_mesh = 0, contact_row = 0, contact_kind = 0xFFFFFFFFu;
+    u32 contact_normal_z = 0;
+    u32 probe_vertex = 0, contact_feature = 0, contact_side = 0;
+    u32 contact_count = 0, upward_count = 0, probe_count = 0;
+    u32 state_animation = 0, animation = 0, animation_time = 0, animation_speed = 0;
+    u32 animation_length = 0, animation_end_mode = 0;
     u32 queued_activation = 0;
     u32 queued_activation_first = 0;
     u32 queued_activation_second = 0;
     if (self >= 0x00010000u && self < 0x02000000u) {
+        position_x = *reinterpret_cast<const volatile u32*>(self + 0x140u);
+        position_y = *reinterpret_cast<const volatile u32*>(self + 0x144u);
+        position_z = *reinterpret_cast<const volatile u32*>(self + 0x148u);
+        ground_contact = *reinterpret_cast<const volatile u32*>(self + 0x690u);
+        velocity_x = *reinterpret_cast<const volatile u32*>(self + 0x150u);
+        velocity_y = *reinterpret_cast<const volatile u32*>(self + 0x154u);
+        velocity_z = *reinterpret_cast<const volatile u32*>(self + 0x158u);
+        common_x = *reinterpret_cast<const volatile u32*>(self + 0x100u);
+        common_y = *reinterpret_cast<const volatile u32*>(self + 0x104u);
+        common_z = *reinterpret_cast<const volatile u32*>(self + 0x108u);
+        followed_mesh = *reinterpret_cast<const volatile u32*>(self + 0x6DCu);
+        probe_vertex = *reinterpret_cast<const volatile u32*>(self + 0x6D4u);
+        const u32 table = *reinterpret_cast<const volatile u32*>(self + 0x480u);
+        if (table >= 0x10000u && table <= 0x01FFFFF0u) {
+            contact_row = *reinterpret_cast<const volatile u32*>(table);
+            u32 row = contact_row;
+            for (u32 r = 0; r < 32u && row >= 0x10000u && row <= 0x01FFFFF0u; ++r) {
+                u32 contact = *reinterpret_cast<const volatile u32*>(row);
+                for (u32 n = 0; n < 64u && contact >= 0x10000u &&
+                     contact <= 0x01FFFF20u; ++n) {
+                    ++contact_count;
+                    const bool second = *reinterpret_cast<const volatile u32*>(contact) != self;
+                    const u32 normal_bits =
+                        *reinterpret_cast<const volatile u32*>(contact + 0x88u);
+                    float normal;
+                    __builtin_memcpy(&normal, &normal_bits, sizeof(normal));
+                    if ((second ? -normal : normal) >= 0.7f) {
+                        ++upward_count;
+                        if (*reinterpret_cast<const volatile u32*>(
+                                contact + (second ? 0xA4u : 0xA0u)) == probe_vertex)
+                            ++probe_count;
+                    }
+                    contact = *reinterpret_cast<const volatile u32*>(contact + 0xD0u);
+                }
+                row = *reinterpret_cast<const volatile u32*>(row + 4u);
+            }
+            if (contact_row >= 0x10000u && contact_row <= 0x01FFFFF0u) {
+                const u32 contact = *reinterpret_cast<const volatile u32*>(contact_row);
+                if (contact >= 0x10000u && contact <= 0x01FFFF20u) {
+                    contact_kind = *reinterpret_cast<const volatile u32*>(contact + 0x9Cu);
+                    contact_normal_z = *reinterpret_cast<const volatile u32*>(contact + 0x88u);
+                    contact_side = *reinterpret_cast<const volatile u32*>(contact) != self;
+                    contact_feature = *reinterpret_cast<const volatile u32*>(
+                        contact + (contact_side ? 0xA4u : 0xA0u));
+                }
+            }
+        }
         player_state = *reinterpret_cast<const volatile u32*>(self + 0x2220u);
+        native_probe_player = self;
         player_substate = *reinterpret_cast<const volatile u32*>(self + 0x2228u);
+        state_animation = *reinterpret_cast<const volatile u32*>(self + 0x2230u);
+        if (state_animation >= 0x10000u && state_animation <= 0x01FFFF00u) {
+            animation = *reinterpret_cast<const volatile u32*>(state_animation + 8u);
+            animation_time = *reinterpret_cast<const volatile u32*>(state_animation + 0x14u);
+            animation_speed = *reinterpret_cast<const volatile u32*>(state_animation + 0x18u);
+            if (animation >= 0x10000u && animation <= 0x01FFFF00u) {
+                animation_length = *reinterpret_cast<const volatile u32*>(animation + 0x34u);
+                animation_end_mode = *reinterpret_cast<const volatile u32*>(animation + 0x44u);
+            }
+        }
         player_entry_queue = *reinterpret_cast<const volatile u32*>(self + 0x2740u);
         queued_activation = *reinterpret_cast<const volatile u32*>(self + 0x2BE0u);
         queued_activation_first = *reinterpret_cast<const volatile u32*>(self + 0x2BE4u);
@@ -5211,6 +5531,11 @@ sly1_native_trace_control_player(u32 self, u32 pad, u32 dt_bits,
         stick_y = *reinterpret_cast<const volatile u32*>(pad + 0x44u);
         magnitude = *reinterpret_cast<const volatile u32*>(pad + 0x48u);
     }
+    if (self == native_probe_player) native_probe_stick = stick_x;
+    __atomic_store_n(&native_control_ready,
+        (player_state == 0u || player_state == 1u || player_state == 5u) &&
+        pad_routing == 7u && pad == real_pad &&
+        player_entry_queue == 0u ? 1u : 0u, __ATOMIC_RELAXED);
     static volatile u32 notices = 0;
     static volatile u32 last_state = 0xFFFFFFFFu;
     static volatile u32 last_substate = 0xFFFFFFFFu;
@@ -5220,12 +5545,57 @@ sly1_native_trace_control_player(u32 self, u32 pad, u32 dt_bits,
     static volatile u32 last_second = 0xFFFFFFFFu;
     static volatile u32 last_pad = 0xFFFFFFFFu;
     static volatile u32 last_caller = 0xFFFFFFFFu;
+    static volatile u32 last_stick_x = 0xFFFFFFFFu;
+    static volatile u32 last_ground_contact = 0xFFFFFFFFu;
+    static u32 last_active_player = 0;
+    if (self != last_active_player) {
+        last_active_player = self;
+        notices = 0;
+        last_state = 0xFFFFFFFFu;
+    }
     const u32 count = __atomic_fetch_add(&notices, 1u, __ATOMIC_RELAXED);
-    if (count < 12u || player_state != last_state || player_substate != last_substate ||
+    if (player_state == 12u && player_substate == 0x22u &&
+        getenv("OPENRAC_TRACE_ENTRY_QUEUE") != nullptr) {
+        extern u8 D_002701F8[]; // typed caption box
+        const u32 child = *reinterpret_cast<const volatile u32*>(D_002701F8 + 0x324u);
+        if (child >= 0x10000u && child <= 0x02000000u - 0x330u) {
+            const auto* seq = reinterpret_cast<const volatile u32*>(child);
+            const u32 step = seq[0x2e4 / 4], waits = seq[0x2e8 / 4];
+            static u32 last_child = 0, last_step = ~0u, last_waits = ~0u;
+            if (child != last_child || step != last_step || waits != last_waits || count % 120u == 0) {
+                std::fprintf(stderr, "[native caption] sequence=%#x state=%u step=%d/%u "
+                             "waits=%#x key=%u animation=%#x skip_blocked=%u\n",
+                             child, seq[0x2d4 / 4], static_cast<int>(step), seq[0x2dc / 4],
+                             waits, seq[0x2ec / 4], seq[0x2f8 / 4], seq[0x32c / 4]);
+                last_child = child;
+                last_step = step;
+                last_waits = waits;
+            }
+        }
+    }
+    if (getenv("OPENRAC_TRACE_ENTRY_QUEUE") != nullptr &&
+        player_entry_queue >= 0x10000u && player_entry_queue <= 0x01ffff94u) {
+        const auto* queue = reinterpret_cast<const volatile u32*>(player_entry_queue);
+        const u32 entries = queue[0x34 / 4], buffer = queue[0x38 / 4], index = queue[0x40 / 4];
+        static u32 previous_queue = 0, previous_index = ~0u;
+        if ((player_entry_queue != previous_queue || index != previous_index || count % 120u == 0) &&
+            index < entries && entries <= 128u && buffer >= 0x10000u && buffer <= 0x02000000u - 20u * entries) {
+            const auto* entry = reinterpret_cast<const volatile u32*>(buffer + 20u * index);
+            std::fprintf(stderr, "[native entry queue] player=%#x queue=%#x index=%u/%u "
+                         "kind=%u id=%#x state=%u pending=%#x\n", self, player_entry_queue,
+                         index, entries, entry[0], entry[1], entry[2], queue[0x48 / 4]);
+            previous_queue = player_entry_queue;
+            previous_index = index;
+        }
+    }
+    if (count < 60u || player_state != last_state || player_substate != last_substate ||
         player_entry_queue != last_entry_queue ||
         queued_activation != last_queue || queued_activation_first != last_first ||
         queued_activation_second != last_second || pad != last_pad ||
-        caller != last_caller || stick_x != 0u) {
+        caller != last_caller || stick_x != last_stick_x || stick_x != 0u ||
+        ground_contact != last_ground_contact ||
+        ((player_state == 0u || player_state == 1u || player_state == 2u ||
+          player_state == 4u || player_state == 5u) && count % 10u == 0u)) {
         last_state = player_state;
         last_substate = player_substate;
         last_entry_queue = player_entry_queue;
@@ -5234,15 +5604,38 @@ sly1_native_trace_control_player(u32 self, u32 pad, u32 dt_bits,
         last_second = queued_activation_second;
         last_pad = pad;
         last_caller = caller;
+        last_stick_x = stick_x;
+        last_ground_contact = ground_contact;
         std::fprintf(stderr,
             "[native control state] self=%#010x caller=%#010x state=%u substate=%u pad=%#010x "
             "real_pad=%#010x blank_pad=%#010x routing=%#x entry_queue=%#010x "
             "stick_x=%#010x stick_y=%#010x magnitude=%#010x "
-            "queued=%#010x,%#010x,%#010x dt=%#010x\n",
+            "queued=%#010x,%#010x,%#010x dt=%#010x position=%#010x,%#010x,%#010x "
+            "ground=%u velocity_z=%#010x followed_mesh=%#010x contact_row=%#010x "
+            "contact_kind=%#010x contact_normal_z=%#010x probe_vertex=%#010x "
+            "contact_feature=%#010x contact_side=%u contacts=%u upward=%u probe=%u "
+            "state_animation=%#010x animation=%#010x anim_time=%#010x anim_speed=%#010x "
+            "anim_length=%#010x anim_end=%u velocity=%#010x,%#010x,%#010x "
+            "common_pos=%#010x,%#010x,%#010x\n",
             self, caller, player_state, player_substate, pad, real_pad, blank_pad,
             pad_routing, player_entry_queue, stick_x, stick_y, magnitude, queued_activation,
-            queued_activation_first, queued_activation_second, dt_bits);
+            queued_activation_first, queued_activation_second, dt_bits,
+            position_x, position_y, position_z, ground_contact, velocity_z,
+            followed_mesh, contact_row, contact_kind, contact_normal_z,
+            probe_vertex, contact_feature, contact_side, contact_count, upward_count, probe_count,
+            state_animation, animation, animation_time, animation_speed, animation_length,
+            animation_end_mode, velocity_x, velocity_y, velocity_z, common_x, common_y, common_z);
     }
+}
+
+extern "C" __attribute__((no_instrument_function)) void sly1_native_trace_probe(
+    u32 self, u32 object, int hits, float time, int kind, float normal_z) {
+    if (self != native_probe_player || self == 0 ||
+        getenv("OPENRAC_TRACE_PLAYER_PROBE") == nullptr) return;
+    static u32 samples = 0;
+    if (samples++ < 200u)
+        std::fprintf(stderr, "[native player probe] self=%#x object=%#x hits=%d time=%g kind=%d normal_z=%g\n",
+                     self, object, hits, (double)time, kind, (double)normal_z);
 }
 
 // Opt-in trace of ReadTurningColliderStickHeading pointers.

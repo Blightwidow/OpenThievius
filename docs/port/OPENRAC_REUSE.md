@@ -1,12 +1,11 @@
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 # What we can reuse from OpenRAC
 
-> **Status note (2026-11-22):** This page records architecture decisions and
-> dated implementation history, not a live progress log. The current build
-> reaches Paris gameplay state and displays incomplete, distorted level
-> geometry through native OpenGL. It is not playable. See the
-> [playable TODO](PLAYABLE_TODO.md) and [graphics handoff](SLY_GRAPHICS_HANDOFF.md)
-> for current evidence. The PlayStation VU renderer is not the target.
+> Architecture and reuse decisions on this page include dated investigations.
+> Consult the [native implementation plan](NATIVE_PC_PLAN.md) for active
+> build status and acceptance criteria.
+
+
 
 OpenRAC is a useful precedent for the port architecture and workflow. It is
 not a Sly renderer or a source of Sly game research. The approved `sly1-nx`
@@ -89,7 +88,7 @@ launcher. `func_00152810` initializes the expected channel addresses, and
 `func_00202A80` routes GIF channel 2 to the DMA-chain parser while VIF1 uses
 its own translator. The experimental runtime accepts submitted chains and
 decodes two menu draws per frame. See
-[`SLY_GRAPHICS_HANDOFF.md`](SLY_GRAPHICS_HANDOFF.md) for measured texture,
+[`SLY_GRAPHICS_HANDOFF.md`](history/SLY_GRAPHICS_HANDOFF.md) for measured texture,
 geometry, and visual results.
 OpenRAC's world renderers remain R&C-specific and cannot draw Sly levels as-is.
 The host32 renderer uses OpenRAC's HUD `DirectRenderer` for 2D GIF packets.
@@ -233,7 +232,7 @@ Near-term sequence:
    verifying a full level can be controlled and completed without emulation.
 
 This is a direction correction, not a claim that the current launcher is
-playable. Current implementation status is tracked in [`ROADMAP.md`](ROADMAP.md).
+playable. Current implementation status is tracked in [native implementation plan](NATIVE_PC_PLAN.md).
 
 ## OpenRAC references
 
