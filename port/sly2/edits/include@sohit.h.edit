@@ -6,3 +6,8 @@ Host edits of include/sohit.h (sly2-decomp, GPL-3.0-or-later).
 =======
     /* 0x194 */ __INTPTR_TYPE__ hAsega;     /* SoHit_SetAnimEntry, SoHit_FAnimDone: the playing animation's handle */
 >>>>>>> new
+<<<<<<< old
+    virtual void Slot82(int arg);       /* 82: RefCallSlot290 (the Splice binding of classes 71 to 76) passes one word (Splice type 0x2030) */
+=======
+    virtual void Slot82(sptr arg);       /* 82: RefCallSlot290 (the Splice binding of classes 71 to 76) passes one word (Splice type 0x2030) */
+>>>>>>> new

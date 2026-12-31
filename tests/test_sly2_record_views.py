@@ -74,6 +74,13 @@ class RecordViews(unittest.TestCase):
                 printf("%d %d", result->m_tagk == TAGK_S32, result->m_tag.m_n);
             }"""), ["1", "5"])
 
+    def test_a_queued_touch_keeps_the_whole_address_of_what_was_touched(self):
+        self.assertEqual(self.run_unit("rodata/new_17dd70_2a5630.cpp", """
+            template <typename Argument> int width(void (*)(SOHIT *, Argument)) { return sizeof(Argument) == sizeof(void *); }
+            template <typename Argument> int width(void (SOHIT::*)(Argument)) { return sizeof(Argument) == sizeof(void *); }
+            int main() { printf("%d %d", width(CallSohitSlot82), width(&SOHIT::Slot82)); }
+        """), ["1", "1"])
+
     def test_the_camera_policy_finds_whether_the_scene_asks_for_a_reset(self):
         self.check(["sly2.h", "cplcy.h", "seqnode.h"],
                    "__builtin_offsetof(SEQNODE, field_0x90) - __builtin_offsetof(SEQNODE, apvCamPose) == __builtin_offsetof(CPSOURCE, field_0xC)")

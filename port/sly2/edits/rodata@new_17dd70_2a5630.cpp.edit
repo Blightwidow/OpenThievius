@@ -1,0 +1,9 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of rodata/new_17dd70_2a5630.cpp (sly2-decomp, GPL-3.0-or-later).
+SoHit_QueueTouch queues the call with the object that was touched, so the argument is an address.
+
+<<<<<<< old
+static void CallSohitSlot82(SOHIT *psohit, int arg) { psohit->Slot82(arg); }
+=======
+static void CallSohitSlot82(SOHIT *psohit, sptr arg) { psohit->Slot82(arg); }
+>>>>>>> new
