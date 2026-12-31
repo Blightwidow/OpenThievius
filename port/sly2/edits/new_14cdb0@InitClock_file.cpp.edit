@@ -1,0 +1,25 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of new_14cdb0/InitClock_file.cpp (sly2-decomp, GPL-3.0-or-later).
+
+The length of a frame: host/include/sly2_host_frame_clock.h. main.cpp sets the shortest one for --fps above 60.
+
+<<<<<<< old
+void MarkClockTick__FP5CLOCK(CLOCK *clock, int realOnly)
+=======
+#include "sly2_host_frame_clock.h"
+
+extern "C" { float g_sly2_shortest_frame = FRAME_SECONDS; }
+static float s_secondsAhead;
+
+void MarkClockTick__FP5CLOCK(CLOCK *clock, int realOnly)
+>>>>>>> new
+<<<<<<< old
+    if (seconds < FRAME_SECONDS)
+        dt = FRAME_SECONDS;
+    else if (longestFrame < seconds)
+        dt = longestFrame;
+    else
+        dt = seconds;
+=======
+    dt = sly2_host_frame_seconds(seconds, g_sly2_shortest_frame, longestFrame, &s_secondsAhead);
+>>>>>>> new

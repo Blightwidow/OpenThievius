@@ -105,7 +105,7 @@ HOST_ASSERTION_MACROS = (
 LAYOUT_ASSERTION_TYPEDEF = re.compile(r"^[ \t]*typedef[ \t]+char[ \t]+check_\w+\[.*\];[ \t]*$", re.MULTILINE)
 HOST_HELPERS = Path(__file__).resolve().parents[1] / "sly2" / "host" / "include"
 HOST_HELPER_FILES = ("ps2inline.h", "vu0inline.h", "sly2_host_float.h", "sly2_host_varargs.h", "sly2_host_mmio.h", "sly2_host_dma.h", "sly2_host_ee.h",
-                     "sly2_host_diranim.h")
+                     "sly2_host_diranim.h", "sly2_host_frame_clock.h")
 INCLUDE_ASM_HEADER = "include/include_asm.h"
 # headers the port replaces whole: the decompilation's inline assembly, its INCLUDE_ASM marker and its VU0 microprogram helpers
 REPLACED_HEADERS = (INCLUDE_ASM_HEADER, "include/microprograms.h")
@@ -1797,11 +1797,6 @@ add_typed_edits({
         (r"g_dfieldHalfOffset = GsCurrentField\(\) == 0;", "g_dfieldHalfOffset = 0;", 2),
         (r"g_2dedb8 = field;\n    g_dfieldHalfOffset = field == 0;", "g_2dedb8 = 0;\n    g_dfieldHalfOffset = 0;", 1),
         (r"if \(field != \(s32\)\(\(GS_PRIVILEGED_REGISTERS->csr >> GS_CSR_FIELD_SHIFT\) & 1\)\)", "if (false)", 1),
-    ],
-    # the clock never counts less than a sixtieth of a second for a frame: with more frames a second (main.cpp's --fps) the game would run too fast
-    "new_14cdb0/InitClock_file.cpp": [
-        (r"void MarkClockTick__FP5CLOCK\(CLOCK \*clock, int realOnly\)\n", r'extern "C" { float g_sly2_shortest_frame = FRAME_SECONDS; }\n\g<0>', 1),
-        (r"if \(seconds < FRAME_SECONDS\)\n        dt = FRAME_SECONDS;", "if (seconds < g_sly2_shortest_frame)\n        dt = g_sly2_shortest_frame;", 1),
     ],
     "frm-splice-frame/frm_splice_frame_160f98.cpp": [(r"int vTop = \(g_2dedb8 & 1\) \? 0 : 0x10;", "int vTop = 8;", 1)],
 })

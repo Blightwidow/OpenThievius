@@ -1,4 +1,4 @@
-# The first Paris level (row 2) from its opening scene to its first job, about 60 s: the briefing on the roof (cross turns its pages), then the
+# The first Paris level (row 2) from its opening scene to its first job, about 75 s: the briefing on the roof (cross turns its pages), then the
 # player is put at the job's beacon, which ends task 1756 and opens 1762, hears that briefing and jumps about.
 50 2 square
 65 2 square
@@ -7,15 +7,34 @@
 120 2 square
 200 30 level 2
 925 2 cross
-950 2 cross
-975 2 cross
 1000 2 cross
-1025 2 cross
-1050 2 cross
 1075 2 cross
-1100 2 cross
-1125 2 cross
-1150 1500 await 1756
+1150 2 cross
+1225 2 cross
+1300 2 cross
+1375 2 cross
+1450 2 cross
+1525 2 cross
+1600 2 cross
+1675 2 cross
+1750 2 cross
+1825 2 cross
+1900 2 cross
+1975 2 cross
+2050 2 cross
+2125 2 cross
+2200 2 cross
+2275 2 cross
+2350 2 cross
+2425 2 cross
+2500 2 cross
+2575 2 cross
+2650 2 cross
+2725 2 cross
+2800 2 cross
+2875 2 cross
+2950 2 cross
+3000 1500 await 1756
 then 650 stick 128 128
 then 30 place -8142 2603 1500
 then 3 cross
