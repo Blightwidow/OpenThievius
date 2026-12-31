@@ -9,6 +9,13 @@
 #include <map>
 #include <mutex>
 
+// glibc declares _Exit so, and a definition has to agree
+#if defined(__GLIBC__)
+#define SLY2_HOST_THROWS_NOTHING noexcept
+#else
+#define SLY2_HOST_THROWS_NOTHING
+#endif
+
 namespace {
 
 constexpr unsigned kOsdRevisionShift = 13;
@@ -119,7 +126,7 @@ Sly2HostGsCrt sly2_host_gs_crt(void) {
     return g_gs_crt;
 }
 
-void _Exit(int status) { std::exit(status); }
+void _Exit(int status) SLY2_HOST_THROWS_NOTHING { std::exit(status); }
 void _InitTLB(void) {}
 void RFU116_SetSyscall(int, int) {}
 void RFU116_SetSyscall_2(int, int) {}

@@ -12,6 +12,7 @@ HOST = ROOT / "port" / "sly2" / "host"
 
 PROGRAM = r"""
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "player_input.h"
 

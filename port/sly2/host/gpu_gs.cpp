@@ -14,6 +14,7 @@
 #include <map>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
 
 #include "renderer/gl.h"
 #include "renderer/texture_pack.h"

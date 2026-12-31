@@ -20,6 +20,8 @@ PROGRAM = r"""
 #define VA_ARG(arguments, type) (*(type *)((arguments += 8) - 8))
 
 // a source file that declares its own va_list, as text/WriteTft_file.cpp does
+// (under another name here: Linux's stdio.h has already declared the C library's)
+#define va_list game_va_list
 typedef char *va_list;
 
 extern "C" void Format(const char *format, ...) {

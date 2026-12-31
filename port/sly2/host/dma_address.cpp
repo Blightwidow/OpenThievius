@@ -13,6 +13,9 @@
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
 extern "C" const struct mach_header_64 _mh_execute_header;
+#elif defined(__linux__)
+// the linker's names for the first and last byte of the program's data
+extern "C" char __data_start, _end;
 #endif
 
 #include "mmio.h"
@@ -74,7 +77,6 @@ void RegisterImageLocked() {
     const uint8_t* data = getsegmentdata(&_mh_execute_header, "__DATA", &size);
     if (data != nullptr) RegisterLocked(reinterpret_cast<uintptr_t>(data), size);
 #elif defined(__linux__)
-    extern char __data_start, _end;
     RegisterLocked(reinterpret_cast<uintptr_t>(&__data_start), static_cast<size_t>(&_end - &__data_start));
 #endif
 }
