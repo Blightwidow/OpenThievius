@@ -168,6 +168,21 @@ int main(int, char **argv) {
                                    0, 0, 0, 0, kOne, 0, kSize, 0, kOne << 32, 0, kSize << 32, 0, kOne | kOne << 32, 0, kSize | kSize << 32, 0};
         gs.gif(packet, sizeof(packet)), gs.gif(packet, sizeof(packet));  // the second one follows a tag that left a Q of 0
         Show(0, 0), Show(6, 0), Show(1, 6);
+    } else if (!strcmp(scenario, "check")) {
+        // an 8x8 texture of 32-bit colours, or one of 16 colours with its palette, and what may be wrong with them
+        const char *fault = argv[2];
+        const auto is = [&](const char *name) { return !strcmp(fault, name); };
+        const bool indexed = is("indexed") || is("late palette") || is("unused colour") || is("short palette");
+        const std::vector<uint32_t> texels(64, is("short palette") ? 0xFFFFFFFF : 0x11111111);
+        Frame();
+        if (!is("no transfer")) Upload(kTexture, indexed ? 0x14 : 0, 8, 8, std::vector<uint32_t>(texels.begin(), texels.begin() + (indexed ? 8 : is("short") ? 32 : 64)));
+        if (is("overwritten")) Upload(kTexture - 32, 0, 64, 40, std::vector<uint32_t>(64 * 40, 7));
+        if (indexed && !is("late palette")) Upload(kTexture + 32, 0, 8, 2, std::vector<uint32_t>(is("indexed") ? 16 : 12, 0x80402010));
+        const uint64_t palette = indexed ? 0x14ull << 20 | uint64_t(kTexture + 32) << 37 | 1ull << 61 : 0;
+        gs.write_register(TEX0, uint64_t(kTexture) | 1ull << 14 | 3ull << 26 | 3ull << 30 | 1ull << 34 | 1ull << 35 | palette);
+        if (is("late palette")) Upload(kTexture + 32, 0, 8, 2, std::vector<uint32_t>(16, 0x80402010));
+        TexturedSprite(8);
+        gs.draw_queued();
     }
 }
 """
@@ -182,13 +197,42 @@ class SoftwareGsTest(unittest.TestCase):
         source.write_text(PROGRAM)
         cls.program = Path(cls.directory.name) / "program"
         done = subprocess.run(["clang++", "-std=c++20", "-O1", "-w", "-I", str(HOST), "-I", str(ROOT / "port"), "-I", str(ROOT / "port" / "common"), str(source),
-                               str(HOST / "software_gs.cpp"), str(ROOT / "port" / "common" / "parallel.cpp"), "-o", str(cls.program)],
+                               str(HOST / "software_gs.cpp"), str(HOST / "texture_check.cpp"), str(ROOT / "port" / "common" / "parallel.cpp"), "-o", str(cls.program)],
                               capture_output=True, text=True)
         assert done.returncode == 0, done.stderr
 
     @classmethod
     def tearDownClass(cls):
         cls.directory.cleanup()
+
+    def faults(self, scenario):
+        finished = subprocess.run([str(self.program), "check", scenario], capture_output=True, text=True, timeout=60, env={"SLY2_TRACE_TEXTURES": "1"})
+        self.assertEqual(finished.returncode, 0, finished.stderr)
+        return [line.split("; ")[0] for line in finished.stderr.splitlines() if line.startswith("texture: ")]
+
+    def test_the_check_says_nothing_of_a_texture_in_its_place(self):
+        self.assertEqual(self.faults("right"), [])
+
+    def test_the_check_says_nothing_of_a_palette_in_its_place(self):
+        self.assertEqual(self.faults("indexed"), [])
+
+    def test_the_check_says_nothing_of_a_missing_colour_no_texel_has(self):
+        self.assertEqual(self.faults("unused colour"), [])
+
+    def test_the_check_tells_a_missing_colour_that_a_texel_has(self):
+        self.assertEqual(self.faults("short palette"), ["texture: 8x8 at block 0x1000, format 0x14: its palette at block 0x1020 was written by nothing"])
+
+    def test_the_check_tells_a_palette_loaded_before_its_transfer(self):
+        self.assertEqual(self.faults("late palette"), ["texture: 8x8 at block 0x1000, format 0x14: its palette at block 0x1020 was written by nothing"])
+
+    def test_the_check_tells_a_texture_that_was_never_transferred(self):
+        self.assertEqual(self.faults("no transfer"), ["texture: 8x8 at block 0x1000, format 0, level 0: written by nothing"])
+
+    def test_the_check_tells_a_texture_that_was_overwritten(self):
+        self.assertEqual(self.faults("overwritten"), ["texture: 8x8 at block 0x1000, format 0, level 0: written by a transfer to block 0xfe0, format 0, 64x40"])
+
+    def test_the_check_tells_a_transfer_cut_short(self):
+        self.assertEqual(self.faults("short"), ["texture: 8x8 at block 0x1000, format 0, level 0: written by nothing"])
 
     def output(self, scenario):
         finished = subprocess.run([str(self.program), scenario], capture_output=True, text=True, timeout=60)

@@ -2,10 +2,12 @@
 // A software Graphics Synthesizer: see software_gs.h.
 
 #include "software_gs.h"
+#include "texture_check.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "common/parallel.h"
@@ -191,6 +193,7 @@ std::uint32_t gs_pixel_index(std::uint8_t psm, std::uint32_t block, std::uint32_
 SoftwareGs::SoftwareGs() : memory_(new std::uint8_t[kGsMemoryBytes]()) {
     primitives_queue_.reserve(kLongestQueue);
     prmode_ = 0;
+    if (std::getenv("SLY2_TRACE_TEXTURES") != nullptr) check_ = std::make_shared<TextureCheck>();
 }
 
 std::uint32_t SoftwareGs::get(std::uint8_t psm, std::uint32_t block, std::uint32_t buffer_width, int x, int y) const {
@@ -445,11 +448,13 @@ void SoftwareGs::write_register(std::uint8_t address, std::uint64_t value) {
 // ---- transfers
 
 void SoftwareGs::begin_transfer(std::uint32_t direction) {
+    if (check_ != nullptr) check_->transfer_ended(upload_pixels_);
     upload_.clear();
     upload_bytes_ = upload_pixels_ = 0;
     if (direction == 0) {
         const std::uint8_t psm = static_cast<std::uint8_t>(field(bitbltbuf_, 56, 6));
         upload_bytes_ = (std::size_t{field(trxreg_, 0, 12)} * field(trxreg_, 32, 12) * raster_bits(psm) + 7) / 8;
+        if (check_ != nullptr) check_->transfer(field(bitbltbuf_, 32, 14), field(bitbltbuf_, 48, 6), psm, field(trxreg_, 0, 12), field(trxreg_, 32, 12));
     } else if (direction == 2) {
         move_local();
     } else if (direction == 1) {
@@ -479,7 +484,9 @@ void SoftwareGs::write_upload() {
         std::uint32_t value = 0;
         if (bits == 4) value = (position & 1) != 0 ? *from >> 4 : *from & 15;
         else std::memcpy(&value, from, bits / 8);
-        put(psm, block, buffer_width, static_cast<int>((left + upload_pixels_ % width) & 2047), static_cast<int>((top + upload_pixels_ / width) & 2047), value);
+        const int x = static_cast<int>((left + upload_pixels_ % width) & 2047), y = static_cast<int>((top + upload_pixels_ / width) & 2047);
+        put(psm, block, buffer_width, x, y, value);
+        if (check_ != nullptr) check_->wrote(psm, pixel_index(layout_of(psm), block, buffer_width, x, y));
     }
 }
 
@@ -498,13 +505,16 @@ void SoftwareGs::move_local() {
     const int from_x = field(trxpos_, 0, 11), from_y = field(trxpos_, 16, 11), to_x = field(trxpos_, 32, 11), to_y = field(trxpos_, 48, 11),
               direction = field(trxpos_, 59, 2), width = field(trxreg_, 0, 12), height = field(trxreg_, 32, 12);
     if (drawer_ != nullptr) tell_written(to_psm, to_block, to_width, static_cast<std::size_t>(to_x), static_cast<std::size_t>(to_y), static_cast<std::size_t>(width), static_cast<std::size_t>(height));
+    if (check_ != nullptr) check_->transfer(to_block, to_width, to_psm, static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height));
     for (int line = 0; line < height; ++line) {
         const int y = (direction & 1) != 0 ? height - 1 - line : line;
         for (int column = 0; column < width; ++column) {
             const int x = (direction & 2) != 0 ? width - 1 - column : column;
+            if (check_ != nullptr) check_->wrote(to_psm, pixel_index(layout_of(to_psm), to_block, to_width, (to_x + x) & 2047, (to_y + y) & 2047));
             put(to_psm, to_block, to_width, (to_x + x) & 2047, (to_y + y) & 2047, get(from_psm, from_block, from_width, (from_x + x) & 2047, (from_y + y) & 2047));
         }
     }
+    if (check_ != nullptr) check_->transfer_ended(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
 }
 
 // ---- the CLUT buffer: 512 half words; a 32-bit entry keeps its high half 256 further on
@@ -545,6 +555,10 @@ void SoftwareGs::load_clut(std::uint64_t value) {
             colour = get(tex0.cpsm, tex0.cbp, 1, x, y);
         }
         const std::uint32_t place = tex0.csa * 16 + entry;
+        if (check_ != nullptr) {
+            const int x = entries == 16 ? entry & 7 : (entry & 7) | (entry >> 1 & 8), y = entries == 16 ? entry >> 3 : (entry >> 4 & 14) | (entry >> 3 & 1);
+            check_->colour_loaded(place, tex0.cpsm, tex0.cbp, pixel_index(layout_of(tex0.cpsm), tex0.cbp, 1, x, y));
+        }
         if (narrow) {
             clut_[place & 511] = static_cast<std::uint16_t>(colour);
         } else {
@@ -563,6 +577,7 @@ std::uint32_t SoftwareGs::make_palette(std::uint8_t psm, std::uint8_t clut_psm, 
     palette_dirty_ = false;
     palette_key_ = key;
     palettes_.emplace_back();
+    if (check_ != nullptr) check_->palette_made(offset * 16, wide ? 256 : 16);
     const std::uint8_t alpha_zero = static_cast<std::uint8_t>(field(texa_, 0, 8)), alpha_one = static_cast<std::uint8_t>(field(texa_, 32, 8));
     for (std::uint32_t entry = 0; entry < (wide ? 256u : 16u); ++entry) {
         const std::uint32_t place = offset * 16 + entry;
@@ -730,6 +745,7 @@ void SoftwareGs::emit(const Vertex& first, const Vertex& second, const Vertex& t
 // ---- drawing
 
 void SoftwareGs::flush() {
+    if (check_ != nullptr && !primitives_queue_.empty()) check_->draw(*this, states_, primitives_queue_);
     if (drawer_ != nullptr && !primitives_queue_.empty()) {
         drawer_->draw(*this, states_, palettes_, primitives_queue_);
         primitives_queue_.clear();
@@ -757,6 +773,7 @@ void SoftwareGs::flush() {
     if (!states_.empty()) {
         states_.clear();
         palettes_.clear();
+        if (check_ != nullptr) check_->forget_palettes();
         palette_dirty_ = true;
         state_dirty_ = true;
     }

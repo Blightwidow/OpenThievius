@@ -25,6 +25,7 @@ namespace sly2::host {
 inline constexpr std::size_t kGsMemoryBytes = 4 * 1024 * 1024;
 
 class GsDrawer;
+class TextureCheck;
 
 class SoftwareGs {
 public:
@@ -179,6 +180,7 @@ private:
     bool serial_ = false;  // the batch may read what it draws, so it has one state only
     std::atomic<std::uint64_t> primitives_{0};
     GsDrawer* drawer_ = nullptr;
+    std::shared_ptr<TextureCheck> check_;  // null unless SLY2_TRACE_TEXTURES is set
 };
 
 // The 8 KiB pages of the memory a buffer's lines are in.

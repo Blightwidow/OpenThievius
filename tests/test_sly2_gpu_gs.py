@@ -246,7 +246,7 @@ class GpuGsTest(unittest.TestCase):
         sdl = subprocess.run(["pkg-config", "--cflags", "--libs", "sdl3"], capture_output=True, text=True, check=True).stdout.split()
         port = ROOT / "port"
         subprocess.run(["clang++", "-std=c++20", "-O1", "-w", "-ffp-contract=off", "-I", str(HOST), "-I", str(port), "-I", str(port / "common"), str(build / "driver.cpp"),
-                        *(str(path) for path in (HOST / "gpu_gs.cpp", HOST / "software_gs.cpp", port / "common" / "parallel.cpp", port / "common" / "env.cpp",
+                        *(str(path) for path in (HOST / "gpu_gs.cpp", HOST / "software_gs.cpp", HOST / "texture_check.cpp", port / "common" / "parallel.cpp", port / "common" / "env.cpp",
                                                  port / "common" / "log.cpp", port / "renderer" / "texture_pack.cpp",
                                                  port / "renderer" / "gl.cpp", HOST / "texture_files.cpp")), *sdl, "-o", str(build / "driver")], check=True)
         cls.wrong = {}

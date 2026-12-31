@@ -54,7 +54,7 @@ class GsThreadTest(unittest.TestCase):
         source.write_text(PROGRAM)
         cls.program = Path(cls.directory.name) / "program"
         done = subprocess.run(["clang++", "-std=c++20", "-O1", "-w", "-I", str(HOST), "-I", str(ROOT / "port"), "-I", str(ROOT / "port" / "common"), str(source),
-                               str(HOST / "gs_thread.cpp"), str(HOST / "software_gs.cpp"), str(ROOT / "port" / "common" / "parallel.cpp"), "-o", str(cls.program)],
+                               str(HOST / "gs_thread.cpp"), str(HOST / "software_gs.cpp"), str(HOST / "texture_check.cpp"), str(ROOT / "port" / "common" / "parallel.cpp"), "-o", str(cls.program)],
                               capture_output=True, text=True)
         assert done.returncode == 0, done.stderr
 

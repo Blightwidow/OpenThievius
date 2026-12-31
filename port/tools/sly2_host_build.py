@@ -64,7 +64,7 @@ def available():
 COMPILE_HOST = ("clang++", "-std=c++20", "-w", *link_report.FLOATING_POINT, *link_report.SANITIZE)
 TABLES = ("DMACHANNEL *g_apdmachanRegisters[",)  # the DMA channels' register blocks, as staging wrote it into the SDK's data file
 HOST_MODULES = (("mmio", HOST), ("dmas_virtual", HOST), ("kernel", HOST), ("dma_address", HOST), ("vif1", HOST), ("vu1", HOST), ("trap", HOST),
-                ("gs_bridge", HOST), ("display_window", HOST), ("software_gs", HOST), ("gpu_gs", HOST), ("gs_thread", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
+                ("gs_bridge", HOST), ("display_window", HOST), ("software_gs", HOST), ("texture_check", HOST), ("gpu_gs", HOST), ("gs_thread", HOST), ("macos_app", HOST), ("gs_stream", RUNTIME))
 
 
 # The game's draw environments are not separate objects: retail's data places them inside the double buffer's record (g_dbuff,
@@ -513,7 +513,7 @@ def build_program(program_source, build, executable, units=UNITS, tables=TABLES,
     for name, path in host_modules:
         # Unoptimized, the first ones do not keep up with the frames. The others are optimized too: of a template that several files use
         # the linker keeps one copy, which can be the slowest.
-        optimize = "-O2" if name in ("vif1", "vu1", "vu1_translated", "software_gs", "gpu_gs", "gs_bridge", "gs_stream", "gs_thread", "sound_mixer") else "-O1"
+        optimize = "-O2" if name in ("vif1", "vu1", "vu1_translated", "software_gs", "texture_check", "gpu_gs", "gs_bridge", "gs_stream", "gs_thread", "sound_mixer") else "-O1"
         jobs.append([*COMPILE_HOST, optimize, "-c", *include, str(path / (name + ".cpp")), "-o", str(build / (name + ".o"))])
         names.append(name + ".o")
     for source_file in RENDERER_SOURCES:
