@@ -3,7 +3,7 @@
 
     console_capture.py build                       copy the emulator's source to the scratch folder, add our driver, build its runner
     console_capture.py run NAME --input FILE --seconds N [--from STATE] [--every FRAMES] [--state FILE]
-    console_capture.py compare NAME --log FILE [--out PICTURE] [--moments N]   both games' pictures of the same moments, side by side
+    console_capture.py compare NAME --log FILE [--out PICTURE] [--moments N] [--task TASK [--within READS]]   both games' pictures of the same moments, side by side
 
 The emulator, its BIOS and the disc are the owner's; port/sly2/scratch/reference/README.md says where they are, and nothing is written there. What
 is added to the emulator's copy is port/sly2/capture (its header explains how it works) and the few lines of ADDITIONS below. No window opens and
@@ -240,6 +240,8 @@ def write_png(path, rows):
 def compare(options, width=426, height=320, in_a_row=2):
     directory = REFERENCE / options.name
     pairs = pairs_of(moments_of((directory / "trace.log").read_text()), moments_of(options.log.read_text(errors="replace")))
+    if options.task is not None:
+        pairs = [pair for pair in pairs if pair[0] == options.task and pair[1] <= options.within]
     if not pairs:
         print("no moment that both games have a picture of")
         return 1
@@ -278,6 +280,8 @@ def main():
     comparison.add_argument("--log", type=Path, required=True, help="what the port printed")
     comparison.add_argument("--out", type=Path, help="the picture to write (NAME/compare.png)")
     comparison.add_argument("--moments", type=int, default=8)
+    comparison.add_argument("--task", type=int, help="only the moments after this task opened")
+    comparison.add_argument("--within", type=int, default=1 << 30, metavar="READS", help="with --task: and no later than this")
     capture.add_argument("--watch", metavar="WORDS", help='words of the memory to log with each picture, as in "0x3E138C+0xF04 0x2DE50C"')
     options = parser.parse_args()
     return build() if options.command == "build" else run(options) if options.command == "run" else compare(options)
