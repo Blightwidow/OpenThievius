@@ -1,0 +1,44 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/RefOpBitwiseOr.cpp (sly2-decomp, GPL-3.0-or-later).
+
+The payload of a script value is 8 bytes behind its tag here, not 4: in the list's items and in the result.
+
+<<<<<<< old
+struct LINKEDNODE {
+    u8 unknown_0x0[0xC];
+    int flags;
+    LINKEDNODE *next;
+};
+struct LINKEDSOURCE {
+    int present;
+    LINKEDNODE *first;
+};
+=======
+#include "cref.h"
+#include "timedcall.h"
+typedef CRef LINKEDSOURCE;
+>>>>>>> new
+
+<<<<<<< old
+    LINKEDNODE *node = 0;
+    if (source->present != 0) {
+        node = source->first;
+    }
+=======
+    CPair *node = 0;
+    if (source->m_tagk != 0) {
+        node = source->m_tag.m_ppair;
+    }
+>>>>>>> new
+
+<<<<<<< old
+            flags |= node->flags;
+=======
+            flags |= node->ref.m_tag.m_n;
+>>>>>>> new
+
+<<<<<<< old
+    ((int *)out)[1] = flags;
+=======
+    ((CRef *)out)->m_tag.m_n = flags;
+>>>>>>> new

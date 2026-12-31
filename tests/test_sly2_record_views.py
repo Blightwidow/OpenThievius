@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Records the game reads under two names have one layout on a host: the camera move of a scene and the sticks a turret aims with. When they
-differ, every scene ends with the camera thrown behind the player, and a turret does not tilt. Needs a sly2-decomp checkout and clang++."""
+"""Records the game reads under two names have one layout on a host: the camera move of a scene, the sticks a turret aims with and the values of
+a script. When they differ, every scene ends with the camera thrown behind the player, a turret does not tilt, and a tank driven by a script
+flies away. Needs a sly2-decomp checkout and clang++."""
 
 import os
 import shutil
@@ -38,6 +39,40 @@ class RecordViews(unittest.TestCase):
         done = subprocess.run(["clang++", "-std=c++20", "-w", "-fsyntax-only", "-I", str(self.staged / "include"), "-I", str(HOST), "-x", "c++", "-"],
                               input=program, capture_output=True, text=True)
         self.assertEqual(done.returncode, 0, done.stderr[:3000])
+
+    def run_unit(self, unit, body):
+        """What a program that includes a unit of the game prints."""
+        with tempfile.TemporaryDirectory() as directory:
+            source, program = Path(directory) / "program.cpp", Path(directory) / "program"
+            source.write_text('#include <stdio.h>\n#include "%s"\n#include "timedcall.h"\n%s' % (self.staged / "src" / unit, body))
+            done = subprocess.run(["clang++", "-std=c++20", "-w", "-Wl,-undefined,dynamic_lookup" if sys.platform == "darwin" else "-Wl,--unresolved-symbols=ignore-all",
+                                   "-I", str(self.staged / "include"), "-I", str(HOST), str(source), "-o", str(program)], capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr[:3000])
+            return subprocess.run([str(program)], capture_output=True, text=True, check=True).stdout.split()
+
+    def test_a_script_takes_the_whole_part_of_a_number(self):
+        self.assertEqual(self.run_unit("unsorted/fun_001236d8.cpp", """
+            alignas(16) char room[2][sizeof(CRef)];
+            int main() {
+                CRef *result = (CRef *)room[0], *argument = (CRef *)room[1];
+                argument->m_tagk = TAGK_F32; argument->m_tag.m_g = -3.75f;
+                func_001236D8(result, nullptr, argument);
+                printf("%d %d", result->m_tagk == TAGK_S32, result->m_tag.m_n);
+            }"""), ["1", "-3"])
+
+    def test_a_script_joins_the_flags_of_a_list(self):
+        self.assertEqual(self.run_unit("unsorted/RefOpBitwiseOr.cpp", """
+            alignas(16) char room[2][sizeof(CRef)], items[2][sizeof(CPair)];
+            int main() {
+                CRef *result = (CRef *)room[0], *argument = (CRef *)room[1];
+                CPair *first = (CPair *)items[0], *second = (CPair *)items[1];
+                first->ref.m_tagk = second->ref.m_tagk = TAGK_S32;
+                first->ref.m_tag.m_n = 4; second->ref.m_tag.m_n = 1;
+                first->next = second;
+                argument->m_tagk = TAGK_Pair; argument->m_tag.m_ppair = first;
+                RefOpBitwiseOr((char *)result, 0, (LINKEDSOURCE *)argument);
+                printf("%d %d", result->m_tagk == TAGK_S32, result->m_tag.m_n);
+            }"""), ["1", "5"])
 
     def test_the_camera_policy_finds_whether_the_scene_asks_for_a_reset(self):
         self.check(["sly2.h", "cplcy.h", "seqnode.h"],

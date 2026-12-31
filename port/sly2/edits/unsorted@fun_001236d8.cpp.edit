@@ -1,0 +1,21 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of unsorted/fun_001236d8.cpp (sly2-decomp, GPL-3.0-or-later).
+
+The script's "whole part of a number": the payload of a script value is 8 bytes behind its tag here, not 4.
+
+<<<<<<< old
+#include "m2c_macros.h"
+=======
+#include "m2c_macros.h"
+#include "cref.h"
+>>>>>>> new
+
+<<<<<<< old
+void *func_001236D8(s32 *arg0, void *arg1, f32 *arg2) {
+    *(s32 *)&arg0[1] = (s32)arg2[1];
+    arg0[0] = 0x15;
+=======
+void *func_001236D8(CRef *arg0, void *arg1, CRef *arg2) {
+    arg0->m_tag.m_n = (s32)arg2->m_tag.m_g;
+    arg0->m_tagk = TAGK_S32;
+>>>>>>> new
