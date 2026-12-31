@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <utility>
 
 namespace sly2::host {
 
@@ -15,12 +16,20 @@ using openrac::platform::Button;
 using openrac::platform::Pad;
 using openrac::platform::Pressure;
 
+namespace {
+constexpr std::uint64_t kTapReads = 20, kTapHeld = 4;  // of `tap`: from one press to the next, and how long each is
+constexpr std::uint64_t kStuckReads = 90, kAsideReads = 45;  // of `chase`: how long the player stands before a step aside, and how long that is
+constexpr float kMoved = 40;
+constexpr std::uint64_t kAdvanceReads = 360;
+const char *const kAdvance = "advance";
+}
+
 bool InputScript::parse(const std::string& text, std::string& error) {
     static const std::map<std::string, Button> buttons = {
         {"select", Button::Select}, {"l3", Button::L3}, {"r3", Button::R3}, {"start", Button::Start}, {"up", Button::Up}, {"right", Button::Right},
         {"down", Button::Down}, {"left", Button::Left}, {"l2", Button::L2}, {"r2", Button::R2}, {"l1", Button::L1}, {"r1", Button::R1},
         {"triangle", Button::Triangle}, {"circle", Button::Circle}, {"cross", Button::Cross}, {"square", Button::Square}};
-    static const std::map<std::string, int> changes = {{"place", 3}, {"enter", 1}, {"restart", 1}, {"level", 1}};  // with how many numbers follow
+    static const std::map<std::string, int> changes = {{"place", 3}, {"enter", 1}, {"restart", 1}, {"level", 1}, {"advance", 0}};  // with how many numbers follow
     std::vector<Step> steps;
     std::istringstream lines(text);
     std::string line;
@@ -55,6 +64,22 @@ bool InputScript::parse(const std::string& text, std::string& error) {
                 step.travels = true;
                 continue;
             }
+            if (word == "chase") {
+                std::string object;
+                if (!(words >> object)) {
+                    return fail("chase needs the number of an object, or guard");
+                }
+                std::istringstream digits(object);
+                if (object != "guard" && (!(digits >> step.object) || !digits.eof() || step.object < 0)) {
+                    return fail("chase needs the number of an object, or guard");
+                }
+                step.travels = step.chases = true;
+                continue;
+            }
+            if (word == "tap") {
+                step.taps = true;
+                continue;
+            }
             if (word == "await") {
                 if (!(words >> step.task) || step.task < 0) {
                     return fail("await needs the number of a task");
@@ -63,7 +88,7 @@ bool InputScript::parse(const std::string& text, std::string& error) {
             }
             if (word == "within") {
                 if (!step.travels || !(words >> step.radius)) {
-                    return fail("within needs a goto before it and a number after it");
+                    return fail("within needs a goto or a chase before it and a number after it");
                 }
                 continue;
             }
@@ -132,14 +157,38 @@ Pad InputScript::pad(std::uint64_t read, const Situation& situation) {
             step.arrived = true;
             continue;
         }
+        if (step.action == kAdvance && m_action && read - std::max(step.first, step.acted) >= kAdvanceReads) {
+            step.acted = read;
+            m_action(step.action, step.numbers);
+        }
+        if (step.chases && m_find && !m_find(step.object, step.target_x, step.target_y)) {
+            step.arrived = true;
+            continue;
+        }
         if (step.travels && situation.known) {
-            const float east = step.target_x - situation.x, north = step.target_y - situation.y;
+            float east = step.target_x - situation.x, north = step.target_y - situation.y;
             const float distance = std::hypot(east, north), ahead = std::hypot(situation.ahead_x, situation.ahead_y);
-            if (distance <= step.radius) {
+            const bool near = distance <= step.radius;
+            if (near && !step.chases) {
                 step.arrived = true;
                 continue;
             }
-            if (ahead > 0) {
+            if (step.chases) {
+                if (near || step.seen == 0 || std::hypot(situation.x - step.seen_x, situation.y - step.seen_y) > kMoved) {
+                    step.seen_x = situation.x;
+                    step.seen_y = situation.y;
+                    step.seen = read + 1;  // so that 0 stays "never"
+                } else if (read > step.seen + kStuckReads) {
+                    step.aside = -step.aside;
+                    step.aside_until = read + kAsideReads;
+                    step.seen = read + kAsideReads;
+                }
+            }
+            if (step.chases && !near && read < step.aside_until && ahead > 0) {
+                // across the way, to one side and next time to the other
+                east = std::exchange(north, static_cast<float>(step.aside) * east) * static_cast<float>(-step.aside);
+            }
+            if (ahead > 0 && !near) {
                 // the parts of the way that lead ahead and to the right of what the camera sees (up is the third axis)
                 const float forward = (east * situation.ahead_x + north * situation.ahead_y) / (distance * ahead);
                 const float right = (east * situation.ahead_y - north * situation.ahead_x) / (distance * ahead);
@@ -148,10 +197,11 @@ Pad InputScript::pad(std::uint64_t read, const Situation& situation) {
                 pad.left_y = axis(-forward);
             }
         }
-        pad.buttons = static_cast<std::uint16_t>(pad.buttons & ~step.buttons);
+        const std::uint16_t held = step.taps && (read - step.first) % kTapReads >= kTapHeld ? std::uint16_t{0} : step.buttons;
+        pad.buttons = static_cast<std::uint16_t>(pad.buttons & ~held);
         for (int bit = 0; bit < 16; ++bit) {
             const Pressure pressure = openrac::platform::pressure_of(static_cast<Button>(1u << bit));
-            if ((step.buttons >> bit & 1) != 0 && pressure != Pressure::Count) {
+            if ((held >> bit & 1) != 0 && pressure != Pressure::Count) {
                 pad.pressure[static_cast<std::size_t>(pressure)] = 0xFF;
             }
         }

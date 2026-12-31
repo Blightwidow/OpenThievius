@@ -152,6 +152,7 @@ int main(int argument_count, char **arguments) {
         if (!script.load(input, reason)) { say("the input script: %s%lld\n", reason.c_str(), 0); return 2; }
         script.set_action(sly2::host::play_change);
         script.set_task_opened(sly2::host::play_task_opened);
+        script.set_find(sly2::host::play_find);
     }
     static std::atomic<uint64_t> reads{0};  // of the controller, by the game, on one thread
     if (has_script || has_player) {

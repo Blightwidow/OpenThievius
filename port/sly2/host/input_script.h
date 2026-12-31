@@ -20,9 +20,16 @@
 //
 //     then 1500 await 1703
 //
-// Four more words change the game instead of the controller, once, when their line starts. They are for looking at a place without playing
+// `chase OBJECT` pushes the left stick towards an object of the game, wherever it goes, and `chase guard` towards the nearest guard; near it (`within R`,
+// 60 units if not said) the stick rests. When something is in the way it goes sideways for a moment. The line ends when there is no such object. `tap` presses the line's buttons again and again instead of
+// holding them:
+//
+//     then 1200 chase guard within 120 tap square
+//
+// Five more words change the game instead of the controller, once, when their line starts. They are for looking at a place without playing
 // up to it: `place X Y Z` moves the player, `enter VOLUME` moves the player into a volume that starts something, wherever it is by then (one rides
-// on a van), `restart TASK` starts again at a task, `level ROW` goes to a level.
+// on a van), `restart TASK` starts again at a task, `level ROW` goes to a level. `advance` moves the player to what an open task waits for (a volume,
+// a point to take hold of, what an arrow stands over), and does so again every six seconds while its line lasts, each time to what it tried least.
 #pragma once
 
 #include <array>
@@ -56,6 +63,10 @@ public:
     // Says whether the game has opened a task, for `await`.
     void set_task_opened(std::function<bool(int task)> opened) { m_task_opened = std::move(opened); }
 
+    // Gives the place of an object, or of the nearest guard for kNearestGuard, for `chase`; false when there is none.
+    static constexpr int kNearestGuard = -1;
+    void set_find(std::function<bool(int object, float& x, float& y)> find) { m_find = std::move(find); }
+
     // What is held at a read of the controller, counted from 0. A script with `then`, `goto` or a change of the game needs every read in order.
     openrac::platform::Pad pad(std::uint64_t read, const Situation& situation = {});
 
@@ -66,16 +77,24 @@ private:
         bool started = false;  // `first` holds for a line that follows; its change of the game is made
         bool arrived = false;
         bool travels = false;
+        bool chases = false, taps = false;
+        int object = kNearestGuard;
+        // of a chase: where the player was when it was last seen to move, and at which read; the read a step aside ends at, and which way it goes
+        float seen_x = 0, seen_y = 0;
+        std::uint64_t seen = 0, aside_until = 0;
+        int aside = 1;
         int task = -1;  // what `await` waits for
         float target_x = 0, target_y = 0, radius = 60;
         std::string action;
         std::array<float, 3> numbers{};
+        std::uint64_t acted = 0;  // the read of the last `advance`
         std::uint16_t buttons = 0;  // a bit set for each one held
         int stick_x = -1, stick_y = -1, camera_x = -1, camera_y = -1;
     };
     std::vector<Step> m_steps;
     Action m_action;
     std::function<bool(int task)> m_task_opened;
+    std::function<bool(int object, float& x, float& y)> m_find;
 };
 
 }  // namespace sly2::host

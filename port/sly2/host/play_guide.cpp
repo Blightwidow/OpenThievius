@@ -29,6 +29,7 @@
 #include <cstdlib>
 #include <string>
 #include <map>
+#include <vector>
 
 struct JMP;
 struct VOLUME;
@@ -57,6 +58,11 @@ namespace {
 constexpr int kTaskLimit = 512;
 constexpr int kBeaconClass = 0x6B;
 constexpr int kReadsBetweenLines = 60;
+constexpr int kTaskOpen = 1;
+constexpr int kRaisedMark = 21861;  // what the arrow over a job's start points at: it hangs above the place
+constexpr float kMarkRaised = 350;
+constexpr float kAboveGoal = 40;  // the player falls the rest of the way
+constexpr float kFloorsApart = 3;  // a guard on another floor is further away than it looks
 constexpr int kOnFoot = 0;         // GetJtKind; below it a sequence drives the character
 constexpr int kJumpKindFall = 11;  // the fall the game starts after its own move to a safe point (WarpJtToSafePoint)
 
@@ -250,6 +256,7 @@ void print_character(JT *character) {
 
 constexpr int kSequenceClass = 114;
 constexpr int kPatrolGuardClass = 63;
+constexpr int kAnyDerivedClass = 0x405;  // CploFindSwObjectsByClass: the whole world, and the classes made from the one named
 constexpr int kArgumentsShown = 5;
 
 // A record of a sequence: its place, its kind (JSGEK in the game's stepguard-jsg/AddJsgContext_file.cpp), then its first arguments.
@@ -305,9 +312,22 @@ void trace_patrol(unsigned long long read, LO *guard) {
                  FIsLoInWorld(guard) ? "in the world" : "hidden");
 }
 
+// What a guard does, one bit of each state it is in, when that has changed.
+void trace_guard_state(unsigned long long read, LO *guard) {
+    static std::map<const LO *, unsigned long long> known;
+    const unsigned long long now = static_cast<const STEPGUARD *>(guard)->grfsgs;
+    const auto before = known.find(guard);
+    if (before != known.end() && before->second == now) return;
+    known[guard] = now;
+    const Point place = place_of(guard);
+    std::fprintf(stderr, "play: read %llu guard %d is in states %#llx at %.0f %.0f %.0f, %s\n", read, guard->oid, now, place.x, place.y, place.z,
+                 FIsLoInWorld(guard) ? "in the world" : "hidden");
+}
+
 void trace_patrols(unsigned long long read) {
     static LO *guards[kTaskLimit];
-    const int count = CploFindSwObjectsByClass(&g_sw, 5, kPatrolGuardClass, nullptr, kTaskLimit, guards);
+    int count = CploFindSwObjectsByClass(&g_sw, kAnyDerivedClass, CID_STEPGUARD, nullptr, kTaskLimit, guards);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) trace_guard_state(read, guards[index]);
     for (int index = 0; index < count && index < kTaskLimit; ++index) trace_patrol(read, guards[index]);
 }
 
@@ -383,6 +403,85 @@ void enter_volume(int number) {
     std::fprintf(stderr, "play: volume %d has no place to enter\n", number);
 }
 
+// What an open task waits for the player at.
+struct Goal {
+    const void *object = nullptr;
+    const char *kind = "";
+    int number = -1, task = -1;
+    Point place;
+};
+
+const TASK *find_task(int number) {
+    static LO *tasks[kTaskLimit];
+    const int count = CploFindSwObjectsByClass(&g_sw, 5, CID_TASK, nullptr, kTaskLimit, tasks);
+    for (int index = 0; index < count && index < kTaskLimit; ++index)
+        if (tasks[index]->oid == number) return static_cast<TASK *>(tasks[index]);
+    return nullptr;
+}
+
+// Whether a task is to be done now: of the job the player is in, if there is one.
+bool task_is_current(const TASK *task) {
+    return task != nullptr && task->state == kTaskOpen && (g_sw.pjobCurrent == nullptr || task->job == g_sw.pjobCurrent);
+}
+
+int open_task_asked_for(int count, const u8 *requests) {
+    for (int request = 0; request < count; ++request) {
+        TaskRequest wanted;
+        __builtin_memcpy(&wanted, requests + request * sizeof wanted, sizeof wanted);
+        if (task_is_current(find_task(wanted.task))) return wanted.task;
+    }
+    return -1;
+}
+
+std::vector<Goal> goals_of_open_tasks() {
+    std::vector<Goal> goals;
+    static LO *objects[kTaskLimit];
+    int count = CploFindSwObjectsByClass(&g_sw, 5, kVolumeButtonClass, nullptr, kTaskLimit, objects);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        VolumeButton *volume = static_cast<VolumeButton *>(objects[index]);
+        const int task = open_task_asked_for(volume->button.ctaskreq, volume->button.ataskreq);
+        Goal goal{volume, "volume", volume->oid, task, {}};
+        if (task != -1 && FIsLoInWorld(volume) && find_inside(volume, goal.place)) goals.push_back(goal);
+    }
+    count = CploFindSwObjectsByClass(&g_sw, 5, kAttachPointClass, nullptr, kTaskLimit, objects);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        const ATTACHPT *point = static_cast<ATTACHPT *>(objects[index]);
+        const int task = open_task_asked_for(point->ctaskreq, point->ataskreq);
+        if (task != -1 && FIsLoInWorld(objects[index])) goals.push_back({point, "point", point->oid, task, place_of(objects[index])});
+    }
+    if (!goals.empty()) return goals;  // an arrow may stand over another job's start
+    count = CploFindSwObjectsByClass(&g_sw, 5, kBeaconClass, nullptr, kTaskLimit, objects);
+    for (int index = 0; index < count && index < kTaskLimit; ++index) {
+        LO *target = static_cast<BEACON *>(objects[index])->target;
+        if (target == nullptr || !FIsLoInWorld(objects[index])) continue;
+        Point place = place_of(target);
+        if (target->oid == kRaisedMark) place.z -= kMarkRaised;
+        goals.push_back({target, "arrow", target->oid, -1, place});
+    }
+    return goals;
+}
+
+// Moves a player who has control to the goal tried least; of those, the first.
+void advance() {
+    static std::map<const void *, int> tries;
+    PO *player = PpoSwFocusBase(&g_sw);
+    if (player == nullptr || !FIsBasicDerivedFrom(player, CID_JT)) return;
+    const JT *character = static_cast<const JT *>(player);
+    if (character->pseqnode != nullptr || static_cast<JT *>(player)->Slot89() < kOnFoot) return;
+    const Goal *best = nullptr;
+    const std::vector<Goal> goals = goals_of_open_tasks();
+    for (const Goal &goal : goals)
+        if (best == nullptr || tries[goal.object] < tries[best->object]) best = &goal;
+    if (best == nullptr) {
+        std::fprintf(stderr, "play: nothing to advance to\n");
+        return;
+    }
+    ++tries[best->object];
+    std::fprintf(stderr, "play: advances to %s %d of task %d at %.0f %.0f %.0f, one of %zu\n", best->kind, best->number, best->task, best->place.x,
+                 best->place.y, best->place.z, goals.size());
+    move_player({best->place.x, best->place.y, best->place.z + kAboveGoal});
+}
+
 const char *name_of_state(int state) {
     static const char *const names[] = {"closed", "open", "done", "over", "left"};
     return state >= 0 && state < 5 ? names[state] : "unset";
@@ -406,14 +505,38 @@ Situation play_situation() {
 }
 
 bool play_task_opened(int task) {
-    static LO *tasks[kTaskLimit];
-    const int count = CploFindSwObjectsByClass(&g_sw, 5, CID_TASK, nullptr, kTaskLimit, tasks);
-    for (int index = 0; index < count && index < kTaskLimit; ++index)
-        if (tasks[index]->oid == task) return static_cast<TASK *>(tasks[index])->state > 0;
-    return false;
+    const TASK *known = find_task(task);
+    return known != nullptr && known->state > 0;
+}
+
+bool play_find(int object, float &x, float &y) {
+    LO *found = nullptr;
+    PO *player = PpoSwFocusBase(&g_sw);
+    if (object != InputScript::kNearestGuard) {
+        found = PloFindSwObject_thunk(&g_sw, kAnyDerivedClass, object, nullptr);
+    } else if (player != nullptr) {
+        static LO *guards[kTaskLimit];
+        const int count = CploFindSwObjectsByClass(&g_sw, kAnyDerivedClass, CID_STEPGUARD, nullptr, kTaskLimit, guards);
+        const Point here = place_of(player);
+        float nearest = 0;
+        for (int index = 0; index < count && index < kTaskLimit; ++index) {
+            if (!FIsLoInWorld(guards[index])) continue;
+            const Point there = place_of(guards[index]);
+            const float distance = __builtin_hypotf(there.x - here.x, there.y - here.y) + __builtin_fabsf(there.z - here.z) * kFloorsApart;
+            if (found != nullptr && distance >= nearest) continue;
+            found = guards[index];
+            nearest = distance;
+        }
+    }
+    if (found == nullptr || !FIsLoInWorld(found)) return false;
+    const Point place = place_of(found);
+    x = place.x;
+    y = place.y;
+    return true;
 }
 
 void play_change(const std::string &name, const std::array<float, 3> &numbers) {
+    if (name == "advance") return advance();
     std::fprintf(stderr, "play: %s %g %g %g\n", name.c_str(), numbers[0], numbers[1], numbers[2]);
     if (name == "place") {
         move_player({numbers[0], numbers[1], numbers[2]});
