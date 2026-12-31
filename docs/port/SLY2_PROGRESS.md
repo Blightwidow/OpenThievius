@@ -4,20 +4,20 @@
 The unattended loop (`port/tools/sly2_agent.py`) reads this file at the start of every step and rewrites it at the end. Keep it
 short: what is true now, not a diary. History is in `git log`. What has been seen to work, level by level: `SLY2_COVERAGE.md`.
 
-## Now (2026-12-30, sly2-decomp pin d4b7eecb, the final one: the team has stopped)
+## Now (2026-12-31, sly2-decomp pin d4b7eecb, the final one: the team has stopped)
 
 Every gap is the port's to close. Host edits of a unit are files in `port/sly2/edits/` (format: `port/tools/sly2_edit_blocks.py`); an edit
 file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`, and deleting it brings that entry back.
 
-`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, about 5498 functions, picture 98.8 %, sound 48 to 55 %, 0 units
-fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_without_card.txt): the saved best was made so, and the default 30 s says WORSE.
+`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, 5496 functions, picture 98.7 %, sound 82 to 86 % (the loudest
+sample; it was about 51 % before the volume law was fixed), 0 units fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_without_card.txt): the saved best was made so, and the default 30 s says WORSE.
 
 **The prologue plays to its end and the first Paris job starts, both with scripts that move the player between places.** By input alone: opening,
 title (about 40 s), START, briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu; a hit returns the player to the safe
 point. The owner has played from the first hall to the den in Paris by hand; no script does. Keyboard and gamepads work with `--show`; a real gamepad was NOT tried.
 
 **Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 125 s),
-`prologue_end.txt` (1689 to the episode selector, 60 s), `first_paris_level.txt` (row 2 to task 1762, 60 s). Also
+`prologue_end.txt` (1689 to the episode selector, 60 s), `first_paris_level.txt` (row 2 to task 1762, 75 s). Also
 `crawl_space.txt` (row 36 and out through its crawl space) and `binocucom.txt` (45 s). Scripts count reads of the controller, one a frame, 60 a second. Before
 2026-12-30 a frame counted two: halve the numbers of older scripts (`scratch/tmp/rs/*.txt`, `sweep.json`). With several runs at once frames are slower, so give each run 40 s more than it needs alone.
 
@@ -85,15 +85,16 @@ work there, `enter` does not (use `place` with the point the port's trace gives)
 faults were found so in one day: the binocucom's reticle, its zoom, and the entrances. *When a script does not end, run it on the original first.*
 `scratch/tmp/arrivals.py [ROW ...]` enters every level in the port and says where the player stands (under 3 minutes).
 
-**Open differences with the original:** the port's dialogue is ahead: the same `task_1680.txt` ends its task at read 4617 here and at 5726 there, and the
-first briefing is some seconds ahead too. Not known: whether the original waits for the disc between two lines, or the port ends lines early. Compare `sound.wav`
-with a recording of `SLY2_AUDIO_FILE` line by line before changing anything.
+**Dialogue against the original (answered 2026-12-31):** both games play every line whole. The port was ahead because its game clock ran 8.5 % fast,
+which is fixed (`sly2_host_frame_clock.h`: 4.035 s counted in 4.033 s), and because the original needs 0.17 to 0.29 s to start each line from the
+disc, the port almost none. That delay is left as it is. Task 1680 ends at read 5555 here (4617 before) and at 5726 there.
 
-**Next action:** that dialogue question; then `compare` the hubs and interiors of the first episode, picture and sound, and note each in `SLY2_COVERAGE.md`; then task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), the fall
+**Next action:** `compare` the hubs and interiors of the first episode, picture and sound, and note each in `SLY2_COVERAGE.md`; then task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), the fall
 under the street; one script from the first hall to 1689. For the missions: `restart TASK`, then play it with the controller, from the first episode on.
+For sound: the Gaussian interpolation, then step kind 4 (see Sound).
 
 **Milestones to add** (milestones.json is not ours to edit), each with `SLY2_TRACE_PLAY=1`: `task_1680.txt` for 125 s prints `task 1680 done`;
-`prologue_end.txt` for 60 s prints `level 1 of 44`; `first_paris_level.txt` for 60 s prints `task 1762 open`.
+`prologue_end.txt` for 60 s prints `level 1 of 44`; `first_paris_level.txt` for 75 s prints `task 1762 open`.
 
 **Shadows** are volumes counted in the green channel of the frame. VU1 marks a triangle that crosses the near plane with the integer 0xFFFF9000 in a
 float register, multiplies it by one and clips the marked ones in a second pass. The float unit must keep the bits of a number whose exponent
@@ -117,7 +118,8 @@ nonsense, find the other struct of the same object and compare host offsets. SPA
 **Speed:** the build translates the disc's five VU1 programs to C++ (`port/tools/vu1_programs.py`, `vu1_translate.cpp`), given `--disc` or `SLY2_DISC`;
 the interpreter (`host/vu1.cpp`) runs the rest, and all with `SLY2_INTERPRET_VU1`. The software GS (`--scale 0`) draws in bands on up to eight
 threads (`common/parallel.cpp`), also sprites that read their own target when they do not read what they drew. `SLY2_TRACE_FRAMES=1` prints the
-frames of each second. The game's clock follows real time, between a frame of 1/60 s (less with `--fps` above 60) and one of 1/30 s.
+frames of each second. Paris roofs (`first_paris_level.txt`, `scratch/tmp/fps.sh EXE SECONDS`): 59 on this Mac, 50 before packets were gathered for the GS
+thread; not measured on a Steam Deck. What costs most there is VU1 (about 12 ms of a frame). A build without `SLY2_DISC` interprets VU1 and gives 31: look there first. The game's clock follows real time, between a frame of 1/60 s (less with `--fps` above 60) and one of 1/30 s.
 
 **Graphics card:** `host/gpu_gs` draws what the software GS's front end (packets, registers, memory, palettes) hands it. Each frame buffer is a texture;
 each 8 KiB page of the memory has an owner, which says whether a texture is read from the memory or from a buffer. Bits masked one by one, sums that
@@ -128,8 +130,16 @@ the software GS at its resolution. When a picture looks wrong, compare with `--s
 **Interlacing:** staging draws every frame for the same field (`stage_sly2.py`); retail's half-line steps made the picture jump at 60 frames.
 
 **Sound:** `host/sound_mixer` plays the banks and streams the game asks for, to the speakers (`SLY2_SPEAKERS`) or `SLY2_AUDIO_FILE`;
-`SLY2_TRACE_SOUND=1` lists the commands. Gaps: step kinds 4, 20, 24, 27, 29, 30, 31; movie sound (command 0x3B family); the answers to extension
-commands 0xB and 0xC. `wavlevels.py` prints the levels of a recording.
+`SLY2_TRACE_SOUND=1` lists the commands with their time. A capture writes the original's commands to `sound.log` beside its `sound.wav`.
+`port/tools/sound_levels.py RECORDING.wav LOG` finds each speech line (and with `--bank SECTOR` each bank sound) in a recording: when, how loud, how high.
+In task 1680 the original's log needs `--bank 531a0`; the port's recording is about 0.12 s ahead of its log: `--offset 0.10`.
+- Loudness is the square of the product of all volumes, with an equal-power pan; streams are at half (`kStreamGain`). Speech: 0.341 a side there,
+  0.35 here. A few samples clip in the loudest second.
+- Bank sounds, original against the mixer's figure: most are 7 to 19 % off either way. Not explained: 0xa6 -31 % and one 0x45 -49 % (weak matches),
+  0x3d about half. The message of a4f37a0 is less exact about this than these figures.
+- The 4 to 14 % the original loses in the highs are the sound processor's 4-point Gaussian interpolation; the port interpolates linearly.
+- Gaps: step kinds 4 (a slow oscillator, 114 uses), 20, 24, 29, 30, 31; whether kind 27 (random pitch) also changes notes already playing (here only
+  those to come); movie sound (command 0x3B family); the answers to extension commands 0xB and 0xC.
 
 **Input and card:** `--input FILE` / `SLY2_INPUT` (format: `host/input_script.h`), `--card` / `SLY2_CARD`. Sly 2 reads the two button bytes in the
 other order than Sly 1: the swap is in `host/pad_source.cpp`, keep it out of the shared pad code.
@@ -137,6 +147,8 @@ other order than Sly 1: the swap is in `host/pad_source.cpp`, keep it out of the
 **Suite:** the known failing modules are `test_port_renderer_e2e`, `test_sly2_` frame_loop, dma_game_code, direct_renderer, frame_oracle,
 card_game_code, stream, gs_bridge, display_window, heap_game_code (their programs do not compile or link). Also `mmio_game_code`. `test_sly2_host_dma` is killed at its start by the
 machine's security software on some days (2026-12-29 and 30): signal 9 and the program's file gone. That is not a failure of the code.
+On 2026-12-31 it also removed a small C++ measuring tool (`find_streams`, twice) and a copy of the game's program made for a comparison: measure in Python,
+and compare two versions by building each in the usual place.
 
 **Tools for pictures:** `--screenshots DIRECTORY` keeps a picture of every second. `try.sh NAME SECONDS INPUT FIRST STEP` (absolute input path) runs
 a script and shows a crash trace or makes a sheet of the pictures; `crash2.sh SECONDS` (env INPUT, ALARM) gives an lldb trace. `SLY2_TRACE_DRAWS=1` (every draw of each frame), `SLY2_TRACE_VIF=1` (60 MB in 9 s, keep the tail). In

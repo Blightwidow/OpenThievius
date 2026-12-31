@@ -44,7 +44,7 @@ names the row it is played in. "Loads" is `level ROW` and 40 to 58 s without inp
 | 0 | first hall to task 1684 | ends | the owner played on to the den in Paris by hand, 2026-12-30; no script does it by input |
 | 0 | tasks 1689 to 1711, the escape | ends | moved, `prologue_end.txt`: goes on to row 1 |
 | 2 | tasks 1752, 1754 and the briefing | ends | input after `level 2` |
-| 2 | task 1756, the beacon | ends | moved, `first_paris_level.txt`: opens 1762 |
+| 2 | task 1756, the beacon | ends | moved, `first_paris_level.txt`: opens 1762 (again 2026-12-31, 75 s) |
 | all | the tasks below that name a row | starts | moved, `level HUB` then `restart TASK`, no other input. 2026-12-30: all 304 start and run 5 to 10 s without a stop; only 1587 stops, and only when `restart` cuts the scene that 1819 has just begun |
 | all | the tasks below that name no row | not tried | |
 
@@ -155,4 +155,9 @@ The jobs, read from the disc (2026-12-30). A task that names a row can be starte
 
 ## Textures and sound, by level
 
-No level has been gone through yet. For each: the places looked at, what is wrong in the picture, the sound commands not handled.
+For each level: the places looked at, what is wrong in the picture, the sound commands not handled. Levels not in the table have not been gone through.
+
+| Level row | Place | Picture | Sound |
+| --- | --- | --- | --- |
+| 0 | task 1680, `task_1680.txt` | not gone through | compared with the original (2026-12-31): every line whole, speech within 3 %, the same bank commands at the opening, levels over 5 s 3 to 15 % above the original's; two or three bank sounds differ more (`SLY2_PROGRESS.md`, Sound) |
+| 2 | the briefing on the roof | looked right, not compared (2026-12-31) | not compared |
