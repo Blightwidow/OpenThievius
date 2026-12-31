@@ -32,3 +32,17 @@ Host edits of include/cplcy.h (sly2-decomp, GPL-3.0-or-later).
     /* 0x10 */ __INTPTR_TYPE__ field_0x10; /* ActivateCplookat's second argument */
     /* 0x14 */ __INTPTR_TYPE__ field_0x14; /* ActivateCplookat's first */
 >>>>>>> new
+<<<<<<< old
+struct CPSOURCE {
+    u8 unknown_0x0[0xC];
+    /* 0xC */ s32 field_0xC; /* bevy_camera_policy_deactivate tests it */
+};
+=======
+/* host: the same record as CPHOLDER, which starts with two addresses */
+struct CPSOURCE {
+    struct CPSTATE *pfrom;
+    struct CPSTATE *pto;
+    f32 duration;
+    /* 0xC */ s32 field_0xC; /* bevy_camera_policy_deactivate tests it */
+};
+>>>>>>> new

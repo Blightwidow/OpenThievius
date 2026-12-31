@@ -72,3 +72,8 @@ void *GetOrCreateSoundParams(EXPLS *spawner) {
 =======
     return spawner->pambdesc;
 >>>>>>> new
+<<<<<<< old
+            pos.q = *record.pinfo->pobj->ppos;
+=======
+            pos.q = ((CRV *)record.pinfo->pobj)->apos[0]; /* host: the object is the curve, wider here than the view with its points at 0xF4 */
+>>>>>>> new

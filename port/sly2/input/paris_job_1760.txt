@@ -1,0 +1,56 @@
+# The first job of Paris (1760) to its end, about 125 s: Sly climbs the pipe of the tower, takes hold of the roof's edge, turns the first aerial, then the other two;
+# "Job Completed!" follows and job 1771 opens. The first presses pass the opening screens. `level`, `restart` and `place` bring the player to the foot of
+# the pipe and to the roofs of the second and third aerials; the climb, the jumps and the three aerials are buttons and stick alone.
+50 2 square
+65 2 square
+80 2 square
+100 2 square
+120 2 square
+200 1 level 2
+then 350 stick 128 128
+then 1 restart 1761
+then 1920 stick 128 128
+then 60 place -6057 3650 100
+then 40 stick 128 128
+then 5 cross
+then 8 stick 128 128
+then 15 circle
+then 30 stick 128 128
+then 480 stick 128 0
+then 40 cross stick 128 0
+then 60 stick 128 128
+then 12 cross
+then 120 goto -5973 4250
+then 60 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 1500 await 1764
+then 700 stick 128 128
+then 90 place -4822 -4800 1350
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 1500 await 1766
+then 700 stick 128 128
+then 90 place 5879 -7540 1320
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 6 circle
+then 20 stick 128 128
+then 1500 await 1769
+then 1500 stick 128 128

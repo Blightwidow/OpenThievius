@@ -1,0 +1,10 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+Host edits of include/tank.h (sly2-decomp, GPL-3.0-or-later).
+
+<<<<<<< old
+struct JOYSTICKVIEW {
+    u8 unknown_0x0[0x10];
+=======
+struct JOYSTICKVIEW {
+    void *basic[4]; /* host: JOY starts with a BASIC, its table and its words as wide as pointers */
+>>>>>>> new
