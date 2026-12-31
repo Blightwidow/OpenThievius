@@ -31,7 +31,7 @@ names the row it is played in. "Loads" is `level ROW` and 40 to 58 s without inp
 | 28 | sixth episode, interior | loads | walking out leads to row 27, ends task 2842 and opens 2845 |
 | 29, 30, 31 | sixth episode, interiors | loads | |
 | 32 | seventh episode, hub | loads | the choice of character matches the original |
-| 33, 34, 35, 37 | seventh episode, interiors | loads | in row 33 the player jumps by the pipe and does not take hold of it: not looked at |
+| 33, 34, 35, 37 | seventh episode, interiors | loads | in row 33 the player jumped by the pipe without taking hold; pipes work in row 2 (jump, then circle): try again |
 | 36 | seventh episode, interior | loads | the entrance (Sly crawls in under a rock) and the first view match the original; its crawl space leads to the hub, `crawl_space.txt` |
 | 38 | eighth episode, hub | loads | |
 | 39 to 43 | eighth episode | loads | |
@@ -45,6 +45,12 @@ names the row it is played in. "Loads" is `level ROW` and 40 to 58 s without inp
 | 0 | tasks 1689 to 1711, the escape | ends | moved, `prologue_end.txt`: goes on to row 1 |
 | 2 | tasks 1752, 1754 and the briefing | ends | input after `level 2` |
 | 2 | task 1756, the beacon | ends | moved, `first_paris_level.txt`: opens 1762 (again 2026-12-31, 75 s) |
+| 2 | job 1760, tasks 1761 to 1769 | ends | moved between places, the pipe and the antennas by input, `paris_job_1760.txt` (2026-12-31): opens job 1771. Picture and camera match the original moment by moment |
+| 3 | task 1773 | ends | moved, `restart 1773`: its scene ends and opens 1776, with control |
+| 12 | task 2305, the turret | starts | moved: it turns both ways with the stick; the direction was not compared |
+| 17 | task 2808 | ends | moved, `restart 2808`: opens 2810 |
+| 17 | task 2810, the tank duel | starts | the first view matches the original; the tank drives with the stick, falls, fails and starts again (2026-12-31) |
+| 8, 29, 27, 22, 33 | tasks 2065, 2121, 2920, 2925, 2765, 3081, driven things | starts | moved: they run without a stop, 40 s |
 | all | the tasks below that name a row | starts | moved, `level HUB` then `restart TASK`, no other input. 2026-12-30: all 304 start and run 5 to 10 s without a stop; only 1587 stops, and only when `restart` cuts the scene that 1819 has just begun |
 | all | the tasks below that name no row | not tried | |
 
@@ -136,7 +142,8 @@ The jobs, read from the disc (2026-12-30). A task that names a row can be starte
 | --- | --- | --- |
 | Sly: run, jump, climb, cane, rope from a jump | ends | input |
 | Sly: crawl under and through things | ends | input after `level`, `crawl_space.txt` (row 36), also rows 10 and 16: in, along, out |
-| Sly: rope, pole, hook, ledge, pipe | not tried | they are built with the right classes in every level; the ways to reach them were not played |
+| Sly: ledge, pipe, attach point | ends | input, in job 1760 |
+| Sly: pole, hook | not tried | they are built with the right classes in every level; the ways to reach them were not played |
 | Murray, Bentley: moves | not tried | Murray stands, carries and is drawn (rows 14 and 32, moved) |
 | The arc shown before a throw | starts | moved, `restart 1906` and `restart 3139` |
 | Binocucom: raise, zoom in to seven times and out, lower | ends | input after `level`, `binocucom.txt`; reticle, arrows and gauges as on the original (2026-12-30) |
@@ -161,3 +168,5 @@ For each level: the places looked at, what is wrong in the picture, the sound co
 | --- | --- | --- | --- |
 | 0 | task 1680, `task_1680.txt` | not gone through | compared with the original (2026-12-31): every line whole, speech within 3 %, the same bank commands at the opening, levels over 5 s 3 to 15 % above the original's; two or three bank sounds differ more (`SLY2_PROGRESS.md`, Sound) |
 | 2 | the briefing on the roof | looked right, not compared (2026-12-31) | not compared |
+| 2 | job 1760 | matches the original (2026-12-31): brightness, arrows, camera after each scene | not compared |
+| 17 | the start of task 2810 | matches the original (2026-12-31) | not compared |

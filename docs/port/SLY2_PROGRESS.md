@@ -17,7 +17,8 @@ title (about 40 s), START, briefing, then control: run, jump, climb, camera, can
 point. The owner has played from the first hall to the den in Paris by hand; no script does. Keyboard and gamepads work with `--show`; a real gamepad was NOT tried.
 
 **Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 125 s),
-`prologue_end.txt` (1689 to the episode selector, 60 s), `first_paris_level.txt` (row 2 to task 1762, 75 s). Also
+`prologue_end.txt` (1689 to the episode selector, 60 s), `first_paris_level.txt` (row 2 to task 1762, 75 s), `paris_job_1760.txt` (the first Paris
+job to its end, 125 s). Also
 `crawl_space.txt` (row 36 and out through its crawl space) and `binocucom.txt` (45 s). Scripts count reads of the controller, one a frame, 60 a second. Before
 2026-12-30 a frame counted two: halve the numbers of older scripts (`scratch/tmp/rs/*.txt`, `sweep.json`). With several runs at once frames are slower, so give each run 40 s more than it needs alone.
 
@@ -37,9 +38,24 @@ threads fight over one character and it never ends.
 - At 1711 the volume 118395 rides on the van. A player who stands in the road is pushed under the ground by the van and falls for ever.
 
 **The first Paris level (row 2):** opening, tasks 1752 and 1754, briefing on the roof (cross turns its pages), then control on the roofs in task 1756.
-The beacon at (-8142 2603) ends 1756 and opens 1762 of job 1760: climb the pipe of the tower with circle, then turn the antenna. Not tried yet.
-`goto` the beacon from the roof stops against a wall at (-3505 -2371 295). In one random play the player left the street near (-4765 -6883), fell from z -175 to
-about -4000 and walked on there in the dark: look for the water or fall volume that should send them back to the safe point.
+The beacon at (-8142 2603) ends 1756 and opens job 1760, which `paris_job_1760.txt` plays to its end: pipe climbed by input (jump, then circle), the
+player put at each antenna, circle beside it. It ends in "task 1772 open". `restart 1762` goes to the den, as 1762 names no row: use `restart 1761`; the
+briefing holds the player until about read 2440. After it, job 1771 in row 3: `restart 1773`, its scene opens 1776 (Murray clears the cellar), control
+returns at about read 1837. Not played further; 1778 to 1788 are volumes. In one random play the player left the street near (-4765 -6883), fell from
+z -175 to about -4000 and walked on there in the dark: look for the water or fall volume that should send them back to the safe point.
+
+**Division as on the console** (`port/tools/console_float.py`): the console has no infinity and no "not a number", so x/0 gives its largest number and the
+game's limits then work. The build compiles each unit to LLVM IR and guards its divisions; the cost was not measurable (58.8 frames a second, 59 before). Not
+done: on x86 a float too large for an integer becomes the smallest integer, on the console and on arm64 the largest. The same step could use
+`llvm.fptosi.sat`; it matters for the Steam Deck and cannot be seen on this Mac.
+
+**One value, two sets of offsets** was again the cause of three faults found in play: the camera cut behind the player after every scene (CPSOURCE), a
+turret did not tilt (JOYSTICKVIEW), and the tank of task 2808 was thrown out of the level (the script functions "whole part" and "join flags" used
+the console's offsets in a script value). `tests/test_sly2_record_views.py` holds them; add the next one there. Looked through and right: every function of the
+script's table, CPATTACHSOURCE, FOCUSOWNER, GOALREACTRANGE, GLOBVIEWS. Not looked at: HOME (PostGuardLoad), JOBMGR, METER, BSPC, MENU, MOVIEFONT.
+
+**An object that flies away:** `SLY2_TRACE_OBJECT=ID` with `SLY2_TRACE_PLAY=1` prints where it stands each time it moved. Then, in lldb, a watchpoint on the
+velocity (`scratch/tmp/dbg/watch_velocity.py`) names who wrote it, and `script_values.py` there prints a script's sums, value by value.
 
 **Things the first play-through reported, fixed in this order** (each was a second, private definition of an object the game already declares):
 - *Carmelita did not shoot in the chase* (and no guard with an aim object did): `PsenseFindNotice` read the aim object as `NOTICE`, `GoalReact_SetState`,
@@ -89,19 +105,20 @@ faults were found so in one day: the binocucom's reticle, its zoom, and the entr
 which is fixed (`sly2_host_frame_clock.h`: 4.035 s counted in 4.033 s), and because the original needs 0.17 to 0.29 s to start each line from the
 disc, the port almost none. That delay is left as it is. Task 1680 ends at read 5555 here (4617 before) and at 5726 there.
 
-**Next action:** `compare` the hubs and interiors of the first episode, picture and sound, and note each in `SLY2_COVERAGE.md`; then task 1762 in Paris (put the player at the tower's pipe, climb with circle: the circle grab was fixed but not seen working), the fall
-under the street; one script from the first hall to 1689. For the missions: `restart TASK`, then play it with the controller, from the first episode on.
-For sound: the Gaussian interpolation, then step kind 4 (see Sound).
+**Next action:** play the vehicle and turret tasks to their ends, as none was: 2810 (the tank drives with the left stick and falls off the edge if held
+straight on: `scratch/tmp/rs/duel.txt`), 2305 (turret: compare the direction of its tilt with the capture `turret`), 3081, 2065. Then job 1771 from
+`restart 1773`. Then `compare` the hubs and interiors of the first episode, picture and sound, and note each in `SLY2_COVERAGE.md`; one script
+from the first hall to 1689. For sound: the Gaussian interpolation, then step kind 4 (see Sound). `compare` takes `--task` and `--within READS`.
 
 **Milestones to add** (milestones.json is not ours to edit), each with `SLY2_TRACE_PLAY=1`: `task_1680.txt` for 125 s prints `task 1680 done`;
-`prologue_end.txt` for 60 s prints `level 1 of 44`; `first_paris_level.txt` for 75 s prints `task 1762 open`.
+`prologue_end.txt` for 60 s prints `level 1 of 44`; `first_paris_level.txt` for 75 s prints `task 1762 open`; `paris_job_1760.txt` for 125 s prints `task 1772 open`.
 
 **Shadows** are volumes counted in the green channel of the frame. VU1 marks a triangle that crosses the near plane with the integer 0xFFFF9000 in a
 float register, multiplies it by one and clips the marked ones in a second pass. The float unit must keep the bits of a number whose exponent
 is 255 (`CalculateHuge` in `host/vu1_instructions.h`): when it did not, the volumes the camera stood in lost those triangles.
 
-**Circle to grab:** ropes (kind 3, from a jump) and crawl spaces (kind 8: circle in, stick along, triangle or the end out) work; poles, hooks, ledges and pipes
-were not played. In row 33 the player jumps by the pipe and does not take hold: look there first.
+**Circle to grab:** ropes (kind 3, from a jump), pipes (jump, then circle), ledges (hang, jump up), attach points (kind 5) and crawl spaces (kind 8:
+circle in, stick along, triangle or the end out) work; poles and hooks were not played. Sly hanging still at a roof's edge is right: the original does the same.
 
 **Traces:** `SLY2_TRACE_PLAY=1` also prints what circle could reach and each change of the jump's state. It prints tasks, the record each sequence is at, guards' script commands, the volumes round the player, and where driven
 characters are. `SLY2_TRACE_SCRIPTS=1` adds every sequence and script of the level (`scr.py LOG NUMBER` finds a number in them).
@@ -146,7 +163,7 @@ other order than Sly 1: the swap is in `host/pad_source.cpp`, keep it out of the
 
 **Suite:** the known failing modules are `test_port_renderer_e2e`, `test_sly2_` frame_loop, dma_game_code, direct_renderer, frame_oracle,
 card_game_code, stream, gs_bridge, display_window, heap_game_code (their programs do not compile or link). Also `mmio_game_code`. `test_sly2_host_dma` is killed at its start by the
-machine's security software on some days (2026-12-29 and 30): signal 9 and the program's file gone. That is not a failure of the code.
+machine's security software on some days (2026-12-29 to 31): signal 9 and the program's file gone. That is not a failure of the code.
 On 2026-12-31 it also removed a small C++ measuring tool (`find_streams`, twice) and a copy of the game's program made for a comparison: measure in Python,
 and compare two versions by building each in the usual place.
 
