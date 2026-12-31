@@ -63,7 +63,8 @@ public:
     // Says whether the game has opened a task, for `await`.
     void set_task_opened(std::function<bool(int task)> opened) { m_task_opened = std::move(opened); }
 
-    // Gives the place of an object, or of the nearest guard for kNearestGuard, for `chase`; false when there is none.
+    // Gives the place of an object, or of the nearest guard for kNearestGuard, for `chase`; false when there is none
+    // Of several guards with one number it is the nearest.
     static constexpr int kNearestGuard = -1;
     void set_find(std::function<bool(int object, float& x, float& y)> find) { m_find = std::move(find); }
 

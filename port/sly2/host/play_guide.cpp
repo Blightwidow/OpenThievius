@@ -58,7 +58,8 @@ namespace {
 constexpr int kTaskLimit = 512;
 constexpr int kBeaconClass = 0x6B;
 constexpr int kReadsBetweenLines = 60;
-constexpr int kTaskOpen = 1;
+constexpr int kTaskClosed = 0, kTaskOpen = 1;
+constexpr int kReached = -1;  // a volume asks for it of a task that opens there: the tasks before it are over then
 constexpr int kRaisedMark = 21861;  // what the arrow over a job's start points at: it hangs above the place
 constexpr float kMarkRaised = 350;
 constexpr float kAboveGoal = 40;  // the player falls the rest of the way
@@ -424,11 +425,20 @@ bool task_is_current(const TASK *task) {
     return task != nullptr && task->state == kTaskOpen && (g_sw.pjobCurrent == nullptr || task->job == g_sw.pjobCurrent);
 }
 
+// Whether a task waits for one that is to be done now.
+bool task_is_next(const TASK *task) {
+    if (task == nullptr || task->state != kTaskClosed) return false;
+    for (int before = 0; before < task->cprereq; ++before)
+        if (task_is_current(task->aprereq[before])) return true;
+    return false;
+}
+
 int open_task_asked_for(int count, const u8 *requests) {
     for (int request = 0; request < count; ++request) {
         TaskRequest wanted;
         __builtin_memcpy(&wanted, requests + request * sizeof wanted, sizeof wanted);
-        if (task_is_current(find_task(wanted.task))) return wanted.task;
+        const TASK *task = find_task(wanted.task);
+        if (wanted.state == kReached ? task_is_next(task) : task_is_current(task)) return wanted.task;
     }
     return -1;
 }
@@ -484,7 +494,7 @@ void advance() {
 
 const char *name_of_state(int state) {
     static const char *const names[] = {"closed", "open", "done", "over", "left"};
-    return state >= 0 && state < 5 ? names[state] : "unset";
+    return state >= 0 && state < 5 ? names[state] : "reached";
 }
 
 }  // namespace
@@ -512,15 +522,15 @@ bool play_task_opened(int task) {
 bool play_find(int object, float &x, float &y) {
     LO *found = nullptr;
     PO *player = PpoSwFocusBase(&g_sw);
-    if (object != InputScript::kNearestGuard) {
-        found = PloFindSwObject_thunk(&g_sw, kAnyDerivedClass, object, nullptr);
-    } else if (player != nullptr) {
+    if (player != nullptr) {
         static LO *guards[kTaskLimit];
         const int count = CploFindSwObjectsByClass(&g_sw, kAnyDerivedClass, CID_STEPGUARD, nullptr, kTaskLimit, guards);
         const Point here = place_of(player);
         float nearest = 0;
         for (int index = 0; index < count && index < kTaskLimit; ++index) {
             if (!FIsLoInWorld(guards[index])) continue;
+            // the guards that come one after the other in a fight share their number
+            if (object != InputScript::kNearestGuard && guards[index]->oid != object) continue;
             const Point there = place_of(guards[index]);
             const float distance = __builtin_hypotf(there.x - here.x, there.y - here.y) + __builtin_fabsf(there.z - here.z) * kFloorsApart;
             if (found != nullptr && distance >= nearest) continue;
@@ -528,6 +538,7 @@ bool play_find(int object, float &x, float &y) {
             nearest = distance;
         }
     }
+    if (found == nullptr && object != InputScript::kNearestGuard) found = PloFindSwObject_thunk(&g_sw, kAnyDerivedClass, object, nullptr);
     if (found == nullptr || !FIsLoInWorld(found)) return false;
     const Point place = place_of(found);
     x = place.x;

@@ -1,0 +1,16 @@
+# The second job of Paris (1771), tasks 1773 to 1780, about 120 s: Sly and Murray clear the cellar of its guards, then Sly walks to the first corridor.
+# `level` and `restart` bring the player to the cellar; the fight and the walk are stick and square alone.
+100 4 square
+130 4 square
+160 4 square
+200 4 square
+240 4 square
+400 700 level 2
+1100 1 restart 1773
+then 1500 await 1776
+then 30 stick 128 128
+then 4000 chase guard within 110 tap square await 1778
+then 200 goto 11600 -5000 within 150
+then 400 goto 12500 -5500 within 100
+then 3000 await 1780
+then 600 stick 128 128

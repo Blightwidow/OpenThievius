@@ -26,7 +26,7 @@ class LevelSweepTest(unittest.TestCase):
         self.assertEqual(level_sweep.jobs_of(table), [(2, 1771, [1773, 1780]), (8, 2034, [])])
 
     def test_a_job_is_started_at_its_task(self):
-        self.assertEqual(level_sweep.job_script(2, 1773, 10).splitlines()[-3:], ["400 700 level 2", "then 200 restart 1773", "then 600 advance"])
+        self.assertEqual(level_sweep.job_script(2, 1773, 10).splitlines()[-3:], ["400 700 level 2", "then 200 restart 1773", "then 600 advance stick 128 0"])
 
     def test_progress_is_what_ended_after_the_start(self):
         log = ("play: read 1 task 1761 done, job 1760\nplay: restart 1773 0 0\nplay: read 5 task 1773 open, job 1771, in level 3\n"

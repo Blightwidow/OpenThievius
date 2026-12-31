@@ -58,7 +58,7 @@ def job_script(hub, task, seconds):
     reads = seconds * 60
     lines = [f"{read} 4 square" for read in range(100, 260, 40)]
     lines += [f"{1300 + 7 * place} {reads} tap {button}" for place, button in enumerate(("circle", "cross", "square"))]
-    lines += [f"{FIRST_READ} 700 level {hub}", f"then 200 restart {task}", f"then {reads} advance"]
+    lines += [f"{FIRST_READ} 700 level {hub}", f"then 200 restart {task}", f"then {reads} advance stick 128 0"]
     return "\n".join(lines) + "\n"
 
 

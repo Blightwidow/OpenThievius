@@ -1,0 +1,13 @@
+# The second job of Paris (1771), tasks 1780 to 1788, about 110 s: past the lasers and through the rooms behind. `advance` puts the player beside each place a task
+# waits for and the stick walks through it. Sly burns in the lasers at first and starts again at task 1780, as he should; 1788 (the two guards with lamps) stays open.
+1500 6000 tap circle
+1507 6000 tap cross
+100 4 square
+130 4 square
+160 4 square
+200 4 square
+240 4 square
+400 700 level 2
+1100 1 restart 1780
+then 300 stick 128 128
+then 6000 advance stick 128 0
