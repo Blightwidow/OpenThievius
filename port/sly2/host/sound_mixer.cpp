@@ -5,6 +5,7 @@
 #include "sound_mixer.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -54,6 +55,7 @@ constexpr int kEverything = 0x10;           // the volume group over all the oth
 constexpr float kFullVolume = 1024.0f;
 constexpr float kPitchUnitsPerSemitone = 127.0f;
 constexpr int kTicksPerSecond = 240;
+constexpr int kFramesPerTick = SoundMixer::kRate / kTicksPerSecond;
 constexpr int kSectorBytes = 2048;
 constexpr int kVoiceHeaderBytes = 0x30;
 constexpr int kInterleave = 0x1000;
@@ -105,6 +107,42 @@ float tone_rate(const std::uint8_t* tone) {
     const float centre = static_cast<float>(std::abs(note)) + (note < 0 ? -fine : fine);
     return static_cast<float>(SoundMixer::kRate) * semitones(60.0f - centre);
 }
+
+// The last four samples of a sound and the value between them that the sound processor plays: each is weighted by a bell-shaped kernel, a windowed sine
+// with 256 places between two samples, which takes away some of the highs. Fitted to a line of speech in a recording of the console, it leaves the same
+// gain at all heights; a straight line between two samples was too bright.
+struct Interpolator {
+    float samples[4] = {};  // the oldest first
+
+    void push(float sample) {
+        std::copy(samples + 1, samples + 4, samples);
+        samples[3] = sample;
+    }
+    float at(double phase) const {
+        static const std::array<float, 2 * kPlaces> kernel = make_kernel();
+        const int place = std::min(static_cast<int>(phase * kPlaces), kPlaces - 1);
+        return samples[0] * kernel[kPlaces - 1 - place] + samples[1] * kernel[2 * kPlaces - 1 - place] + samples[2] * kernel[kPlaces + place] +
+               samples[3] * kernel[place];
+    }
+
+private:
+    static constexpr int kPlaces = 256;
+    // the rising half of the bell; its highest value on the console is 0x59B3 of 0x8000
+    static std::array<float, 2 * kPlaces> make_kernel() {
+        std::array<float, 2 * kPlaces> kernel;
+        constexpr double pi = 3.14159265358979;
+        for (int index = 0; index < 2 * kPlaces; ++index) {
+            const double distance = 2 * kPlaces - 1 - index + 0.5;
+            const double window = 0.42 + 0.5 * std::cos(2 * pi * distance / 1023) + 0.08 * std::cos(4 * pi * distance / 1023);
+            kernel[index] = static_cast<float>(std::sin(pi * distance * 2.048 / 1024) / distance * window);
+        }
+        const float scale = static_cast<float>(0x59B3) / 0x8000 / kernel.back();
+        for (float& weight : kernel) {
+            weight *= scale;
+        }
+        return kernel;
+    }
+};
 
 // The sound processor's ADPCM: a shift and a filter, a flags byte, and 28 samples of four bits.
 struct Decoder {
@@ -239,7 +277,7 @@ struct SoundStream {
         int slot = 0;
         Decoder decoder;
         std::vector<std::int16_t> samples = std::vector<std::int16_t>(kBlockSamples);
-        float before = 0.0f, after = 0.0f;   // the two samples the output lies between
+        Interpolator interpolator;
         float left = 0.0f, right = 0.0f;     // the gains the last frame had
     };
     std::uint32_t sector = 0, channel_bytes = 0, rate = 0;
@@ -353,18 +391,39 @@ struct SoundStream {
                     return;
                 }
                 for (Channel& channel : channels) {
-                    channel.before = channel.after;
-                    channel.after = channel.samples[sample];
+                    channel.interpolator.push(channel.samples[sample]);
                 }
                 ++sample;
             }
             for (std::size_t index = 0; index < channels.size(); ++index) {
                 const Channel& channel = channels[index];
-                const float value = channel.before + (channel.after - channel.before) * static_cast<float>(phase);
+                const float value = channel.interpolator.at(phase);
                 sum[frame * 2] += value * (gains[index].left += gains[index].left_step);
                 sum[frame * 2 + 1] += value * (gains[index].right += gains[index].right_step);
             }
             phase += step;
+        }
+    }
+};
+
+// A low frequency oscillator, which moves the pitch of a sound's tones within the range each has (its bytes 8 and 9), as the random pitch of a step 27
+// does. Its record: a number, what it moves (4 is the pitch), a byte that is always 0, its shape, the part of a turn that a square is up (of 2048), its
+// depth (of 1024), flags, where it starts (of 2048 to a turn) and how far it goes in a 240th of a second (of 2^27). Fitted to recordings of the console:
+// a sine starts at its top, flag 1 turns it upside down, and with flag 2 it starts at random.
+struct Oscillator {
+    enum Shape { None = 0, Sine = 1, Square = 2, Triangle = 4 };  // not known: 3 and 5, which do nothing here
+    static constexpr int kPitch = 4;
+    int shape = None;
+    float depth = 0.0f, up = 0.5f;
+    double place = 0.0, advance = 0.0;  // in turns; for each frame
+
+    float at(int frame) const {
+        const double turns = place + advance * frame, part = turns - std::floor(turns);
+        switch (shape) {
+            case Sine: return depth * static_cast<float>(std::cos(2 * 3.14159265358979 * part));
+            case Square: return part < up ? depth : -depth;
+            case Triangle: return depth * static_cast<float>(std::abs(4 * part - 2) - 1);
+            default: return 0.0f;
         }
     }
 };
@@ -374,12 +433,13 @@ struct SoundVoice {
     struct Note {
         std::uint32_t at = 0, loop_at = ~0u;
         float rate = 0.0f, volume = 1.0f, pan = 0.0f;
+        float bend = 0.0f, below = 0.0f, above = 0.0f;  // the bend it started with, and the semitones that -1 and 1 are for it
         Decoder decoder;
         std::int16_t samples[kFrameSamples] = {};
         int sample = kFrameSamples;
         bool last_frame = false, over = false;
         double phase = 1.0;
-        float before = 0.0f, after = 0.0f;
+        Interpolator interpolator;
         Envelope envelope;
 
         // the flags of a frame: 1 the last one, 2 go on from the loop's start, 4 the loop's start
@@ -406,8 +466,7 @@ struct SoundVoice {
                 sample = 0;
                 at += kFrameBytes;
             }
-            before = after;
-            after = samples[sample++];
+            interpolator.push(samples[sample++]);
             return true;
         }
     };
@@ -426,6 +485,7 @@ struct SoundVoice {
     std::vector<std::unique_ptr<SoundVoice>> children;  // the sounds its steps started
     float child_volume = 1.0f;
     float bend = 0.0f;                        // of the tones to come, from -1 to 1: how much of the range each has below and above its note
+    std::array<Oscillator, 4> oscillators;
     std::uint32_t* random_state = nullptr;
     int depth = 0;
 
@@ -457,7 +517,10 @@ struct SoundVoice {
         }
         Note note;
         note.volume = static_cast<float>(std::min<int>(tone[1], 127)) / 127.0f;
-        note.rate = tone_rate(tone) * semitones(bend < 0.0f ? bend * static_cast<float>(tone[8]) : bend * static_cast<float>(tone[9]));
+        note.rate = tone_rate(tone);
+        note.bend = bend;
+        note.below = static_cast<float>(tone[8]);
+        note.above = static_cast<float>(tone[9]);
         note.pan = static_cast<float>(read_number<std::int16_t>(tone + 4));
         note.envelope.first = read_number<std::uint16_t>(tone + 10);
         note.envelope.second = read_number<std::uint16_t>(tone + 12);
@@ -478,11 +541,35 @@ struct SoundVoice {
         }
     }
 
-    // The steps that are due. Kinds: 1 a tone, 5 another sound of the bank, 21 and 22 the ends of a round, 25 and 39 one of the next groups of steps at
+    void start_oscillator(std::uint32_t offset) {
+        const std::uint8_t* record = bank->tone(offset);
+        if (record == nullptr || record[0] >= oscillators.size() || record[1] != Oscillator::kPitch) {
+            return;
+        }
+        Oscillator& oscillator = oscillators[record[0]];
+        const auto flags = read_number<std::uint16_t>(record + 8);
+        oscillator.shape = record[3];
+        oscillator.up = static_cast<float>(read_number<std::int16_t>(record + 4)) / 2048.0f;
+        oscillator.depth = static_cast<float>(read_number<std::int16_t>(record + 6)) / ((flags & 1) ? -1024.0f : 1024.0f);
+        oscillator.place = ((flags & 2) ? random_below(2048) : read_number<std::uint16_t>(record + 10)) / 2048.0;
+        oscillator.advance = read_number<std::uint32_t>(record + 12) / 134217728.0 / kFramesPerTick;
+    }
+
+    // the samples of a note for each frame, at a frame of those being mixed
+    double advance_at(const Note& note, int frame) const {
+        float bent = note.bend;
+        for (const Oscillator& oscillator : oscillators) {
+            bent += oscillator.at(frame);
+        }
+        bent = std::clamp(bent, -1.0f, 1.0f);
+        return register_pitch(static_cast<double>(note.rate * semitones(bent * (bent < 0.0f ? note.below : note.above))) * pitch);
+    }
+
+    // The steps that are due. Kinds: 1 a tone, 4 an oscillator, 5 another sound of the bank, 21 and 22 the ends of a round, 25 and 39 one of the next groups of steps at
     // random (the argument's low byte says how many, the next how many steps each has), 26 a wait at random up to its argument, 27 a pitch at random for
     // the tones to come: up to so many hundredths of the semitones that a tone allows below (its byte 8) and above it (byte 9). In a recording of the
-    // console, sounds with 100 hundredths of 1 and 3 semitones were heard from 75 hundredths of one below to 297 above. The others (the low frequency
-    // oscillators, the ranges of kind 31) are not played yet.
+    // console, sounds with 100 hundredths of 1 and 3 semitones were heard from 75 hundredths of one below to 297 above. The others (the oscillators
+    // of volume and pan, the ranges of kind 31) are not played yet.
     void run_steps(int frames) {
         wait_frames -= frames;
         for (int count = 0; step < steps && wait_frames <= 0 && count < 256; ++count) {
@@ -523,6 +610,8 @@ struct SoundVoice {
     void start_step(std::uint32_t kind, std::uint32_t argument) {
         if (kind == 1) {
             play_tone(argument);
+        } else if (kind == 4) {
+            start_oscillator(argument);
         } else if (kind == 5) {
             play_child(argument);
         } else if (kind == 27) {
@@ -561,15 +650,18 @@ struct SoundVoice {
             float left, right;
             pan_gains(sound_pan + pan + note.pan, left, right);
             const float level = kSoundGain * amplitude(master * volume * sound_volume * note.volume);
-            const double advance = register_pitch(static_cast<double>(note.rate) * pitch);
+            double advance = 0.0;
             for (int frame = 0; frame < frames && !note.over; ++frame) {
+                if (frame % kFramesPerTick == 0) {
+                    advance = advance_at(note, frame);
+                }
                 for (; note.phase >= 1.0 && !note.over; note.phase -= 1.0) {
                     note.over = !note.next(*bank);
                 }
                 const float envelope = note.envelope.next();
                 note.over = note.over || (note.envelope.silent());
                 if (!note.over) {
-                    const float value = (note.before + (note.after - note.before) * static_cast<float>(note.phase)) * envelope * level *
+                    const float value = note.interpolator.at(note.phase) * envelope * level *
                                         (gain_from + gain_change * static_cast<float>(frame));
                     sum[frame * 2] += value * left;
                     sum[frame * 2 + 1] += value * right;
@@ -578,6 +670,9 @@ struct SoundVoice {
             }
         }
         std::erase_if(notes, [](const Note& note) { return note.over; });
+        for (Oscillator& oscillator : oscillators) {
+            oscillator.place += oscillator.advance * frames;
+        }
         for (auto& child : children) {
             child->volume = volume * fade;
             child->pan = pan;
