@@ -28,6 +28,7 @@ own AGENTS.md.
 | `python3 port/tools/sly2.py services [--source DIR]` | how far the host kernel services (port/sly2/host/kernel.h) cover the system blockers the matched C references |
 | `python3 port/tools/console_capture.py build\|run NAME --input FILE --seconds N\|compare NAME --log FILE` | runs the original game on your own emulator, without a window, from an input script of the port: pictures, sound, trace, save state; and lays both games side by side (all of it stays in the ignored scratch folder) |
 | `python3 port/tools/sound_levels.py RECORDING.wav LOG [--bank SECTOR]` | finds the speech and bank sounds that a sound log of the port or of a capture names in its recording: when, how loud and how high each is heard |
+| `python3 port/tools/level_sweep.py [ROW ...] \| --jobs [JOB ...]` | enters levels of Sly 2 in the port, or starts its jobs, several at once, and names stops and textures read from where they are not |
 | `python3 port/tools/link_report.py --source DIR --out DIR [--stubs FILE] [--aliases FILE]` | symbols a link of the staged Sly 2 code would still lack, by category; traps for the missing functions, aliases for the linkage mismatches |
 | `python3 port/tools/width_debt.py [--game sly1\|sly2] [--source DIR]` | 64-bit pointer debt of a decompilation: sites by kind and file (needs Clang) |
 | `python3 tools/proprietary.py` | scans what git would commit for game data and proprietary material |

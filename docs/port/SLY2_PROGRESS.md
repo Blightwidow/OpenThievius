@@ -9,8 +9,8 @@ short: what is true now, not a diary. History is in `git log`. What has been see
 Every gap is the port's to close. Host edits of a unit are files in `port/sly2/edits/` (format: `port/tools/sly2_edit_blocks.py`); an edit
 file replaces the unit's `TYPED_EDITS` entry in `stage_sly2.py`, and deleting it brings that entry back.
 
-`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, 5496 functions, picture 98.7 %, sound 82 to 86 % (the loudest
-sample; it was about 51 % before the volume law was fixed), 0 units fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_without_card.txt): the saved best was made so, and the default 30 s says WORSE.
+`sly2_loop.py check --seconds 90` at this commit: milestone 9 of 9 in three runs, 5496 functions, picture 98.7 %, sound 73 to 81 % (the loudest
+sample; 82 to 86 % before the sound processor's interpolation, which softens the highs), 0 units fail, no edit skipped. Always pass `--seconds 90` and keep `SLY2_INPUT` (start_without_card.txt): the saved best was made so, and the default 30 s says WORSE.
 
 **The prologue plays to its end and the first Paris job starts, both with scripts that move the player between places.** By input alone: opening,
 title (about 40 s), START, briefing, then control: run, jump, climb, camera, cane, gadget grid, pause menu; a hit returns the player to the safe
@@ -18,12 +18,14 @@ point. The owner has played from the first hall to the den in Paris by hand; no 
 
 **Input scripts** in `port/sly2/input`: `start_without_card.txt`, `start_new_game.txt`, `random_play.txt`, `task_1680.txt` (about 125 s),
 `prologue_end.txt` (1689 to the episode selector, 60 s), `first_paris_level.txt` (row 2 to task 1762, 75 s), `paris_job_1760.txt` (the first Paris
-job to its end, 125 s). Also
+job to its end, 125 s), `paris_job_1771_cellar.txt` (1773 to 1780, 118 s), `paris_job_1771_theatre.txt` (1780 to 1788, 110 s). Also
 `crawl_space.txt` (row 36 and out through its crawl space) and `binocucom.txt` (45 s). Scripts count reads of the controller, one a frame, 60 a second. Before
 2026-12-30 a frame counted two: halve the numbers of older scripts (`scratch/tmp/rs/*.txt`, `sweep.json`). With several runs at once frames are slower, so give each run 40 s more than it needs alone.
 
 **Script words that change the game** (`host/input_script.h`): `goto X Y`, `then`, `await TASK`, `place X Y Z`, `enter VOLUME`, `restart TASK`,
-`level ROW`. The number after `then` is how long the line lasts, not a delay: to wait ten seconds, use `then 600 stick 128 128`. With `SLY2_TRACE_PLAY=1` the log
+`level ROW`, and `advance`, which puts the player beside what the open tasks of the job wait for (a volume that opens the next task ends the one before
+it). Words that only play: `chase OBJECT|guard [within R]`, `tap` (pulses the line's buttons). Many volumes act when the player walks out, so add
+`stick 128 0`; add taps too, or Sly stays stuck at a wall. The capture tool does not know `advance`, `chase` and `tap`. The number after `then` is how long the line lasts, not a delay: to wait ten seconds, use `then 600 stick 128 128`. With `SLY2_TRACE_PLAY=1` the log
 gives the player's place, tasks as they open and close, and the volumes round the player.
 
 **Every level row loads** with `level ROW` and runs 40 to 58 s, but 18, which no task names and which stays black. **Every task that names a row (304)
@@ -41,7 +43,9 @@ threads fight over one character and it never ends.
 The beacon at (-8142 2603) ends 1756 and opens job 1760, which `paris_job_1760.txt` plays to its end: pipe climbed by input (jump, then circle), the
 player put at each antenna, circle beside it. It ends in "task 1772 open". `restart 1762` goes to the den, as 1762 names no row: use `restart 1761`; the
 briefing holds the player until about read 2440. After it, job 1771 in row 3: `restart 1773`, its scene opens 1776 (Murray clears the cellar), control
-returns at about read 1837. Not played further; 1778 to 1788 are volumes. In one random play the player left the street near (-4765 -6883), fell from
+returns at about read 1837. The two scripts named above play it to 1788. There the guard with a lamp (11539, two of them) must be beaten, each to put out a
+wall of lasers: `place 1628 3050 120`, then `chase 11539 within 100 tap square`, beats the first; the second stands behind the yellow wall near
+(6845 -900 -189) and three scripts died there (`scratch/tmp/rs/m1.txt` to `m3.txt`). Something else than walking opens 1789: object 120985. In one random play the player left the street near (-4765 -6883), fell from
 z -175 to about -4000 and walked on there in the dark: look for the water or fall volume that should send them back to the safe point.
 
 **Division as on the console** (`port/tools/console_float.py`): the console has no infinity and no "not a number", so x/0 gives its largest number and the
@@ -105,10 +109,14 @@ faults were found so in one day: the binocucom's reticle, its zoom, and the entr
 which is fixed (`sly2_host_frame_clock.h`: 4.035 s counted in 4.033 s), and because the original needs 0.17 to 0.29 s to start each line from the
 disc, the port almost none. That delay is left as it is. Task 1680 ends at read 5555 here (4617 before) and at 5726 there.
 
-**Next action:** play the vehicle and turret tasks to their ends, as none was: 2810 (the tank drives with the left stick and falls off the edge if held
-straight on: `scratch/tmp/rs/duel.txt`), 2305 (turret: compare the direction of its tilt with the capture `turret`), 3081, 2065. Then job 1771 from
-`restart 1773`. Then `compare` the hubs and interiors of the first episode, picture and sound, and note each in `SLY2_COVERAGE.md`; one script
-from the first hall to 1689. For sound: the Gaussian interpolation, then step kind 4 (see Sound). `compare` takes `--task` and `--within READS`.
+**Sweeps** (`port/tools/level_sweep.py`): all rows (4 minutes), or `--jobs` (12 to 20 minutes): stops, textures read from where they are not
+(`SLY2_TRACE_TEXTURES=1`, `host/texture_check.h`: it cannot see an old texture of the same place and shape) and `[warn] GPU GS`. Run `--jobs` after each change
+to `advance` or the game: it found the stop of the hacking game. Once, with ten runs at once, a run did not leave within 60 s of its end; not seen again.
+
+**Next action:** sound first, as the least compared: record a hub and a job in the port and on the original, run `sound_levels.py` on both, and note them in
+`SLY2_COVERAGE.md`; then the oscillator shapes 3 and 5 (see Sound). Then play on from the tasks at which `level_sweep.py --jobs` halts, those with a hacking
+game first (3423), then 1788, the tank duel 2810 (`scratch/tmp/rs/duel.txt`) and the turret 2305 (compare its tilt with the capture `turret`). One script
+from the first hall to 1689 is still missing. `compare` takes `--task` and `--within READS`.
 
 **Milestones to add** (milestones.json is not ours to edit), each with `SLY2_TRACE_PLAY=1`: `task_1680.txt` for 125 s prints `task 1680 done`;
 `prologue_end.txt` for 60 s prints `level 1 of 44`; `first_paris_level.txt` for 75 s prints `task 1762 open`; `paris_job_1760.txt` for 125 s prints `task 1772 open`.
@@ -120,7 +128,7 @@ is 255 (`CalculateHuge` in `host/vu1_instructions.h`): when it did not, the volu
 **Circle to grab:** ropes (kind 3, from a jump), pipes (jump, then circle), ledges (hang, jump up), attach points (kind 5) and crawl spaces (kind 8:
 circle in, stick along, triangle or the end out) work; poles and hooks were not played. Sly hanging still at a roof's edge is right: the original does the same.
 
-**Traces:** `SLY2_TRACE_PLAY=1` also prints what circle could reach and each change of the jump's state. It prints tasks, the record each sequence is at, guards' script commands, the volumes round the player, and where driven
+**Traces:** `SLY2_TRACE_PLAY=1` also prints each guard's states (one bit each) and what circle could reach and each change of the jump's state. It prints tasks, the record each sequence is at, guards' script commands, the volumes round the player, and where driven
 characters are. `SLY2_TRACE_SCRIPTS=1` adds every sequence and script of the level (`scr.py LOG NUMBER` finds a number in them).
 `SLY2_TRACE_OPTIONS=1` lists the option offsets placed by a guess: read it first when a member that an option should fill is empty.
 Sequence kinds are `JSGEK_` in `stepguard-jsg/AddJsgContext_file.cpp`; script commands are `PCMDK_` in `script.h`.
@@ -154,8 +162,12 @@ In task 1680 the original's log needs `--bank 531a0`; the port's recording is ab
   0.35 here. A few samples clip in the loudest second.
 - Bank sounds, original against the mixer's figure: most are 7 to 19 % off either way. Not explained: 0xa6 -31 % and one 0x45 -49 % (weak matches),
   0x3d about half. The message of a4f37a0 is less exact about this than these figures.
-- The 4 to 14 % the original loses in the highs are the sound processor's 4-point Gaussian interpolation; the port interpolates linearly.
-- Gaps: step kinds 4 (a slow oscillator, 114 uses), 20, 24, 29, 30, 31; whether kind 27 (random pitch) also changes notes already playing (here only
+- Samples go through the sound processor's four-point kernel (`Interpolator`); fitted to speech in a capture, it leaves one gain at all heights.
+- Step kind 4 is an oscillator (`Oscillator` in `sound_mixer.cpp` describes its record). Known: target 4 (pitch), shapes 1 (sine, fitted, 0.92), 4 (triangle,
+  one weak fit) and 2 (square, only because it alone uses the duty), flags 1 (upside down) and 2 (random start). Not known: shapes 3 and 5 (5 and 29 uses; 5 may be
+  a random level), targets 1 and 3 (volume and pan?). In `scratch/tmp`: `osc.py` (all records, and which captures play them), `oscfit.py`,
+  `oscstart.py SOUND CAPTURE NTH SECONDS SHAPE` (fits a curve to a capture), `clicks.py SOUND CAPTURE` (pitch of each tone).
+- Gaps: step kinds 20, 24, 29, 30, 31; whether kind 27 (random pitch) also changes notes already playing (here only
   those to come); movie sound (command 0x3B family); the answers to extension commands 0xB and 0xC.
 
 **Input and card:** `--input FILE` / `SLY2_INPUT` (format: `host/input_script.h`), `--card` / `SLY2_CARD`. Sly 2 reads the two button bytes in the
@@ -214,7 +226,6 @@ texture functions and palette layout: no missing fix found there. Not run side b
 - **Blend tables with retail strides that hold `ASEG *`:** `EnsureAsegBlendDynamic` (0xC); plain blends (`ENT`/`BLENDENT` are 48 bytes on a host against
   the 0x20 stride; dropping their 8 padding bytes gives 32), `BuildPlainBlend` (own ASEG/CHN/VT views, an `int pasegbl`). Run blends: `RUNBLEND` is 192
   bytes on a host, its readers use retail's 0x90 to 0xA0 (`func_0020B840`, `ResetRunBlendFootsteps`, `SetRunBlendU`, `UpdateRunBlendFootsteps`).
-- `SOHIT::Slot82(int)`: `func_0017F5B0` queues it with an object pointer, so slot 82's argument (sohit.h, `CallSohitSlot82`) should be an `sptr`.
 - Player views still at retail offsets: PLAYERJT in AddJsgContext_file, JTSTANDVIEW, JTJUMPVIEW, `GoalBrain_Update`'s JTVIEW (0xE20), `fun_001453f0`.
   GOAL's subclasses have views whose fields no header names. `BLOTNODE::next` (0xB4).
 - `<stage>/unit_views_left.txt` lists the class views `unit_views.py` leaves (84): look there when a unit reads a wrong field.

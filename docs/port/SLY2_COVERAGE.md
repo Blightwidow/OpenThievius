@@ -46,7 +46,12 @@ names the row it is played in. "Loads" is `level ROW` and 40 to 58 s without inp
 | 2 | tasks 1752, 1754 and the briefing | ends | input after `level 2` |
 | 2 | task 1756, the beacon | ends | moved, `first_paris_level.txt`: opens 1762 (again 2026-12-31, 75 s) |
 | 2 | job 1760, tasks 1761 to 1769 | ends | moved between places, the pipe and the antennas by input, `paris_job_1760.txt` (2026-12-31): opens job 1771. Picture and camera match the original moment by moment |
-| 3 | task 1773 | ends | moved, `restart 1773`: its scene ends and opens 1776, with control |
+| 3 | job 1771, tasks 1773 to 1778 | ends | input after `restart 1773`, `paris_job_1771_cellar.txt` (2026-12-31, 118 s): Sly beats the guards of the cellar beside Murray and walks on to 1780 |
+| 3 | job 1771, tasks 1780 to 1787 | ends | moved from room to room, the last steps by stick, `paris_job_1771_theatre.txt` (2026-12-31, 110 s): opens 1788 |
+| 3 | job 1771, task 1788 | starts | the small guards and one of the two guards with lamps were beaten by script, and his laser wall went out; the other guard was not reached |
+| 38 | job 3420, tasks 3422 and 3423 | starts | moved: Bentley's hacking game runs, is lost and starts again (2026-12-31); it stopped the program before |
+| 38, 43 | job 3471, tasks 3472, 3473, 3475 | ends | moved: opens 3476 (2026-12-31) |
+| all | every job, 85 s each | starts | moved, `level_sweep.py --jobs` (2026-12-31): no stop left. The first task ends in 53 of the 76, and in the jobs 1760, 1836, 1859, 1877, 2000, 2037, 2534, 3090 and 3471 a second one; the others want something a script must do itself |
 | 12 | task 2305, the turret | starts | moved: it turns both ways with the stick; the direction was not compared |
 | 17 | task 2808 | ends | moved, `restart 2808`: opens 2810 |
 | 17 | task 2810, the tank duel | starts | the first view matches the original; the tank drives with the stick, falls, fails and starts again (2026-12-31) |
@@ -147,6 +152,10 @@ The jobs, read from the disc (2026-12-30). A task that names a row can be starte
 | Murray, Bentley: moves | not tried | Murray stands, carries and is drawn (rows 14 and 32, moved) |
 | The arc shown before a throw | starts | moved, `restart 1906` and `restart 3139` |
 | Binocucom: raise, zoom in to seven times and out, lower | ends | input after `level`, `binocucom.txt`; reticle, arrows and gauges as on the original (2026-12-30) |
+| Sly: crawl under a table | ends | input, in task 1780 |
+| Sly: fight with the cane, the guards' blows, the health arc, death and the return to the safe point | ends | input, in job 1771 (2026-12-31) |
+| Lasers burn, throw back and kill | ends | input, in job 1771 |
+| Bentley's hacking game | starts | in job 3420; not won |
 | Pots and cases break and give coins | ends | |
 | Carmelita shoots in the chase | ends | moved |
 | Everything else | not tried | to be listed from the disc |
@@ -166,7 +175,11 @@ For each level: the places looked at, what is wrong in the picture, the sound co
 
 | Level row | Place | Picture | Sound |
 | --- | --- | --- | --- |
-| 0 | task 1680, `task_1680.txt` | not gone through | compared with the original (2026-12-31): every line whole, speech within 3 %, the same bank commands at the opening, levels over 5 s 3 to 15 % above the original's; two or three bank sounds differ more (`SLY2_PROGRESS.md`, Sound) |
+| all 44 | the entrance, 42 s, `level_sweep.py` | no texture or palette is read from memory that was never written, was overwritten or was cut short; five pictures of each looked right (2026-12-31) | not compared |
+| all | the first task of every job, 85 s, and nearly all of the 304 tasks that name a row, some seconds each | the same check names nothing (2026-12-31) | not compared |
+| 7, 36 | the entrance | matches the original (2026-12-31) | not compared |
+| 2, 14 | the start of tasks 1852 and 2487 | match the original (2026-12-31); the red and gold scarf and the black panel are right | not compared |
+| 0 | task 1680, `task_1680.txt` | not gone through | compared with the original (2026-12-31): every line whole, speech within 3 %, the same bank commands at the opening, levels over 5 s 3 to 15 % above the original's; two or three bank sounds differ more (`SLY2_PROGRESS.md`, Sound); the highs of speech and the wavering of sounds are now as there |
 | 2 | the briefing on the roof | looked right, not compared (2026-12-31) | not compared |
 | 2 | job 1760 | matches the original (2026-12-31): brightness, arrows, camera after each scene | not compared |
 | 17 | the start of task 2810 | matches the original (2026-12-31) | not compared |
