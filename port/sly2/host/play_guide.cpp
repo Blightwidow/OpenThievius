@@ -12,6 +12,7 @@
 #include "job.h"
 #include "jsg.h"
 #include "seqnode.h"
+#include "clock.h"
 #include "jt.h"
 #include "jmp.h"
 #include "joy.h"
@@ -22,6 +23,7 @@
 #include "targetlist.h"
 #include "xfm.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -60,6 +62,11 @@ const char *name_of_state(int state);
 struct Point {
     float x = 0, y = 0, z = 0;
 };
+
+double seconds_run() {
+    static const auto start = std::chrono::steady_clock::now();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
 
 Point place_of(LO *object) {
     const QW position = PosLoWorld(object);
@@ -442,8 +449,8 @@ void play_trace(unsigned long long read) {
     }
     if (read % kReadsBetweenLines != 0) return;
     const Point place = place_of(player);
-    std::fprintf(stderr, "play: read %llu player %d at %.0f %.0f %.0f, job %d, task %d\n", read, player->oid, place.x, place.y, place.z,
-                g_sw.pjobCurrent ? g_sw.pjobCurrent->oid : -1, g_sw.ptaskCurrent ? g_sw.ptaskCurrent->oid : -1);
+    std::fprintf(stderr, "play: read %llu player %d at %.0f %.0f %.0f, job %d, task %d, clock %.3f of %.3f s\n", read, player->oid, place.x, place.y, place.z,
+                 g_sw.pjobCurrent ? g_sw.pjobCurrent->oid : -1, g_sw.ptaskCurrent ? g_sw.ptaskCurrent->oid : -1, g_2dded0.tReal, seconds_run());
     if (FIsBasicDerivedFrom(player, CID_JT)) {
         std::fprintf(stderr, "play:   character ");
         print_character(static_cast<JT *>(player));

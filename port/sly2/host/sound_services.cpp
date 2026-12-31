@@ -3,6 +3,7 @@
 
 #include "sound_services.h"
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -65,14 +66,17 @@ int ReadInt(const void* payload, int size, int index) {
     return value;
 }
 
-// SLY2_TRACE_SOUND=1: every command that is not the same as the one before of its number, with its words and its result
+// SLY2_TRACE_SOUND=1: every command that is not the same as the one before of its number, with its words, its result and the second it was sent in
 void Trace(int command, const void* payload, int size, int result) {
     static const bool enabled = std::getenv("SLY2_TRACE_SOUND") != nullptr;
     if (!enabled) {
         return;
     }
+    static const auto start = std::chrono::steady_clock::now();
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     char line[400];
-    int length = std::snprintf(line, sizeof line, "sound %02x ->%x:", command, result);
+    int length = 0;
+    line[0] = 0;
     for (int index = 0; index < size / 4 && index < 24; ++index) {
         length += std::snprintf(line + length, sizeof line - length, " %x", ReadInt(payload, size, index));
     }
@@ -81,7 +85,7 @@ void Trace(int command, const void* payload, int size, int result) {
         return;
     }
     last[command] = line;
-    std::fprintf(stderr, "%s\n", line);
+    std::fprintf(stderr, "sound %02x ->%x @%.3f:%s\n", command, result, seconds, line);
 }
 
 int Execute(int command, const void* payload, int size) {

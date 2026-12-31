@@ -4,7 +4,8 @@
 //
 // The game's own function that reads the controller, scePadRead, is made to pass through a few instructions of ours in memory the game does
 // not use. They count the reads, so that a script's times mean the same here as in the port (host/input_script.h), and call one function of the
-// game when asked to: that is how `level`, `restart` and `place` work. A save state holds the change, and goes on counting.
+// game when asked to: that is how `level`, `restart` and `place` work. A save state holds the change, and goes on counting. The two functions that send
+// a command to the sound chip's program leave a copy of it for sound.log in the same way.
 //
 // Settings come from the environment (the tool sets them): CAPTURE_DIRECTORY, CAPTURE_SCRIPT, CAPTURE_FRAMES, CAPTURE_EVERY (frames between
 // pictures, 0 for none), CAPTURE_FROM (a state to start from), CAPTURE_STATE (where to write one at the end), CAPTURE_WATCH (words of the memory to
@@ -55,6 +56,7 @@ constexpr u32 kRequestTransition = 0x0022B490;
 constexpr u32 kRestartAtTask = 0x001651D8;     // RestartAtTaskOid
 constexpr u32 kWorld = 0x003DD490;             // g_sw
 constexpr u32 kCamera = 0x002DDF40;            // g_cm
+constexpr u32 kClockSeconds = 0x002DDF0C;      // CLOCK::tReal of g_2dded0
 constexpr u32 kLevelTable = 0x003E1C40;        // g_alevelid, a pointer
 constexpr u32 kLevelCount = 0x003E1C38;        // g_clevel
 constexpr u32 kWorldTasks = 0x3B00;            // SW::dlTask: the tasks that are open
@@ -71,6 +73,10 @@ constexpr int kDefaultSpawn = 0x189;
 constexpr u32 kPatch = 0x000F8000, kPatchEnd = 0x000F8200;
 constexpr u32 kReads = 0x000F8100, kFunction = 0x000F8104, kArguments = 0x000F8110;  // of 16 bytes each
 constexpr int kArgumentCount = 6;
+// The functions that send the sound chip's program a command, and what we keep of each: its number, its size and the first words it carries.
+constexpr u32 kSendSoundAndWait = 0x002325E0, kSendSound = 0x00232838;
+constexpr u32 kSoundPatches = 0x000F8200, kSoundPatchSize = 0x100, kSoundCount = 0x000F8108;
+constexpr u32 kSoundRing = 0x000F9000, kSoundsKept = 256, kSoundSize = 64, kSoundWords = 12;
 
 constexpr u32 kMainMemory = 0x02000000;
 constexpr int kReadsBetweenLines = 60;
@@ -144,6 +150,44 @@ bool patch() {
     return true;
 }
 
+constexpr u32 load_address(u32 target, u32 address, bool first) {
+    const u32 high = (address + 0x8000) >> 16;
+    return first ? load_upper(target, high) : add(target, target, static_cast<int>(address - (high << 16)));
+}
+
+// Makes a function that sends a sound command leave a copy of it in the ring first.
+bool patch_sound(u32 function, u32 place) {
+    if (word(function) == jump(place)) return true;
+    const u32 first = word(function), second = word(function + 4);
+    if (first >> 16 != add(kStack, kStack, 0) >> 16) return false;
+    for (u32 address = place; address < place + kSoundPatchSize; address += 4) {
+        if (word(address) != 0) return false;
+    }
+    constexpr u32 kT7 = 15, kA2 = 6;
+    const auto shift_left = [](u32 target, u32 source, u32 count) { return source << 16 | target << 11 | count << 6; };
+    std::vector<u32> code = {load_address(kT5, kSoundCount, true), load_address(kT5, kSoundCount, false), load_word(kT6, kT5, 0), add(kT7, kT6, 1),
+                             store_word(kT7, kT5, 0), with_offset(0x0C, kT6, kT6, kSoundsKept - 1), shift_left(kT6, kT6, 6),
+                             load_address(kT7, kSoundRing, true), load_address(kT7, kSoundRing, false), kT7 << 21 | kT6 << 16 | kT7 << 11 | 0x21,
+                             store_word(kA0, kT7, 0), store_word(kA1, kT7, 4), with_offset(0x04, kA2, kZero, kSoundWords * 2 + 1), kNothing};
+    for (u32 index = 0; index < kSoundWords; ++index) {
+        code.push_back(load_word(kT6, kA2, index * 4));
+        code.push_back(store_word(kT6, kT7, 8 + index * 4));
+    }
+    code.insert(code.end(), {first, jump(function + 8), second});
+    write_code(place, code);
+    write_code(function, {jump(place), kNothing});
+    return true;
+}
+
+bool patch_sounds() {
+    if (word(kSendSound) != jump(kSoundPatches)) {
+        for (u32 address = kSoundRing; address < kSoundRing + kSoundsKept * kSoundSize; address += 4) {
+            if (word(address) != 0) return false;
+        }
+    }
+    return patch_sound(kSendSound, kSoundPatches) && patch_sound(kSendSoundAndWait, kSoundPatches + kSoundPatchSize);
+}
+
 class Sound {
 public:
     void start(const std::string &path) {
@@ -202,8 +246,11 @@ private:
     void trace(u64 read);
     void follow_script();
     void log_watched_words(const char *watched) const;
+    void log_sounds();
 
     std::FILE *m_log = nullptr;
+    std::FILE *m_sounds = nullptr;
+    u32 m_sounds_logged = 0;
     sly2::host::InputScript m_script;
     bool m_has_script = false;
     bool m_started = false;  // reads count from when there is a player: the console takes seconds to load what the port has at once
@@ -299,8 +346,8 @@ void Capture::trace(u64 read) {
     }
     if (read % kReadsBetweenLines == 0 && holds_address(word(player + kObjectFrame))) {
         const u32 place = word(player + kObjectFrame) + 0x70;
-        std::fprintf(m_log, "play: read %llu player %d at %.0f %.0f %.0f\n", static_cast<unsigned long long>(read), static_cast<s32>(word(player + kObjectNumber)),
-                     number(place), number(place + 4), number(place + 8));
+        std::fprintf(m_log, "play: read %llu player %d at %.0f %.0f %.0f, clock %.3f of %.3f s\n", static_cast<unsigned long long>(read), static_cast<s32>(word(player + kObjectNumber)),
+                     number(place), number(place + 4), number(place + 8), number(kClockSeconds), static_cast<double>(s_sound.frames()) / kSampleRate);
     }
 }
 
@@ -336,10 +383,27 @@ void Capture::log_watched_words(const char *watched) const {
     }
 }
 
+// The sound commands since the last call, in the words of the port's SLY2_TRACE_SOUND but for the answer, which is not known here.
+void Capture::log_sounds() {
+    const u32 count = word(kSoundCount);
+    if (count - m_sounds_logged > kSoundsKept) {
+        std::fprintf(m_sounds, "%u commands were lost\n", count - m_sounds_logged - kSoundsKept);
+        m_sounds_logged = count - kSoundsKept;
+    }
+    for (; m_sounds_logged != count; ++m_sounds_logged) {
+        const u32 entry = kSoundRing + m_sounds_logged % kSoundsKept * kSoundSize;
+        const u32 words = std::min(word(entry + 4) / 4, kSoundWords);
+        std::fprintf(m_sounds, "sound %02x ->? @%.3f:", word(entry), static_cast<double>(s_sound.frames()) / kSampleRate);
+        for (u32 index = 0; index < words; ++index) std::fprintf(m_sounds, " %x", word(entry + 8 + index * 4));
+        std::fprintf(m_sounds, "\n");
+    }
+}
+
 int Capture::run() {
     const std::string directory = setting("CAPTURE_DIRECTORY");
     m_log = std::fopen((directory + "/trace.log").c_str(), "w");
-    if (m_log == nullptr) return EXIT_FAILURE;
+    m_sounds = std::fopen((directory + "/sound.log").c_str(), "w");
+    if (m_log == nullptr || m_sounds == nullptr) return EXIT_FAILURE;
     if (const char *path = setting("CAPTURE_SCRIPT")) {
         std::string reason;
         if (!m_script.load(path, reason)) {
@@ -362,7 +426,7 @@ int Capture::run() {
     g_capture_sound = [](int left, int right) { s_sound.add_sample(left, right); };
     const auto number_of = [](const char *name) { const char *value = setting(name); return value ? std::strtoul(value, nullptr, 10) : 0; };
     const unsigned long frames = number_of("CAPTURE_FRAMES"), every = number_of("CAPTURE_EVERY");
-    bool patched = false;
+    bool patched = false, sounds_patched = false;
     for (unsigned long frame = 1; frame <= frames && VMManager::GetState() != VMState::Shutdown; ++frame) {
         VMManager::FrameAdvance(1);
         VMManager::Execute();
@@ -370,6 +434,11 @@ int Capture::run() {
             patched = true;
             std::fprintf(m_log, "capture: the controller is ours from frame %lu\n", frame);
         }
+        if (!sounds_patched && patch_sounds()) {
+            sounds_patched = true;
+            m_sounds_logged = word(kSoundCount);  // a state that was saved with the patch has counted on
+        }
+        if (sounds_patched) log_sounds();
         if (patched) follow_script();
         if (every != 0 && frame % every == 0) {
             char name[64];
@@ -392,7 +461,9 @@ int Capture::run() {
         VMManager::WaitForSaveStateFlush();
     }
     if (!patched) std::fprintf(stderr, "the game's controller function was never found\n");
+    if (!sounds_patched) std::fprintf(stderr, "the game's sound commands were never found\n");
     std::fclose(m_log);
+    std::fclose(m_sounds);
     return saved && patched ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
