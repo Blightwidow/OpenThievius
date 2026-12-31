@@ -9,13 +9,6 @@
 #include <map>
 #include <mutex>
 
-// glibc declares _Exit so, and a definition has to agree
-#if defined(__GLIBC__)
-#define SLY2_HOST_THROWS_NOTHING noexcept
-#else
-#define SLY2_HOST_THROWS_NOTHING
-#endif
-
 namespace {
 
 constexpr unsigned kOsdRevisionShift = 13;

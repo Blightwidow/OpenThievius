@@ -9,6 +9,13 @@
 
 #include <stdlib.h>
 
+/* glibc's stdlib.h declares _Exit so, and every other declaration has to agree */
+#if defined(__GLIBC__) && defined(__cplusplus)
+#define SLY2_HOST_THROWS_NOTHING noexcept
+#else
+#define SLY2_HOST_THROWS_NOTHING
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -54,7 +61,7 @@ int sceClose(int fd);
 
 /* Leaving the program, and the SDK's kernel-patching calls (installing and reading syscall handlers, rebuilding the
    TLB, the debug link): nothing to do on a host, and no handler to read. */
-/* _Exit itself is declared by stdlib.h, which on Linux says that it throws nothing. */
+void _Exit(int status) SLY2_HOST_THROWS_NOTHING;
 void _InitTLB(void);
 void RFU116_SetSyscall(int number, int handler);
 void RFU116_SetSyscall_2(int number, int handler);

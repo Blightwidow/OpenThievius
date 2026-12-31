@@ -67,8 +67,8 @@ int main(int, char **argv) {
         printf("first %x, aligned %d, other beyond first %d\n", base, base % 0x10000 == 0, other >= base + sizeof g_buffer);
         printf("round trip %d %d\n", sly2_host_dma_pointer(sly2_host_dma_address(&g_buffer[10])) == &g_buffer[10],
                sly2_host_dma_address(&g_buffer[10]) == base + 80);
-        printf("again %d, null %u %p, unknown %p\n", sly2_host_dma_register_region(g_buffer, sizeof g_buffer) == base,
-               sly2_host_dma_address(nullptr), sly2_host_dma_pointer(0), sly2_host_dma_pointer(0x6FFF0000));
+        printf("again %d, null %u %#llx, unknown %#llx\n", sly2_host_dma_register_region(g_buffer, sizeof g_buffer) == base,
+               sly2_host_dma_address(nullptr), (unsigned long long)sly2_host_dma_pointer(0), (unsigned long long)sly2_host_dma_pointer(0x6FFF0000));
         uint8_t *spr = static_cast<uint8_t *>(sly2_host_scratchpad());
         printf("scratchpad %x %d\n", sly2_host_dma_address(spr + 0x100), sly2_host_dma_pointer(0x70000100) == spr + 0x100);
         printf("image: %x\n", sly2_host_dma_address(&g_far) != 0);
@@ -192,8 +192,8 @@ class DmaAddressTest(unittest.TestCase):
         self.assertEqual(lines[0], "first 10000, aligned 1, other beyond first 1")
         self.assertEqual(lines[1], "round trip 1 1")
         self.assertEqual(lines[2].split(",")[0], "again 1")
-        self.assertIn("null 0 0x0", lines[2])
-        self.assertIn("unknown 0x0", lines[2])
+        self.assertIn("null 0 0,", lines[2])
+        self.assertIn("unknown 0", lines[2])
         self.assertEqual(lines[3], "scratchpad 70000100 1")
         self.assertEqual(lines[4], "image: 1")
 

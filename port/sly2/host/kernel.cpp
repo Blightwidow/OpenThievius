@@ -75,7 +75,9 @@ struct Handler {
 enum class Domain { Intc = 0, Dmac = 1 };
 
 std::mutex g_mutex;
-std::unordered_map<int, std::unique_ptr<Thread>> g_threads;
+// Never destroyed, nor are the timers below: threads still wait in them when the program ends, and glibc's destructor of a condition
+// variable waits for its waiters, so the program would never leave.
+std::unordered_map<int, std::unique_ptr<Thread>>& g_threads = *new std::unordered_map<int, std::unique_ptr<Thread>>;
 std::unordered_map<int, Semaphore> g_semaphores;
 std::array<std::deque<Thread*>, kPriorityCount> g_ready;
 Thread* g_running = nullptr;
@@ -89,8 +91,8 @@ std::array<std::array<std::vector<Handler>, SLY2_HOST_CAUSES>, 2> g_handlers;
 std::array<uint32_t, 2> g_enabled{};
 std::deque<std::pair<Domain, int>> g_pending_interrupts;
 bool g_idle_interrupt = false;  // a host thread is running handlers while no guest thread runs
-std::multimap<std::chrono::steady_clock::time_point, TimedWake> g_timers;
-std::condition_variable g_timer_changed;
+std::multimap<std::chrono::steady_clock::time_point, TimedWake>& g_timers = *new std::multimap<std::chrono::steady_clock::time_point, TimedWake>;
+std::condition_variable& g_timer_changed = *new std::condition_variable;
 bool g_timer_thread_started = false;
 
 thread_local Thread* t_self = nullptr;
