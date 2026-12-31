@@ -39,6 +39,7 @@ extern SW g_sw;
 extern s32 g_clevel;
 PO *PpoSwFocusBase(SW *);
 QW PosLoWorld(LO *);
+LO *PloFindSwObject_thunk(SW *world, int search, int oid, LO *context);
 QW ConvertAloPos(LO *from, LO *to, QW position);
 s32 IdCurrentLevel(void);
 int FIsLoInWorld(LO *);
@@ -426,6 +427,19 @@ void play_change(const std::string &name, const std::array<float, 3> &numbers) {
     }
 }
 
+// SLY2_TRACE_OBJECT=ID: each read at which that object stands somewhere else, whoever moves it.
+void trace_followed_object(unsigned long long read) {
+    static const char *const wanted = std::getenv("SLY2_TRACE_OBJECT");
+    if (wanted == nullptr) return;
+    LO *object = PloFindSwObject_thunk(&g_sw, 0x405, std::atoi(wanted), nullptr);
+    if (object == nullptr) return;
+    static Point known;
+    const Point place = place_of(object);
+    if (__builtin_memcmp(&place, &known, sizeof place) == 0) return;
+    known = place;
+    std::fprintf(stderr, "play: read %llu object %d at %.1f %.1f %.1f\n", read, object->oid, place.x, place.y, place.z);
+}
+
 void play_trace(unsigned long long read) {
     static std::map<int, int> states;  // of each task, by its object id
     static int level = -1;
@@ -434,6 +448,7 @@ void play_trace(unsigned long long read) {
         states.clear();
         std::fprintf(stderr, "play: read %llu level %d of %d\n", read, level, g_clevel);
     }
+    trace_followed_object(read);
     PO *player = PpoSwFocusBase(&g_sw);
     if (player == nullptr) return;
     trace_sequences(read, states.empty());
