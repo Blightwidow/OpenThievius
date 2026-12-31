@@ -258,11 +258,14 @@ void DisplayWindow::connect() {
             impl->queued.insert(impl->queued.end(), begin, begin + bytes);
         },
         m_impl.get());
-    if (m_impl->software) sly2_host_gs_set_finish([](void* context) { static_cast<GsThread*>(context)->finish(); }, m_impl->software.get());
+    if (m_impl->software) {
+        sly2_host_gs_set_finish([](void* context) { static_cast<GsThread*>(context)->finish(); },
+                                [](void* context) { static_cast<GsThread*>(context)->hand_over(); }, m_impl->software.get());
+    }
 }
 
 void DisplayWindow::disconnect() {
-    sly2_host_gs_set_finish(nullptr, nullptr);
+    sly2_host_gs_set_finish(nullptr, nullptr, nullptr);
     sly2_host_gs_set_renderer(nullptr, nullptr);
 }
 

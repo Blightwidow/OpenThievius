@@ -11,6 +11,7 @@ namespace sly2::host {
 
 namespace {
 constexpr std::size_t kFullQueue = 32 * 1024 * 1024;  // several frames
+constexpr std::size_t kWorthWaking = 64 * 1024;       // a frame has one to four megabytes
 }
 
 void GsThread::Buffer::append(const void* data, std::size_t count) {
@@ -27,6 +28,7 @@ void GsThread::Buffer::append(const void* data, std::size_t count) {
 GsThread::GsThread() : m_thread([this] { run(); }) {}
 
 GsThread::~GsThread() {
+    hand_over();
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_stop = true;
@@ -36,16 +38,34 @@ GsThread::~GsThread() {
 }
 
 void GsThread::gif(const void* data, std::size_t bytes) {
+    std::lock_guard<std::mutex> gathering(m_gathering);
+    m_gathered.append(data, bytes);
+    if (m_gathered.size >= kWorthWaking) hand_over_gathered();
+}
+
+void GsThread::hand_over() {
+    std::lock_guard<std::mutex> gathering(m_gathering);
+    hand_over_gathered();
+}
+
+void GsThread::hand_over_gathered() {
+    if (m_gathered.size == 0) return;
     std::unique_lock<std::mutex> lock(m_mutex);
     m_drawn_more.wait(lock, [this] { return m_queue.size < kFullQueue; });
     const bool sleeping = m_queue.size == 0;
-    m_queue.append(data, bytes);
-    m_bytes_queued += bytes;
+    m_bytes_queued += m_gathered.size;
+    if (sleeping) {
+        std::swap(m_queue, m_gathered);
+    } else {
+        m_queue.append(m_gathered.bytes.get(), m_gathered.size);
+    }
+    m_gathered.size = 0;
     lock.unlock();
     if (sleeping) m_queued_more.notify_one();
 }
 
 void GsThread::finish() {
+    hand_over();
     std::unique_lock<std::mutex> lock(m_mutex);
     const std::uint64_t target = m_bytes_queued;
     m_drawn_more.wait(lock, [&] { return m_bytes_drawn >= target; });

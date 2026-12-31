@@ -24,6 +24,7 @@ namespace {
 Sly2GsRenderer g_renderer = nullptr;
 void* g_renderer_context = nullptr;
 void (*g_finish)(void* context) = nullptr;
+void (*g_hand_over)(void* context) = nullptr;
 void* g_finish_context = nullptr;
 std::atomic<uint64_t> g_quadwords{0};
 
@@ -58,7 +59,11 @@ void RaiseFinishNow() {
 void RaiseVif1Interrupt() { sly2_host_deliver_intc(5); }
 
 void RaisePendingFinishes(void*) {
-    if (g_finish_pending.load() > 0 && g_finish != nullptr) g_finish(g_finish_context);
+    if (g_finish_pending.load() > 0) {
+        if (g_finish != nullptr) g_finish(g_finish_context);
+    } else if (g_hand_over != nullptr) {
+        g_hand_over(g_finish_context);
+    }
     while (g_finish_pending.load() > 0) {
         --g_finish_pending;
         RaiseFinishNow();
@@ -134,8 +139,9 @@ void sly2_host_gs_set_renderer(Sly2GsRenderer renderer, void* context) {
     g_renderer_context = context;
 }
 
-void sly2_host_gs_set_finish(void (*finish)(void* context), void* context) {
+void sly2_host_gs_set_finish(void (*finish)(void* context), void (*hand_over)(void* context), void* context) {
     g_finish = finish;
+    g_hand_over = hand_over;
     g_finish_context = context;
 }
 

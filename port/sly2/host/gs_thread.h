@@ -22,8 +22,11 @@ public:
     GsThread(const GsThread&) = delete;
     GsThread& operator=(const GsThread&) = delete;
 
-    // Copies a run of whole quadwords into the queue. Waits when the queue is full.
+    // Copies a run of whole quadwords, to be drawn once there is enough to wake the thread for, or at hand_over() or finish(). Waits when the queue
+    // is full. A frame has thousands of runs, most of them of one VU1 packet: waking the thread for each took longer than copying them.
     void gif(const void* data, std::size_t bytes);
+    // Lets the thread draw all that was copied before the call.
+    void hand_over();
     // Returns when everything queued before the call is in the GS's memory.
     void finish();
     // Runs `use` while the thread is not drawing. What is queued may not be drawn yet.
@@ -41,6 +44,10 @@ private:
     };
 
     void run();
+    void hand_over_gathered();  // with m_gathering held
+
+    std::mutex m_gathering;  // for m_gathered; taken before m_mutex
+    Buffer m_gathered;
 
     SoftwareGs m_gs;  // under m_drawing
     std::mutex m_drawing;
